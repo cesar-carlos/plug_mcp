@@ -14,8 +14,13 @@ diretamente do MCP ao banco. Todos os dados e credenciais são sintéticos.
 Antes de iniciar processos ou migrations da cadeia, o runner executa
 `check-training-base` contra o `HubCheckout` explícito. Divergência do commit-base
 ou contrato revisado recusa a rodada; não atualiza pin/snapshot automaticamente.
-O commit vigente já incorpora o snapshot histórico: a checagem confirma
-ancestralidade, bytes commitados e `apply --reverse --check`, sem reaplicar o patch.
+O hub exigido pelo MCP e pelos jobs de CI é `5229675a25cc617c493d533e8d43a87e73dee715`.
+O contrato REST v1 preserva os bytes da revisão anterior (`41cc6b12`). A checagem
+confirma o SHA exato, os bytes locais e commitados e a ancestralidade. Executa
+`apply --reverse --check` no ancestral `e8f56db8` com índice temporário, sem
+reaplicar o patch. A atualização da referência muda o hash da base de treinamento.
+Para homologar a nova combinação, repetir a cadeia com a imagem correspondente,
+incluindo autorização de acesso e despacho REST para o agente nos três motores.
 A checagem inicial não congela arquivos contra alterações concorrentes posteriores.
 O runner captura os três checkouts antes dos testes e reconfere depois, inclusive
 quando os testes falham. [Inventário compartilhado](../../scripts/checkout-snapshot.mjs)

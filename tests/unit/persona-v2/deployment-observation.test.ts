@@ -1,6 +1,37 @@
 import { execFileSync } from "node:child_process";
 import { expect, it } from "vitest";
 
+it("correlaciona só UUIDs de suporte com gravidade e áreas fechadas, sem dados livres", () => {
+  const output = execFileSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      String.raw`
+    import {safeLogSummary} from './scripts/verify-persona-deployment.mjs';
+    const entry = {level:40, supportId:'11111111-1111-4111-8111-111111111111',
+      msg:'persona-v2 tool failed', errorCode:'private', sql:'private', token:'private',
+      userId:'private', prompt:'private', area:'private'};
+    console.log(JSON.stringify(safeLogSummary([
+      {...entry, level:'40'}, {...entry, level:30}, {...entry, supportId:'a'.repeat(36)},
+      entry, {...entry,level:50,msg:'private'}, ...Array(25).fill({...entry,msg:'persona-v2 oauth failed'})
+    ].map(value=>JSON.stringify(value)).join('\n'))));
+  `,
+    ],
+    { encoding: "utf8" },
+  );
+  expect(output).not.toContain("private");
+  const report = JSON.parse(output) as { supportIds: string[]; diagnostics: unknown[] };
+  expect(report.supportIds).toHaveLength(20);
+  expect(report.diagnostics).toHaveLength(20);
+  const supportId = "11111111-1111-4111-8111-111111111111";
+  expect(report.diagnostics.slice(0, 3)).toEqual([
+    { supportId, severity: "warning", area: "tool" },
+    { supportId, severity: "error", area: "other" },
+    { supportId, severity: "warning", area: "oauth" },
+  ]);
+});
+
 it("sinaliza janela truncada e linhas desconhecidas sem imprimir conteúdo", () => {
   const output = execFileSync(
     process.execPath,

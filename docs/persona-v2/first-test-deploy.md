@@ -60,6 +60,14 @@ Operadores podem repetir somente essa observação com:
 node scripts/verify-persona-deployment.mjs SHA_COMPLETO sha256:ID_DA_IMAGEM
 ```
 
+Para investigar um teste, peça o `supportId` e o horário aproximado. No resumo
+do serviço, `diagnostics` associa até 20 ocorrências com UUID v4 a gravidade e
+área fixa. Eventos desconhecidos recebem `other`. Compartilhe somente o resumo
+filtrado. Preserve os logs brutos no host com acesso restrito. O nível padrão
+`info` inclui os ciclos do worker. Para medir latência durante o teste, use
+`PERSONA_V2_TEST_QUERY_TIMINGS_SAMPLE_PERCENT=10` e volte a `0` ao encerrar.
+Essa amostragem afeta somente métricas de tempo, sem reduzir o registro de falhas.
+
 Usar a revisão e a identidade Docker verificadas no host, sem reconstruir imagem
 ou usar tag mutável. A conferência não executa consultas nas fontes operacionais.
 
