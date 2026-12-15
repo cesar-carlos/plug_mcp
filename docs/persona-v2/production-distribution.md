@@ -69,7 +69,7 @@ continuam independentes. Nunca usar `NODE_ENV=development` para contorná-los.
 
 `npm run persona:production -- <fase> <diretório-do-artefato>` implementa as fases
 `check`, `migrate` e `start` em Linux. Exige checkout revisado com dependências de
-desenvolvimento já instaladas, Node 24, Git, GitHub CLI autenticado para ler Actions,
+desenvolvimento já instaladas, Node 26, Git, GitHub CLI autenticado para ler Actions,
 Docker/Compose, `GITHUB_REPOSITORY` explícito e as variáveis privadas acima no
 processo. O diretório contém `image.tar` e `image-proof.json` do artefato aceito.
 A imagem por digest deve estar previamente disponível no Docker local; este

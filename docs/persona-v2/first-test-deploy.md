@@ -103,9 +103,14 @@ O campo HTTP `complete: false` também permanece correto.
 
 ## Preparar o servidor
 
-1. Disponibilizar Node 24.21+ da linha 24, Git, Docker e Compose com suporte a
+1. Disponibilizar Node 26.15.0 ou posterior da linha 26, Git, Docker e Compose com suporte a
    `include`. O receptor usa `/root/plug_mcp` somente para buscar/exportar o commit
    autorizado de `origin/main`; não altera esse checkout nem aplica stash.
+   Antes do primeiro envio da linha 26, confira `node --version` no ambiente
+   não interativo do usuário de deploy. O receptor executa
+   `node scripts/check-node-version.mjs` no host contra o manifesto da revisão
+   recebida antes de carregar a imagem. Mantenha o Node 24 disponível em separado
+   para revisões anteriores que ainda o exigem.
 2. Criar um PostgreSQL vazio/dedicado, usuário e senha exclusivos. Nome
    `se7e_persona_v2` ou prefixo `persona_v2_`. Não converter/resetar banco antigo.
    Definir backup do banco e custódia do keyring separadamente, antes de guardar
@@ -113,6 +118,10 @@ O campo HTTP `complete: false` também permanece correto.
 3. Criar `/etc/se7e/persona-v2-test.env`, pertencente ao usuário executor, modo
    `0600`, arquivo regular sem symlink. Usar o [exemplo sem segredos](../../.env.persona-v2-test.example).
    O arquivo não é executado como shell. Não copiar o `.env` legado.
+   Para habilitar a geração de PDF, defina `PERSONA_V2_TEST_PDF_ENABLED=true`
+   nesse arquivo. Ausência ou `false` mantém o recurso desligado. Valor vazio
+   ou diferente de `true` e `false` interrompe o deploy antes da parada.
+   O Compose repassa a opção ao servidor como `PERSONA_V2_PDF_ENABLED`.
 4. Instalar a versão revisada de `scripts/deploy-production.sh` em
    `/usr/local/sbin/plug-mcp-deploy`, protegida contra escrita pela aplicação,
    como comando forçado da chave SSH. O protocolo agora é `deploy-test`, rejeitando
@@ -216,6 +225,12 @@ filesystem somente leitura, usuário sem privilégios e migrations fora do start
 estado e iniciar os serviços explicitamente pela configuração/revisão preservadas.
 Não executar novo deploy só para repetir uma operação de negócio.
 
+Com PDF ativo, o deploy inclui o [Compose do renderer](../../docker-compose.persona-v2.pdf.yml)
+e aguarda a saúde de `pdf-renderer` após a migração, antes de iniciar servidor e
+worker. A verificação pós-deploy confere também a imagem e o isolamento do
+renderer. A [habilitação experimental](pdf-reports.md#habilitação-experimental)
+preserva as concessões e exige verificação separada do download no cliente.
+
 Após arranque: conferir `/health`, `/ready` e saúde local do worker, HTTPS/proxy,
 login, cadastro de fonte de teste, treinamento, publicação, token e consulta.
 Exercitar OAuth/ChatGPT quando configurados. Falhas podem ser corrigidas no próprio
@@ -224,7 +239,9 @@ servidor; aprovação Client dos efeitos permanece obrigatória quando aplicáve
 `persona:https-check -- --public-base-url=https://mcp.se7esistemassinop.com.br --stage=discovery`
 confere metadados por GET e o desafio de `/mcp/chatgpt` por POST vazio sem Bearer.
 GET nesse transporte retorna 405 e não comprova falha OAuth. O diagnóstico não
-executa tools nem certifica uma conexão real no ChatGPT.
+executa tools nem certifica uma conexão real no ChatGPT. Em caso de 404, use o
+[`X-Support-Id` e o diagnóstico OAuth](oauth.md#diagnóstico-de-falhas-oauth)
+para verificar o método e a categoria do endpoint antes de sugerir reconexão.
 
 Limpar diretórios antigos somente por decisão do operador após guardar evidências
 e confirmar ausência de uso. Nunca apagar volumes/bancos ou restaurar snapshots

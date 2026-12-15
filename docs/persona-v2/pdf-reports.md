@@ -1,12 +1,31 @@
 # Relatórios PDF gerados — implementação em validação
 
-Estado em 20/11/2026: código publicado no destino test-server em `efb4172`,
-após a [prova F0](pdf-reports-f0.md) e os gates técnicos. PDF permanece desabilitado,
-sem concessões novas e sem aceite integral para clientes.
-O plano coordenado do mcp_test_agente separa F0–F7.
-Este documento registra o código atual; não substitui evidência de liberação.
+O PDF vem desabilitado por padrão. O deploy de 20/11/2026 levou o código
+`efb4172` ao servidor de teste com a opção desligada. A [habilitação de 23/11](#habilitação-experimental)
+manteve essa revisão e as concessões existentes. O download no ChatGPT continua
+sem comprovação e o aceite integral para clientes permanece bloqueado.
+
+Consulte a [prova inicial F0](pdf-reports-f0.md) e as
+[evidências por fase](#evidências-e-pendências-por-fase) para distinguir as
+rodadas isoladas das verificações no servidor.
 
 ## Contrato e autoridade
+
+Antes de gerar, confira em `obter_capacidades` se `generatedPdf.enabled` está
+ativo, descubra as ferramentas disponíveis na conexão e consulte o contrato em
+`obter_skill`. A geração exige `generatedPdf` publicado, a capability correspondente
+e finalidade `exportacao` em toda a projeção.
+
+| Objetivo                   | Ferramenta               | Resultado ou limite                                                    |
+| -------------------------- | ------------------------ | ---------------------------------------------------------------------- |
+| Conferir a proposta        | `validar_relatorio_pdf`  | Valida sem executar SQL nem reservar autorização.                      |
+| Solicitar o PDF            | `criar_relatorio_pdf`    | Inicia a geração assíncrona. Guarde o `requestId` original.            |
+| Recuperar resposta perdida | `localizar_relatorio`    | Use o mesmo `requestId` na mesma conexão, sem repetir a consulta.      |
+| Listar relatórios vigentes | `listar_relatorios`      | Retorna metadados autorizados e paginados.                             |
+| Acompanhar a geração       | `obter_status_relatorio` | Consulte pelo `jobId`. Só `ready` fornece o descritor para download.   |
+| Impedir a entrega          | `cancelar_relatorio`     | Remove o artefato local sem garantir o cancelamento de SQL já enviado. |
+
+### Validação e recuperação
 
 `validar_relatorio_pdf` confere contrato, colunas, formatos, seções e tetos vigentes
 sem executar SQL ou reservar job/autorização. Revalida a autoridade antes da resposta;
@@ -18,7 +37,9 @@ fonte/publicação/concessão antes de paginar; não revela nomes ou total de it
 inacessíveis. Página tem até 20 itens; a quota de 1000 registros por persona limita
 a seleção interna. Não entrega arquivos; download mantém suas próprias guardas.
 
-Monitoramento é de operador, não uma tool de consumidor: execute
+### Monitoramento pelo operador
+
+Execute
 `npx tsx scripts/persona-pdf-health.ts` com `PERSONA_V2_PDF_HEALTH_DATABASE_URL`
 apontando explicitamente ao PostgreSQL de controle v2. Use credencial de leitura
 fornecida pelo ambiente, nunca URL com segredo em argumentos ou logs. A transação
@@ -79,6 +100,8 @@ Fixture `plug-mcp-pdf-recovery-test-20261120` e volume exclusivo removidos após
 Esta evidência não reexecuta a cadeia nativa dos três motores sobre o delta atual,
 nem certifica download no cliente, PAGE-01..08 ou snapshot forte. Nenhuma publicação,
 concessão, consulta ERP ou entrega externa foi realizada nesta rodada.
+
+## Contrato publicado e formato do relatório
 
 Uma fonte e uma skill publicada por captura; até quatro capturas da mesma fonte
 podem formar seções por leituras sucessivas explícitas. `generatedPdf` tem schemaVersion 1,
@@ -200,9 +223,10 @@ Log privado: `node_modules/.cache/pdf-release-20261123-final.log`.
 O destino mantém opt-in PDF explícito em configuração privada com backup;
 esta evidência local não antecipa resultado do CI ou do deploy.
 
-Padrão `PERSONA_V2_PDF_ENABLED=false`. Composição registra as três tools somente
-quando habilitado e mantém capacidades explícitas de aceite nativo/download como
-falsas. O overlay [Docker PDF](../../docker-compose.persona-v2.pdf.yml) é para
+O runtime usa `PERSONA_V2_PDF_ENABLED=false` por padrão. O registro das
+[ferramentas de relatório](#contrato-e-autoridade) depende dos serviços de
+consulta, PDF e anexos. As capacidades de aceite nativo e download no cliente
+permanecem falsas. O overlay [Docker PDF](../../docker-compose.persona-v2.pdf.yml) é para
 combinação explícita com o destino de teste, não para concessão automática.
 
 Renderer usa a mesma imagem verificada, entrypoint próprio, network_mode none,

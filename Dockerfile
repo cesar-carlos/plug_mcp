@@ -1,12 +1,12 @@
 # syntax=docker/dockerfile:1
 #
-# Start from Alpine, install the verified Node 24.21.0 musl binary from
+# Start from Alpine, install the verified Node 26.15.0 musl binary from
 # unofficial-builds, and ship only `node` in the runtime (no npm/npx/yarn).
 
-ARG NODE_VERSION=24.21.0
-# SHASUMS256 from https://unofficial-builds.nodejs.org/download/release/v24.21.0/
-ARG NODE_MUSL_X64_SHA256=dd5ca647e656c8200c873f45098a16623129c47f2387829f0a15a6de1dac1220
-ARG NODE_MUSL_ARM64_SHA256=4008018adb2b06d3050c3ea19dc747b5d533499a0a38686562d5a22002d33f7a
+ARG NODE_VERSION=26.15.0
+# SHASUMS256 from https://unofficial-builds.nodejs.org/download/release/v26.15.0/
+ARG NODE_MUSL_X64_SHA256=0e0ea626990e87bd17134aab71855383fff5124b383fc07fd19dfa6a52da456d
+ARG NODE_MUSL_ARM64_SHA256=a3369dc58f87d7bf60c98acbc7ff50ea45b2f0628719fa550e67a24c9664aa69
 
 FROM alpine:3.24 AS node-base
 ARG NODE_VERSION

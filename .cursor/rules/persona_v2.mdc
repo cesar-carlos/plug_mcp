@@ -16,6 +16,12 @@ A revisão de consentimento OAuth organiza concessões em grupos recolhíveis, c
 
 # Persona-v2
 
+Treinamento de recorte resolve nomes pela seleção explícita e listagem autorizada,
+preservando fonte/empresa/filial sem assumir IDs ou vínculo jurídico. Exemplo
+consolidado não proíbe derivação autorizada; ausência de parâmetro não concede
+autoridade. Respeitar campos/finalidades/relações e restrições vigentes; contradição
+exige curadoria. Testar entrega nos guias sem confundir com aceite de consumo.
+
 Relatórios PDF gerados estão em implementação opt-in, desabilitada por padrão,
 conforme docs/persona-v2/pdf-reports.md. Exigem generatedPdf/capability/exportacao
 próprias, captura única precedida de claim durável e renderer sem rede/credenciais.

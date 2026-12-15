@@ -9,6 +9,12 @@ O escopo atual exige PostgreSQL, SQL Server e SQL Anywhere. Menções a Firebird
 quatro motores nos registros antigos são históricas. Não somar totais sobrepostos
 nem reutilizar evidência de uma revisão para certificar outra.
 
+## Relatórios PDF — novembro de 2026
+
+O [registro por fase](pdf-reports.md#evidências-e-pendências-por-fase) reúne
+as provas isoladas. A [habilitação no servidor de teste](pdf-reports.md#habilitação-experimental)
+registra as verificações operacionais e os limites da evidência no ChatGPT.
+
 ## Agente 1.9.0+1 — 31 de outubro de 2026
 
 A cadeia persistente passou nos 85 cenários, sem skips, com inventários estáveis. O [relatório por gate](validation/2026-10-31-agente-1-9-0.md) descreve as falhas corrigidas, o alcance das fixtures e as pendências de publicação. O [registro da rodada](validation/2026-10-31-agente-1-9-0.json) identifica as revisões, os hashes e os resultados.

@@ -5,7 +5,7 @@ $version = (Get-Content -LiteralPath (Join-Path $projectRoot '.nvmrc') -Raw).Tri
 $runtime = Join-Path $projectRoot "node_modules/.cache/node-$version/node-v$version-win-x64"
 $executable = Join-Path $runtime 'node.exe'
 if (!(Test-Path -LiteralPath $executable)) {
-    throw "Node $version local ausente. Veja docs/persona-v2/validation.md para preparar o runtime oficial."
+    throw "Node $version local ausente. Execute scripts/install-project-node.ps1 para preparar o runtime oficial."
 }
 if ((& $executable --version).Trim() -ne "v$version") { throw 'Versão do runtime local divergente.' }
 if (!$Command.Count) { throw 'Informe o comando a executar com o Node do projeto.' }

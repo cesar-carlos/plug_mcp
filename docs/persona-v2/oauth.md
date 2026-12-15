@@ -540,8 +540,12 @@ vencerem tanto o próprio prazo quanto o da concessão. Código consumido conser
 a identificação da família para detectar replay mesmo após seu prazo individual;
 a limpeza não estende validade, remove concessões ou muda revogações.
 
-Falha técnica ao resolver o Bearer no MCP retorna 503 sem WWW-Authenticate; o cliente preserva a conexão.
-Falhas OAuth e de download usam X-Support-Id com metadados seguros. Indisponibilidade temporária não pede reconexão. A listagem administrativa aceita supportId exato dentro da persona, inclusive após vencer o texto.
+## Diagnóstico de falhas OAuth
+
+Falha técnica ao resolver o Bearer no MCP retorna 503 sem `WWW-Authenticate`.
+O cliente preserva a conexão. Falhas OAuth e de download usam `X-Support-Id`
+com metadados seguros. A listagem administrativa aceita o `supportId` exato
+dentro da persona, inclusive após vencer o texto.
 
 Nos 404 OAuth, o log HTTP conserva `route: oauth` e acrescenta `oauthEndpoint`
 por catálogo fechado (metadados do recurso/servidor, authorize, authenticate,
@@ -560,4 +564,12 @@ Recusas HTTP MCP antes da ferramenta conservam o mesmo supportId no corpo,
 no header X-Support-Id e nos logs de protocolo e HTTP. IDs enviados pelo cliente
 não substituem esse identificador gerado pelo servidor.
 
-Use details.authorizationReason: access_expired permite refresh automático; grant_revoked ou grant_expired exige nova autorização no navegador; permission_denied exige revisar a concessão; authentication_unavailable exige aguardar. Não sugira reconexão somente pelo código genérico.
+Oriente o consumidor pelo valor de `details.authorizationReason`. O código
+genérico, por si só, não justifica pedir reconexão.
+
+| Motivo                             | Orientação                                       |
+| ---------------------------------- | ------------------------------------------------ |
+| `access_expired`                   | O cliente pode renovar o acesso automaticamente. |
+| `grant_revoked` ou `grant_expired` | Solicite nova autorização no navegador.          |
+| `permission_denied`                | Revise a concessão.                              |
+| `authentication_unavailable`       | Aguarde a recuperação do serviço.                |

@@ -16,6 +16,25 @@ import {
 } from "../../../scripts/persona-training-budgets.js";
 
 describe("public persona training topics", () => {
+  it.each([undefined, "sql", "knowledge"] as const)(
+    "guia %s resolve lojas sem inventar identidade nem bloquear derivação autorizada",
+    (topic) => {
+      const text = JSON.stringify(trainingTopic(topic));
+      for (const phrase of [
+        "não exigir código memorizado",
+        "não assumir empresa 1",
+        "fonte + empresa + filial",
+        "lista recém-exibida",
+        "pergunta curta",
+        "não implica vínculo jurídico",
+        "exemplo consolidado não proíbe derivação autorizada",
+        "ausência de parâmetro não concede nem proíbe por si só",
+        "contradição entre regras exige curadoria",
+        "Nunca envie __scope_*",
+      ])
+        expect(text).toContain(phrase);
+    },
+  );
   it.each([undefined, "sql", "plug-server"] as const)(
     "exemplos de páginas do guia %s preservam tamanho e não repetem registros",
     (topic) => {

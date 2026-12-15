@@ -1,0 +1,68 @@
+{
+  "kind": "campo-financial-complements-editorial-v1",
+  "preparedOn": "2026-12-03",
+  "executable": false,
+  "sourceDocument": "mcp_test_agente/docs/treinamento-persona-v2.md",
+  "sourceDocumentSha256": "7ddd3e985a4831bc21abdcb159dd16cd7d7fcf615272de78cc84a4dd40608a29",
+  "precedenceArtifactSha256": "bb9f66c3ae04c9b6e4a5ead347afafcf7eda5a9754eba29e360917a6e92a3392",
+  "lastRemoteReadback": "2026-12-03 (reported by mcp_test_agente; 110 editors)",
+  "cases": [
+    {
+      "package": "Município",
+      "profileCandidate": "vendas-municipio",
+      "reference": "rascunhos/vendas-por-municipio.sql",
+      "sqlSha256NormalizedLfTrim": "82174081f95689f7c83e8c94daf864828e6fc1ab17db737fb8d9d4b2521bde28",
+      "arrangement": "Seven sales with start/last millisecond/next day and prior-day sentinel; Jan 1 and Feb 1 separate periods",
+      "editorialAssertion": "comparison: 2 sales/90.00 then analysis: 2 sales/30.00; descending revenue order",
+      "status": "typed_generator_authored_not_executed",
+      "deduplication": "Complement covered; preserve existing remote case. Eight local precedence candidates still required, except Municipio and Resumo already registered.",
+      "pending": [
+        "Generate candidate after permitted preparation step",
+        "Typecheck/lint/unit tests paused",
+        "Official isolated runner pending",
+        "No remote registration"
+      ]
+    },
+    {
+      "package": "Custos/tributos",
+      "profileCandidate": "itens-resumos",
+      "reference": "exemplos/itens-por-promocao-e-tabela.sql",
+      "sqlSha256NormalizedLfTrim": "f9293cc486b9b675306d34e0d6463f09720f7b3b64c2a282eb8f19020b83d556",
+      "arrangement": "Three items same sale/product: CX 2 units/value20; UN 3+4 units/value30+40; duplicate Sim installments; null promotion/table",
+      "editorialAssertion": "CX 1 item/2 units/value20; UN 2 items/7 units/value70; no multiplication; null discount excluded from COUNT",
+      "status": "typed_generator_authored_not_executed",
+      "deduplication": "Complement covered; preserve existing remote case. Eight local precedence candidates still required, except Municipio and Resumo already registered.",
+      "pending": [
+        "Generate candidate after permitted preparation step",
+        "Typecheck/lint/unit tests paused",
+        "Official isolated runner pending",
+        "No remote registration"
+      ]
+    }
+  ],
+  "navigation": {
+    "separateFromPublicationCases": true,
+    "publicationCasePageOptions": false,
+    "arrangement": "31 final-grain rows/groups, stable tie-breaker; only examples supporting pagination",
+    "sequence": [
+      "First page 30",
+      "Next page 1",
+      "Previous page identical",
+      "Changed filter restarts page 1"
+    ],
+    "exclusions": [
+      "TOP 10 is not a paginated complete portfolio",
+      "31-row publication result does not prove managed navigation"
+    ],
+    "status": "Pending official consumer journey; no invented schema fields"
+  },
+  "blockingNotes": [
+    "Other proposed complements reported covered in 110 remote editors; do not duplicate",
+    "Eight existing precedence candidates retained unchanged; parcel seeds missing remotely in those eight packages",
+    "Municipio r15 and Resumo r81 precedence already registered",
+    "Costs itens-resumos confirmed across all six remote cases by coordinating chat",
+    "No existing 31-row case; separate navigation journey still pending",
+    "New generator and three unit tests authored, not executed; no SQL parser/checks/ERP/runner"
+  ],
+  "generator": "scripts/homologation/campo-financial-gap-candidates.ts"
+}

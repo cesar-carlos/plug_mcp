@@ -11,9 +11,20 @@ bloqueado e separado do [contrato de deploy de teste](contracts/persona-v2-test-
 
 ## Requisitos
 
-Node 24.21.0 ou posterior da linha 24 LTS, TypeScript 7 real e PostgreSQL dedicado
+Node 26.15.0 ou posterior da linha 26 LTS, TypeScript 7 real e PostgreSQL dedicado
 à geração v2. Docker/Compose no destino. Redis é opcional para cache v2; não há
 fallback para configuração legada. Hub/agente precisam do contrato compatível.
+
+O CI e o instalador local usam a versão exata de [`.nvmrc`](.nvmrc).
+No Windows x64, para usar essa versão sem alterar o Node global, execute
+os comandos abaixo após `npm ci`. O instalador confere o SHA-256 do ZIP
+oficial e guarda o runtime em `node_modules/.cache`. Repita a instalação
+se uma nova execução de `npm ci` remover o cache.
+
+```powershell
+& ./scripts/install-project-node.ps1
+& ./scripts/with-project-node.ps1 npm.cmd run node:check
+```
 
 ## Setup
 
@@ -84,6 +95,11 @@ O [avaliador v2](docs/persona-v2/consumer-evaluation.md) tem comando próprio.
 [contrato do hub](docs/plug-server/README.md). Consultas não permitem SQL fora do
 contrato publicado. Anexos persistidos conservam prazo e vínculo após reinício,
 com revalidação de autoridade, sem repetir consultas.
+
+Para gerar um [relatório PDF](docs/persona-v2/pdf-reports.md#contrato-e-autoridade),
+confira a habilitação no servidor e a permissão de exportação da consulta.
+O [download de um PDF armazenado na base](docs/persona-v2/attachments.md)
+segue o contrato de anexos binários.
 
 ## Testes live contra o plug-server real
 

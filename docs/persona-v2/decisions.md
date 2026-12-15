@@ -4,6 +4,11 @@ Registro organizado em 2026-10-11 a partir das decisões já aprovadas. A data d
 registro não atribui uma nova data de aprovação às decisões. A precedência continua
 em [AGENTS.md](../../AGENTS.md); implementação e pendências estão no [estado v2](README.md).
 
+As menções ao Node 24 nas decisões históricas registram a versão da época.
+Para novas revisões, o gate de runtime exige Node 26 LTS conforme
+[`package.json`](../../package.json) e [`.nvmrc`](../../.nvmrc).
+Os demais critérios de aceite continuam vigentes.
+
 ## DV2-001 — Persona central e fontes independentes
 
 **Decisão:** o responsável administra personas; cada persona pode existir vazia,

@@ -159,7 +159,7 @@ Contrato: `docs/persona-v2/operator-publication.md`.
   efêmero; v2 recusa banco legado antes de DDL, sem reset/backfill automático.
 - Executar checks proporcionais ao código: lint, typecheck, testes afetados e build;
   antes de entrega de produção, `release:check` quando o ambiente permitir.
-  Gate exige Node 24 LTS e TypeScript 7 real; não reduzir requisitos.
+  Gate exige Node 26 LTS e TypeScript 7 real; não reduzir requisitos.
 - Documentação/rules sem mudança funcional: links, exemplos e formatação dos
   arquivos tocados com `docs:check` e Prettier. Não exigir banco para revisão de texto.
 

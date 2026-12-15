@@ -1,5 +1,17 @@
 # Consultas por fonte — contrato implementado
 
+A base comum e os tópicos SQL/knowledge orientam resolver nomes de lojas pela
+seleção explícita na conversa, preservando fonte, empresa e filial da listagem
+autorizada. Não exigem código memorizado nem presumem empresa 1. Na convenção
+Campo confirmada, empresa técnica e filial não comprovam vínculo jurídico.
+Ambiguidade exige esclarecimento curto; múltiplas fontes permanecem separadas.
+Exemplo consolidado e ausência de parâmetro não impedem por si só uma derivação
+SQL autorizada: campos, finalidades, relações, medida, grão e recorte continuam
+obrigatórios. Restrição explícita prevalece e contradição exige curadoria.
+ABC por filial recalcula o universo antes de paginar, sem filtrar classes globais.
+Testes de entrega do treinamento não certificam adesão da IA nem corrigem regras
+contraditórias de publicações existentes; estas exigem revisão editorial própria.
+
 O validador de finalidades aceita `WHERE EXISTS (SELECT 1 ...)` e `NOT EXISTS`
 como testes de existência, inclusive combinados por AND/OR. Cada campo interno
 ou correlacionado continua sujeito à origem e à finalidade explícita, e a

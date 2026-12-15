@@ -1,7 +1,9 @@
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path $PSScriptRoot -Parent
 $version = (Get-Content -LiteralPath (Join-Path $projectRoot '.nvmrc') -Raw).Trim()
-if ($version -notmatch '^24\.\d+\.\d+$') { throw 'Versão Node esperada: 24.x.x.' }
+if ($version -notmatch '^26\.\d+\.\d+$') { throw 'Versão Node esperada: 26.x.x.' }
+$manifest = Get-Content -LiteralPath (Join-Path $projectRoot 'package.json') -Raw | ConvertFrom-Json
+if ($manifest.engines.node -ne ">=$version <27") { throw 'Versão do .nvmrc divergente de engines.node.' }
 $cache = Join-Path $projectRoot "node_modules/.cache/node-$version"
 New-Item -ItemType Directory -Force -Path $cache | Out-Null
 $archiveName = "node-v$version-win-x64.zip"

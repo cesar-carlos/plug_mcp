@@ -311,7 +311,7 @@ estado e respostas antigas. Contrato: docs/persona-v2/console.md.
 JSON/contratos e cobertura documental dos gates, sem rede ou banco. Uso e limites
 no [índice documental](docs/README.md#validação-automática).
 
-Node 24 LTS e TypeScript 7 real permanecem nos gates. O contrato do hub é fixado
+Node 26 LTS e TypeScript 7 real permanecem nos gates. O contrato do hub é fixado
 por commit upstream exato + snapshot histórico SHA-256 já incorporado; CI e
 `training:check` exigem checkout, SHA e contrato exatos. Comprovam incorporação
 no ancestral revisado por índice temporário, sem reaplicar patch ou tocar o index

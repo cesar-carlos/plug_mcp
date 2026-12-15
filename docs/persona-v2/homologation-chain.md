@@ -120,7 +120,7 @@ excluídos; configuração sintética é fornecida explicitamente pelo controlad
 
 ## Pré-requisitos e isolamento
 
-- Windows, Node 24 do projeto, TypeScript 7, Flutter/Dart e dependências dos três
+- Windows, Node 26 do projeto, TypeScript 7, Flutter/Dart e dependências dos três
   checkouts irmãos `plug_mcp`, `plug_server` e `plug_agente`.
 - Docker para PostgreSQL 17 e SQL Server 2022 Developer. O provisionador também
   reserva uma instância Redis local para o ambiente; este runner mantém seus
@@ -521,6 +521,111 @@ o schema da fixture não concede acesso nem substitui o grão exigido na skill.
 Não publicar uma tabela de grão desconhecido declarando empresa/venda como única.
 Os testes nativos devem cobrir Sim/Nao mistos, nulos, ausência, fallback S/N,
 isolamento entre empresas e multiplicidade sem multiplicar totais da venda.
+
+`scripts/homologation/campo-installment-candidates.ts` prepara candidatos para
+os modelos de resumo, vendedor, município e descontos; não salva casos nem executa
+SQL. São onze vendas e onze parcelas sintéticas, incluindo duplicatas idênticas,
+operações S/N, pré-venda excluída e códigos de venda repetidos entre empresas.
+O esperado independente inclui as vendas (1,1), (1,2), (1,4), (1,6) e (2,9):
+quatro vendas/40,00 na empresa 1 e uma/10,00 na empresa 2. Descontos usa bruto
+80,00/20,00 e desconto 8,00/2,00, ambos 10%. Nos modelos comparativos, os dois
+intervalos coincidem deliberadamente para exercitar ambos os braços.
+O candidato herda o modelo atual, sem SQL alternativo. Antes do cadastro,
+reler modelo, parâmetros, projeção e revisão no console; não aplicar a outro
+pacote por semelhança. Preservar os casos anteriores e incluir parcelas vazias
+onde o manifesto exigir. Testes locais conferem o contrato e as sementes,
+mas aprovação exige nova rodada oficial em fixture isolada da revisão cadastrada.
+Esses quatro candidatos não certificam os demais perfis financeiros ou a paginação.
+
+`scripts/homologation/campo-installment-extended-candidates.ts` prepara os seis
+candidatos complementares: clientes, distribuições, composição, variedade,
+estoque e custos/tributos. O mapa `installmentExtendedModels` identifica arquivo
+de referência e perfil oficial. Cada candidato exige SQL explícito revisado:
+não herdar o modelo quando o alvo for um exemplo. O texto local não comprova
+identidade com o rascunho remoto; conferir contrato, revisão e SQL antes de salvar.
+Custos usa o detalhe de 19 colunas com identidade do item textual no perfil
+`itens-resumos`; não confundir com um agregado fiscal diferente.
+
+A matriz conserva as onze vendas/parcelas e acrescenta um item por venda.
+Produto 99 aparece somente em vendas que devem ser excluídas: incluir alguma
+delas altera variedade e cobertura. Clientes e distribuições esperam quatro
+vendas/40,00 da empresa 1; composição espera quatro vendas com um item cada;
+variedade espera um produto e quatro linhas. Estoque confirma oito unidades,
+demanda diária oito e dez dias de cobertura para saldo 80, em um único dia;
+produto 99 fica sem venda observada, com demanda/cobertura nulas, nunca zero.
+Custos espera cinco itens, incluindo a empresa 2, sem somar custos unitários.
+São candidatos adicionais, não substitutos dos casos anteriores de fronteiras,
+nulos, perdas, filtros e exemplos. TOP 10 mantém completude limitada declarada.
+Preparação tipada e testes unitários não atestam execução SQL, aprovação de pacote,
+publicação nem concessão; a cadeia oficial permanece obrigatória por revisão.
+
+### Complementos financeiros em preparação — 03/12/2026
+
+Atualização após releitura dos 110 editores, informada pelo chat de treinamento:
+os complementos gerais da matriz abaixo já têm casos remotos, exceto fronteira
+intradia de município e separação de unidades em custos. A matriz permanece
+como histórico da revisão, não lista de novos casos a cadastrar. Oito candidatos
+de precedência existentes continuam necessários; município e resumo já possuem
+esse caso. Nenhum dos oito deve ser recriado.
+
+`scripts/homologation/campo-financial-gap-candidates.ts` prepara apenas os dois
+complementos confirmados, com SQL explícito. Município usa sete vendas e dois
+períodos distintos, incluindo 23:59:59.999 e a meia-noite seguinte: esperado
+comparação 2/90,00 e análise 2/30,00, nesta ordem pelo faturamento descendente.
+Custos usa o exemplo `itens-por-promocao-e-tabela.sql`: três itens da mesma venda,
+CX e UN, duas parcelas Sim idênticas, promoção/tabela nulas; espera CX com uma
+linha/2 unidades/20,00 e UN com duas linhas/7 unidades/70,00. Os seis casos remotos
+de custos usam somente as três tabelas base, conforme releitura informada;
+`itens-resumos` com parcelas é o perfil confirmado, sem adicionar cadastros.
+Três testes locais foram escritos, mas não executados durante a pausa. O gerador
+também não foi executado: schema, tipagem, formatação, SQL e resultados nativos
+permanecem sem validação desta alteração. Não cadastrar nem anunciar aprovação.
+
+Todos os testes, inclusive checks documentais, runners e consultas, estão
+pausados por orientação humana. A matriz abaixo é especificação editorial,
+não caso executável aprovado. Deduplicar contra os casos do console antes de
+ampliar os geradores. Município r15 já tem quatro casos; resumo r81 já tem
+caso financeiro próprio. Não acrescentar novamente a mesma matriz de parcelas.
+
+O artefato `scripts/homologation/campo-financial-complements.editorial.json`
+registra os dez arranjos/assertivas da especificação recebida, os hashes dos SQLs
+locais de referência (LF, sem espaços externos) e as pendências por pacote.
+É um documento editorial, não entrada de `queryPublicationCaseSchema`: as
+sementes e linhas esperadas dos dois complementos estão no novo gerador, ainda
+sem execução ou validação. Não importar
+no console nem executar como caso. Os candidatos de precedência existentes não
+foram recriados. Nenhum teste ou check foi executado nesta preparação.
+
+| Pacote           | Complemento a preparar após conferir casos existentes                                              | Dependência para fechar o esperado                                                               |
+| ---------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Município        | Períodos distintos, último instante do dia, dia seguinte, município ausente e 31 grupos com empate | Projeção e política de nulos do modelo atual; contrato de paginação                              |
+| Resumo           | Reconciliar diário/mensal/resumo e separar situações de faturamento                                | Seis exemplos atuais; conservar o caso de cancelamento já salvo                                  |
+| Vendedor         | Identificação ausente, ranking e escalas temporais com valores incompletos                         | Filtros e denominador próprios de cada exemplo                                                   |
+| Clientes         | Onze clientes, empate no décimo e um cliente em duas filiais                                       | Ordenação final e TOP 10 após consolidação; não tratar limite como carteira completa             |
+| Descontos        | Bruto zero, desconto nulo, zero e negativo                                                         | Denominadores distintos de frequência, percentual e valor                                        |
+| Distribuições    | Condição de pagamento, transportadora e grupo parcialmente nulo                                    | SQL e classificação de cada exemplo; total desconhecido separado de valor conhecido              |
+| Composição       | Venda sem itens, vários itens, produto e valor nulos                                               | Grão de linha, produto distinto e preservação do cabeçalho                                       |
+| Variedade/perdas | Produto repetido e caso de perdas independente                                                     | Filtros de quantidade/custo positivos; não transferir esperado de variedade para perdas          |
+| Estoque          | Unidade incompatível, data ausente, outro local e recorte não confirmado                           | Contrato do exemplo de cobertura; não alterar valoração sem vendas                               |
+| Custos/tributos  | Vários itens, unidades distintas e custos/tributos nulos                                           | Releitura dos seis casos para confirmar perfil físico; detalhe de 19 colunas não prova manifesto |
+
+O contrato de casos de publicação não oferece `page`/`pageSize`. Navegação é uma
+jornada separada: primeira página de 30, próxima com uma linha,
+anterior e mudança de filtro reiniciando a página, com desempate estável e os
+mesmos parâmetros durante a navegação. Antes de gerar casos, conferir se o
+runner oficial aceita essas opções e como compara metadados de completude.
+Não inventar campos no schema, estado entre casos ou um runner paralelo.
+Uma resposta agregada correta sem paginação não aprova essa jornada.
+
+Referência editorial recebida do projeto `mcp_test_agente`:
+`.local/campo-installment-extended-review-20261203.json`, SHA-256 informado
+`bb9f66c3ae04c9b6e4a5ead347afafcf7eda5a9754eba29e360917a6e92a3392`.
+Clientes, distribuições e variedade foram regenerados nesse projeto com SQL
+local atualizado; os outros três candidatos foram preservados. O artefato
+anterior do MCP continua histórico e não deve cadastrar esses três SQLs antigos.
+O hash identifica a preparação anterior de precedência, não os dois novos
+complementos. A releitura remota de 03/12 foi informada pelo chat de treinamento;
+não foi repetida por este chat. Execução e aprovação continuam pendentes.
 
 ### Perfil de cadastro de empresas
 

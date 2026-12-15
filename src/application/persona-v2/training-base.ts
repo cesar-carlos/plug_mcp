@@ -30,7 +30,7 @@ const content = {
   queryContinuity:
     "Entre páginas, preserve fonte, skills/publicações, SQL, filtros, parâmetros e limites; avance pela página e tamanho efetivos retornados somente com hasNextPage true. Não una recortes ou publicações diferentes como um único total. Páginas não compartilham snapshot garantido. Revogação, rotação de token ou mudança de publicação exige conferir novamente contexto e concessões; leitura anterior da skill não reserva autoridade. Não use outra conexão nem repita uma falha para contornar a recusa. Na resposta, informe origem, completude e limites observados. Use o horário original de provenance.readAt, inclusive em cache; se ausente, diga que não foi informado. Não invente horário, total, causa técnica ou supportId.",
   queryKnowledgeWorkflow: {
-    adapt: `${QUERY_SCOPE_PARAMS} Se a pergunta mudar o grão de vendas por produto para vendas por filial, adapte o SELECT e o GROUP BY quando medida, coluna de filial e finalidade estiverem publicadas. Se faltar o vínculo entre venda e filial, identifique o elo para curadoria.`,
+    adapt: `${QUERY_SCOPE_PARAMS} Produto→filial: SELECT/GROUP BY; sem vínculo, curadoria.`,
     discover: `${QUERY_SKILL_SELECTION} Abra obter_skill para conferir fonte, publicação, medida, grão, filtros, parâmetros e campos permitidos antes de montar a consulta.`,
     relate:
       "Se precisar combinar recursos, consulte obter_grafo_conhecimento no escopo concedido e confira cada elo na publicação. Em N:N preserve a intermediária e os pares de colunas de cada elo. Um resultado de busca ou proximidade no grafo não autoriza JOIN.",

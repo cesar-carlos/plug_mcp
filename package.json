@@ -5,7 +5,7 @@
   "description": "Servidor MCP Se7e: cofre de credenciais do Client e catálogo de skills isolado por acesso",
   "type": "module",
   "engines": {
-    "node": ">=24.21.0 <25"
+    "node": ">=26.15.0 <27"
   },
   "scripts": {
     "dev": "tsx watch --env-file-if-exists=.env src/main.ts",

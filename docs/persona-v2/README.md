@@ -61,6 +61,7 @@ Avaliação separada da IA: [contrato e execução do avaliador v2](consumer-eva
 | Conexões                 | Bearer, OAuth próprio, setups temporários e pacote privado validado localmente. [OAuth](oauth.md), [plugin](plugin.md).                                               |
 | Console                  | Editores dos quatro tipos de skill, casos, publicação, preparações, execução autorizada, diagnóstico e histórico. [Console](console.md).                              |
 | Cache e anexos           | Cache/singleflight isolados, Redis, anexos JSON/binários cifrados e revalidação. [Cache](query-cache.md), [anexos](attachments.md).                                   |
+| Relatórios PDF           | Geração assíncrona opcional com contrato e concessão próprios. Download no ChatGPT ainda sem comprovação. [Relatórios PDF](pdf-reports.md).                           |
 | Manutenção               | Worker, leases, revisão, temporários, retenção, rotação de chaves e outbox. [Worker](review-worker.md), [cofre](vault-rotation.md), [outbox](outbox.md).              |
 | Distribuição             | Imagem candidata, migrations explícitas, reset restrito e verificações de evidência. [Candidata](candidate-distribution.md), [liberação](release-evidence.md).        |
 

@@ -7,7 +7,7 @@ alwaysApply: false
 # Stack
 
 Versões normativas: package.json/package-lock.json, .nvmrc e configurações de build.
-Node 24 LTS na versão fixada pelo projeto; TypeScript 7 real nos gates de compilação.
+Node 26 LTS na versão fixada pelo projeto; TypeScript 7 real nos gates de compilação.
 O alias da API TypeScript para tooling não substitui o compilador. Tipos mais novos
 não autorizam APIs indisponíveis no runtime. Não reduzir gates para a máquina local.
 

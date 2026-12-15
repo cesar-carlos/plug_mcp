@@ -11,6 +11,18 @@ Itens novos entram em **Unreleased**. Só promove para uma versão quando houver
 
 ## [Unreleased]
 
+- Added: Candidatos financeiros complementares para clientes, distribuições,
+  composição, variedade, estoque e custos, com SQL de referência explícito e
+  esperados por grão; validação oficial permanece separada da preparação local.
+
+- Added: Candidatos sintéticos de parcelas para resumo, vendedor, município e
+  descontos, com precedência Sim/Nao/NULL, duplicatas e isolamento por empresa.
+  Preparação local não cadastra casos nem aprova publicações; exige runner oficial.
+
+- Fixed: Orientação de consultas resolve nomes de lojas mantendo fonte/empresa/filial
+  e distingue exemplos consolidados de restrições obrigatórias, sem presumir IDs
+  nem ampliar autorização. Regressões cobrem base comum e tópicos SQL/knowledge.
+
 - Added: Diagnóstico seguro de 404 OAuth por endpoint e causa enumerados,
   correlacionado pelo supportId, sem caminhos privados, parâmetros ou credenciais.
   Regressões HTTP com logger real preservam respostas, autenticação e concessões.
@@ -680,6 +692,9 @@ O guia do pacote de consulta declara o relato condicional à descoberta e orient
 
 ### Changed
 
+- O servidor, o worker, o CI e as imagens Alpine passam a usar Node 26 LTS
+  a partir de 26.15.0. O receptor de deploy também exige essa linha no host
+  para validar a revisão antes de carregar a imagem.
 - Biblioteca oferece abertura explícita do treinamento importado na persona
   correta, com releitura autorizada, edição protegida e foco após carregamento,
   eliminando a necessidade de trocar o seletor de persona para atualizar a lista.

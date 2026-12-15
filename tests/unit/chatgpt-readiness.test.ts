@@ -25,7 +25,7 @@ const fixture = async () => {
     CHATGPT_OAUTH_CLIENTS: { [client]: [redirect] },
   });
   const dependencies: ReadinessDependencies = {
-    nodeVersion: "24.21.0",
+    nodeVersion: "26.15.0",
     database: async () => ({
       migrations: (await readdir("drizzle")).filter((n) => n.endsWith(".sql")),
       accesses: [{ id: accessId, status: "pending", expiresAt: null }],
@@ -101,13 +101,23 @@ describe("Prontidão ChatGPT", () => {
       (await checkChatGptReadiness(f.config, { stage: "pilot" }, f.dependencies)).exitCode,
     ).toBe(2);
   });
-  it.each(["24.18.0", "25.0.0", "malformed"])("recusa Node %s", async (nodeVersion) => {
+  it.each(["26.15.1", "v26.16.0"])("aceita atualização da linha Node %s", async (nodeVersion) => {
     const f = await fixture();
     f.dependencies.nodeVersion = nodeVersion;
     expect(
       (await checkChatGptReadiness(f.config, { stage: "prepare" }, f.dependencies)).exitCode,
-    ).toBe(1);
+    ).toBe(0);
   });
+  it.each(["24.18.0", "24.21.0", "25.0.0", "26.14.0", "27.0.0", "malformed"])(
+    "recusa Node %s",
+    async (nodeVersion) => {
+      const f = await fixture();
+      f.dependencies.nodeVersion = nodeVersion;
+      expect(
+        (await checkChatGptReadiness(f.config, { stage: "prepare" }, f.dependencies)).exitCode,
+      ).toBe(1);
+    },
+  );
   it.each(["database", "clients", "package", "discovery"])(
     "falha %s não expõe mensagens/segredos",
     async (caseName) => {

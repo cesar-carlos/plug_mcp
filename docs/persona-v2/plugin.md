@@ -36,8 +36,9 @@ falha de atualização com leitura antiga identificada; isolamento e ausência d
 segredos. Testes de entrega do treinamento e budgets só validam orientação.
 Não foi publicado site, gerado bypass, alterado grant ou executada consulta ERP.
 
-O guia de consulta inclui [PDF gerado](pdf-reports.md) como extensão opcional:
-descobrir as três tools e o contrato concedido antes de usar. Elas não integram
+O guia de consulta inclui [PDF gerado](pdf-reports.md#contrato-e-autoridade)
+como extensão opcional. Confira as ferramentas disponíveis na conexão e o
+contrato concedido antes de gerar um relatório. Essas ferramentas não integram
 o mínimo obrigatório do pacote, não habilitam o runtime por instalação e não
 ampliam concessões JSON/BLOB. A validação offline não comprova download no cliente.
 

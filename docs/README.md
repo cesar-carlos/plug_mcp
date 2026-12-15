@@ -11,9 +11,6 @@ Precedência e índice das rules: [AGENTS.md](../AGENTS.md).
 
 ## Persona-v2
 
-Em validação local, sem feature publicada: [Relatórios PDF](persona-v2/pdf-reports.md)
-e [prova histórica F0](persona-v2/pdf-reports-f0.md).
-
 | Tema                                                          | Referência                                                      |
 | ------------------------------------------------------------- | --------------------------------------------------------------- |
 | Capacidades implementadas e pendências                        | [Estado da refatoração](persona-v2/README.md)                   |
@@ -41,6 +38,7 @@ e [prova histórica F0](persona-v2/pdf-reports-f0.md).
 | Simulação, lock e retomada de chaves do cofre                 | [Rotação do cofre v2](persona-v2/vault-rotation.md)             |
 | Assinatura, claims e retomada de notificações externas        | [Outbox v2](persona-v2/outbox.md)                               |
 | Anexos JSON/binários, handles e download autorizado           | [Anexos v2](persona-v2/attachments.md)                          |
+| Geração opcional de PDF, permissões e limites de entrega      | [Relatórios PDF](persona-v2/pdf-reports.md)                     |
 | Templates, datasets e importação estrutural de DDL            | [Biblioteca editorial v2](persona-v2/knowledge-library.md)      |
 | Fixture e cadeia real MCP/hub/agente nos três motores         | [Homologação isolada](persona-v2/homologation-chain.md)         |
 | Rascunhos remotos com fixtures locais isoladas                | [Runner de operador SSH](persona-v2/operator-publication.md)    |

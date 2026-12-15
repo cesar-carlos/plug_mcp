@@ -105,7 +105,7 @@ Os exemplos em `src/application/persona-v2/dialect-examples.ts` e os exemplos de
 resumo SQL passam pelo validador local para PostgreSQL, SQL Server e SQL Anywhere.
 Isso não comprova execução nativa em nenhum desses motores.
 
-Executar com Node 24/tsx e `PERSONA_AI_EVAL_ENABLED=true`. Argumentos posicionais:
+Executar com Node 26/tsx e `PERSONA_AI_EVAL_ENABLED=true`. Argumentos posicionais:
 manifesto JSON privado, módulo local de transporte, módulo local do modelo,
 módulo local do julgador e arquivo novo do relatório. Não sobrescreve saída.
 

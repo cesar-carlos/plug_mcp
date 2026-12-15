@@ -130,7 +130,9 @@ Código: [gerador sintético](../../scripts/homologation/pdf-report-f0.ts),
 [regressões offline](../../tests/unit/persona-v2/pdf-report-f0.test.ts).
 Artefatos privados/reconstruíveis em `node_modules/.cache/pdf-report-f0`.
 
-Executar cada caso em processo novo com Node 24 do projeto:
+Para repetir os casos, use um processo novo com o
+[Node da revisão em teste](../../README.md#requisitos). O ambiente da prova
+original está registrado abaixo.
 
 ```powershell
 & scripts/with-project-node.ps1 npx tsx scripts/homologation/pdf-report-f0.ts 31 portrait

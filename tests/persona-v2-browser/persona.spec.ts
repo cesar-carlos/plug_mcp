@@ -3459,7 +3459,12 @@ for (const width of [390, 1280]) {
     await expect(
       page.getByRole("combobox", { name: "Editar treinamento", exact: true }),
     ).toContainText("publicação suspensa");
+    // A publicação já aparece enquanto os editores ainda carregam e bloqueiam a navegação.
+    for (const name of ["Editar cruzamento", "Editar skill externa", "Editar operação SQL"]) {
+      await expect(page.getByRole("combobox", { name, exact: true })).toBeEnabled();
+    }
     await go(page, "Bases");
+    await expect(page).toHaveURL(/#\/sources$/);
     await lifecycle.getByRole("button", { name: "Revisar substituição", exact: true }).click();
     const review = lifecycle.getByRole("form", {
       name: "Confirmar substituir base Base a",

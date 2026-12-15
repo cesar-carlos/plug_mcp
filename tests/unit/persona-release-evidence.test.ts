@@ -126,7 +126,7 @@ function fixture() {
     startedAt: "2026-01-01T00:00:00Z",
     completedAt: "2026-01-01T01:00:00Z",
     omissions: [],
-    environment: { description: "Isolated unit fixture", versions: { node: "24" } },
+    environment: { description: "Isolated unit fixture", versions: { node: "26" } },
     checks: [{ id: "synthetic-check", result: "passed", artifact: { ...artifact } }],
     approval: {
       status: "accepted",
