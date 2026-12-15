@@ -129,8 +129,7 @@ async function revoke() {
     <ul class="access-records">
       <li v-for="row in rows" :key="row.id">
         <div class="access-record-heading">
-          <strong>{{ clientLabel(row.clientId) }}</strong
-          ><span
+          <strong>{{ clientLabel(row.clientId) }}</strong><span
             class="access-status"
             :class="{ 'access-status-muted': row.state !== 'vigente_localmente' }"
             >{{ labels[row.state] }}</span

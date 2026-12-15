@@ -60,8 +60,8 @@ const { selected, skills, graph, reviews, discover, readGraph, readReviews } = u
     />
     <ul aria-label="Tabelas e campos do grafo">
       <li v-for="node in graph.nodes" :key="node.id">
-        <strong>{{ knowledgeGraphNodeName(node) }}</strong
-        >: {{ node.meaning }} — {{ knowledgeOriginLabel(node.origin.kind) }}
+        <strong>{{ knowledgeGraphNodeName(node) }}</strong>: {{ node.meaning }} —
+        {{ knowledgeOriginLabel(node.origin.kind) }}
       </li>
     </ul>
     <button v-if="graph.page.nextCursor" type="button" class="secondary" @click="readGraph(true)">
