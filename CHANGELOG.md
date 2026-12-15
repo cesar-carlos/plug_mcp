@@ -11,6 +11,9 @@ Itens novos entram em **Unreleased**. Só promove para uma versão quando houver
 
 ## [Unreleased]
 
+- Changed: Após verificar o test-server, o deploy mantém a revisão atual e a
+  anterior para rollback e remove cópias antigas verificadas do MCP.
+
 - Changed: CI executa ARM64 em runner nativo, divide a integração de navegador
   em dois ambientes e cancela execuções substituídas do mesmo PR. O deploy
   consulta o histórico em lotes mantendo a publicação serializada.

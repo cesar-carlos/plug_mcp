@@ -58,7 +58,7 @@ jobs:
           digest-mismatch: error
 
       - id: deploy
-        name: Publish the CI image
+        name: Publish the CI image, verify health and retain the previous release
         if: success() && steps.gate.outputs.publish == 'true'
         env:
           SHA: ${{ github.event.workflow_run.head_sha }}

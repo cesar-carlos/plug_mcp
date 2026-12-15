@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream, lstatSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { retainDeployments } from "./retain-deployments.mjs";
 import { verifyLoadedIdentity } from "./tested-image-identity.mjs";
 import {
   verifyPersonaDeployment,
@@ -166,6 +167,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         await verifyPersonaDeployment({ revision, imageId: loaded.Id, run: dockerRead }),
       ),
     );
+    try {
+      retainDeployments(revision, loaded.Id, run);
+    } catch {
+      console.warn(
+        "::warning::MCP retention failed. Inspect private release history before rollback.",
+      );
+    }
     console.log(`Persona-v2 test server ready at revision ${revision}; no client release granted.`);
   } catch (error) {
     console.error(JSON.stringify(observationFailure(error)));

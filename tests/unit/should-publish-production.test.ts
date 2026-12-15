@@ -27,6 +27,7 @@ const publishes = (files: string): boolean => {
 
 describe("publicação de produção", () => {
   it("publica mudanças isoladas na verificação pós-deploy, incluindo PDF", () => {
+    expect(publishes("scripts/retain-deployments.mjs\n")).toBe(true);
     expect(publishes("scripts/verify-persona-deployment.mjs\n")).toBe(true);
     expect(publishes("tests/unit/persona-v2/deployment-observation.test.ts\n")).toBe(false);
   });

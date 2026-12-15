@@ -168,12 +168,31 @@ composição pelo procedimento de operação, preservando a identidade da imagem
 
 ## Envio e verificação no destino
 
-O receptor SSH remove somente `image.tar` da tentativa atual ao terminar, inclusive
+### Retenção para rollback
+
+Sob o lock SSH, após a verificação de saúde, `scripts/retain-deployments.mjs`
+registra SHA, ID local da imagem e diretório Compose em
+`/var/lib/plug-mcp-deploy/releases.json` (privado). As duas primeiras entradas
+são a atual e, quando disponível, a última revisão distinta aprovada. Repetir o
+mesmo SHA conserva a anterior. A tag local `se7e-test-server:rollback` aponta
+para a imagem anterior. Confira o ID no histórico e a compatibilidade de
+migrations e efeitos antes de qualquer recuperação manual. Não há reversão
+automática de banco ou serviços.
+
+Só entram na limpeza diretórios antigos registrados, privados, sem referências
+de containers e com arquivos conferidos contra o Git. A remoção de imagem exige
+ID, revisão e runtime exatos, sem tag, container ou uso pelas versões mantidas.
+Não há prune global. Uma falha de retenção gera aviso no Actions, sem repetir
+o deploy. Confira o histórico e os itens pendentes antes de intervir. Em host
+novo o histórico começa vazio. Pastas anteriores à ativação e tentativas sem
+verificação exigem inspeção separada.
+
+Ao sair, o receptor SSH remove somente `image.tar` da tentativa atual ao terminar, inclusive
 em falha de upload, validação ou deploy e nos sinais HUP/INT/TERM. A limpeza não
 repete efeitos nem mascara o código de falha original; se apenas a limpeza falhar,
 a tentativa retorna erro. Não há exclusão recursiva, Docker prune ou remoção de
-backups, configuração privada, bancos e volumes. O workspace e os arquivos Compose
-permanecem disponíveis para operação e recuperação, pois containers podem referenciá-los.
+backups, configuração privada, bancos e volumes. O diretório e os arquivos Compose
+da tentativa ficam disponíveis para recuperação conforme a retenção acima.
 O arquivo de transporte não é backup: a imagem carregada e o artefato do CI mantêm
 seus ciclos de retenção próprios. SIGKILL, queda de energia ou falha do filesystem
 podem impedir o trap; resíduos nesses casos exigem inspeção explícita, sem varredura

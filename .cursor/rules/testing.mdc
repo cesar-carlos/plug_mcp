@@ -12,7 +12,10 @@ cobrem VALIDATION_ERROR e frames desconhecidos; parâmetros obrigatórios ausent
 ou tipos inválidos recusam antes de preparar a fixture. Opcionais/null mantêm
 o contrato; reprovação preventiva não comprova rollback ou limpeza.
 
-Limpeza do receptor SSH de deploy remove apenas o arquivo de transporte da própria
+Após a verificação de saúde, testar retenção das duas revisões distintas mais
+recentes, repetição de SHA e proteção de arquivos alterados, imagens com tag
+e referências de containers. Só limpar releases verificadas do histórico privado.
+A limpeza ao sair do receptor SSH remove apenas o arquivo de transporte da própria
 tentativa. Regressões executam Bash com dependências isoladas e cobrem sucesso,
 upload parcial, falha, sinal e falha da limpeza, preservando status, Compose,
 backups, configuração, bancos e volumes. Não adicionar prune ou remoção recursiva
