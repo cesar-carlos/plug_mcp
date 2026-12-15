@@ -149,8 +149,7 @@ const resolver = async (): Promise<void> => {
     <div class="context-banner">
       <span>{{
         skillId ? "Destino: rascunho da skill selecionada" : "Destino: somente grafo"
-      }}</span
-      ><RouterLink v-if="skillId" :to="`/skills/${skillId}`">Voltar à skill</RouterLink>
+      }}</span><RouterLink v-if="skillId" :to="`/skills/${skillId}`">Voltar à skill</RouterLink>
     </div>
     <div class="card">
       <SkillSelect

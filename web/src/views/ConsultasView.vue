@@ -244,10 +244,9 @@ const trocarPagina = async (nova: number): Promise<void> => {
           :aria-expanded="aberta?.id === item.id"
           @click="abrir(item.id)"
         >
-          <span class="card-toggle-main">{{ item.pergunta }}</span
-          ><StatusPill :label="item.status" /><span class="hint">{{
-            aberta?.id === item.id ? "Fechar" : "Ver exemplo"
-          }}</span>
+          <span class="card-toggle-main">{{ item.pergunta }}</span><StatusPill
+            :label="item.status"
+          /><span class="hint">{{ aberta?.id === item.id ? "Fechar" : "Ver exemplo" }}</span>
         </button>
         <template v-if="aberta?.id === item.id">
           <pre class="code">{{ aberta.sql }}</pre>

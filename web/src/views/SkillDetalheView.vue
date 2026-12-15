@@ -193,8 +193,9 @@ const lerPublicacao = async (): Promise<void> => {
       </div>
       <ol class="steps">
         <li v-for="passo in fluxo.passos" :key="passo.id">
-          <strong>{{ passoLabel(passo.id) }}</strong
-          ><span class="hint">{{ passo.status }} — {{ passo.hint }}</span>
+          <strong>{{ passoLabel(passo.id) }}</strong><span class="hint"
+            >{{ passo.status }} — {{ passo.hint }}</span
+          >
         </li>
       </ol>
       <div class="form-actions">
@@ -205,8 +206,7 @@ const lerPublicacao = async (): Promise<void> => {
         >
           {{
             proximo === "validar_skill" && dirty ? "Salvar e validar" : passoLabel(proximo)
-          }}</button
-        ><RouterLink v-else-if="linkProximo" class="btn" :to="linkProximo">{{
+          }}</button><RouterLink v-else-if="linkProximo" class="btn" :to="linkProximo">{{
           passoLabel(proximo)
         }}</RouterLink
         ><button
