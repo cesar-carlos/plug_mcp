@@ -180,13 +180,21 @@ podem impedir o trap; resíduos nesses casos exigem inspeção explícita, sem v
 automática de diretórios de outras tentativas. Para ativar essa proteção, atualizar
 a cópia instalada do receptor pelo procedimento acima; push não a substitui.
 
-O CI executa `verify` (release e runtime), `persistence` (contrato do hub,
-migrations, isolamento PostgreSQL e cache Redis) e `browser` (console,
-onboarding e OAuth) em paralelo, cada um com serviços descartáveis próprios.
-Todos são obrigatórios no contrato de deploy. Windows, documentação e imagens
-nativas/candidatas continuam obrigatórios; nenhum teste foi transferido para
-execução exclusivamente local. O console é construído uma vez por job antes
-das suítes de navegador, que preservam o worker único da fixture integrada.
+O CI exige `verify` (release e runtime), `persistence` (contrato do hub,
+migrations, isolamento PostgreSQL e cache Redis) e dois jobs de navegador.
+`browser` executa o console e a primeira metade da integração v2. `browser-v2`
+executa a UI, a segunda metade e OAuth. Cada job tem build e serviços descartáveis
+próprios. O Playwright distribui os casos do mesmo arquivo com `--fully-parallel`
+e `--shard`, mantendo `--workers=1` em cada fixture. O deploy exige as duas
+partes. Windows e documentação continuam obrigatórios. O cache npm da documentação
+usa apenas o lockfile da raiz, preservando o cache dos jobs que instalam o console.
+
+Cada arquitetura usa um runner Linux nativo, conferido antes do build.
+Uma atualização de PR cancela a rodada anterior daquele PR. Pushes da main
+mantêm execuções independentes. O deploy continua serializado. A leitura do
+histórico consulta até cinco execuções simultaneamente por lote e percorre
+todas as páginas, inclusive reexecuções antigas. Falha de leitura ou lista
+incompleta de jobs interrompe a decisão de publicação.
 
 Builds Docker não aguardam documentação, mas o envio aguarda todos os gates.
 Buildx reutiliza camadas por alvo/arquitetura; somente push da main grava cache.

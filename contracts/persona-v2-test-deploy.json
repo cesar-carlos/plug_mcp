@@ -16,6 +16,7 @@
     "persona-v2-candidate",
     "persona-v2-test-server",
     "persistence",
-    "browser"
+    "browser",
+    "browser-v2"
   ]
 }

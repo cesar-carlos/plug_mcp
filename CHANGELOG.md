@@ -11,6 +11,10 @@ Itens novos entram em **Unreleased**. Só promove para uma versão quando houver
 
 ## [Unreleased]
 
+- Changed: CI executa ARM64 em runner nativo, divide a integração de navegador
+  em dois ambientes e cancela execuções substituídas do mesmo PR. O deploy
+  consulta o histórico em lotes mantendo a publicação serializada.
+
 - Added: Resumo de diagnóstico do test-server correlaciona o identificador de
   suporte com gravidade e área da falha sem reproduzir o conteúdo dos logs.
 

@@ -4,6 +4,9 @@ on:
     branches:
       - main
   pull_request: null
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   documentation:
     name: Documentation (${{ matrix.os }})
@@ -20,9 +23,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-          cache-dependency-path: |-
-            package-lock.json
-            web/package-lock.json
+          cache-dependency-path: package-lock.json
       - run: npm ci
       - run: npm run node:check
       - run: npm run docs:check
@@ -110,12 +111,12 @@ jobs:
       - run: npm ci
       - run: npm ci --prefix web --include=dev
       - run: npm run release:check
-      - run: npx playwright install chromium
+      - run: npx playwright install --only-shell chromium
       - name: Console browser regressions
         run: npx playwright test --config playwright.console.config.ts
       - run: npm audit --omit=dev --audit-level=high
   native-musl:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -136,7 +137,8 @@ jobs:
         options: --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
     steps:
       - uses: actions/checkout@v7
-      - uses: docker/setup-qemu-action@v4
+      - name: Confirm native architecture
+        run: test "$(dpkg --print-architecture)" = "${{ matrix.arch }}"
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
@@ -394,7 +396,16 @@ jobs:
           NODE_ENV: test
           PERSONA_V2_TEST_REDIS_URL: redis://localhost:6379
   browser:
+    name: ${{ matrix.suite }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: browser
+            shard: 1/2
+          - suite: browser-v2
+            shard: 2/2
     timeout-minutes: 25
     services:
       postgres:
@@ -442,15 +453,20 @@ jobs:
       - name: Check Ubuntu repository DNS in disposable runner
         run: npx tsx scripts/prepare-ci-browser-dns.ts
       - name: Install Chromium for browser tests
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps --only-shell chromium
       - name: Console browser regressions
+        if: matrix.suite == 'browser'
         run: npx playwright test --config playwright.console.config.ts
+      - name: Persona-v2 UI
+        if: matrix.suite == 'browser-v2'
+        run: npx playwright test --config playwright.persona-ui.config.ts
       - name: Persona-v2 onboarding with two dedicated PostgreSQL sources
-        run: npx playwright test --config playwright.persona-ui.config.ts && npx playwright test --config playwright.persona-v2.config.ts
+        run: npx playwright test --config playwright.persona-v2.config.ts --fully-parallel --workers=1 --shard=${{ matrix.shard }}
         env:
           NODE_ENV: test
           PERSONA_V2_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/se7e_persona_v2_test
       - name: OAuth HTTPS browser and ephemeral PostgreSQL
+        if: matrix.suite == 'browser-v2'
         run: npm run test:chatgpt:browser
         env:
           NODE_ENV: test

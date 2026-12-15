@@ -1,4 +1,5 @@
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
+import { promisify } from "node:util";
 import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
@@ -42,29 +43,36 @@ export function publishedRevision(run, jobs, repository) {
   return publication(run, jobs, repository)?.revision ?? null;
 }
 
-export function findPublishedRevision(api, repository, currentRunId) {
+export async function findPublishedRevision(api, repository, currentRunId) {
   // A rerun of an older workflow can finish last: compare actual publication times.
   let latest = null;
   for (let page = 1; page <= 100; page++) {
-    const result = api(
+    const result = await api(
       `repos/${repository}/actions/workflows/deploy.yml/runs?status=success&per_page=100&page=${page}`,
     );
     if (!Array.isArray(result.workflow_runs)) throw new Error("Invalid deployment history.");
-    for (const run of result.workflow_runs) {
-      if (String(run.id) === String(currentRunId)) continue;
-      if (!Number.isSafeInteger(run.id) || run.id <= 0) throw new Error("Invalid run ID.");
-      const response = api(
-        `repos/${repository}/actions/runs/${run.id}/jobs?filter=latest&per_page=100`,
+    // Bound concurrent reads. Process receipts in page order, including old reruns.
+    const runs = result.workflow_runs.filter((run) => String(run.id) !== String(currentRunId));
+    const batchSize = 5;
+    for (let offset = 0; offset < runs.length; offset += batchSize) {
+      const batch = runs.slice(offset, offset + batchSize);
+      const responses = await Promise.all(
+        batch.map(async (run) => {
+          if (!Number.isSafeInteger(run.id) || run.id <= 0) throw new Error("Invalid run ID.");
+          return api(`repos/${repository}/actions/runs/${run.id}/jobs?filter=latest&per_page=100`);
+        }),
       );
-      if (!Array.isArray(response.jobs) || response.total_count !== response.jobs.length)
-        throw new Error("Incomplete deployment jobs.");
-      const receipt = publication(run, response.jobs, repository);
-      if (receipt) {
-        const { revision, completed } = receipt;
-        if (!Number.isFinite(completed)) throw new Error("Missing publication time.");
-        if (latest && completed === latest.completed && revision !== latest.revision)
-          throw new Error("Ambiguous publication history.");
-        if (!latest || completed > latest.completed) latest = { revision, completed };
+      for (const [index, response] of responses.entries()) {
+        if (!Array.isArray(response.jobs) || response.total_count !== response.jobs.length)
+          throw new Error("Incomplete deployment jobs.");
+        const receipt = publication(batch[index], response.jobs, repository);
+        if (receipt) {
+          const { revision, completed } = receipt;
+          if (!Number.isFinite(completed)) throw new Error("Missing publication time.");
+          if (latest && completed === latest.completed && revision !== latest.revision)
+            throw new Error("Ambiguous publication history.");
+          if (!latest || completed > latest.completed) latest = { revision, completed };
+        }
       }
     }
     if (result.workflow_runs.length < 100) return latest?.revision ?? null;
@@ -104,8 +112,16 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         maxBuffer: 16 * 1024 * 1024,
         ...options,
       });
-    const baseline = findPublishedRevision(
-      (path) => JSON.parse(run("gh", ["api", path])),
+    const gh = promisify(execFile);
+    const baseline = await findPublishedRevision(
+      async (path) => {
+        const { stdout } = await gh("gh", ["api", path], {
+          encoding: "utf8",
+          timeout: 60000,
+          maxBuffer: 16 * 1024 * 1024,
+        });
+        return JSON.parse(stdout);
+      },
       repository,
       process.env.GITHUB_RUN_ID,
     );

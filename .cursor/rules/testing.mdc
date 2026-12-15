@@ -178,6 +178,9 @@ Contrato: `docs/persona-v2/operator-publication.md`.
   servidor estático local sem banco. `test:persona-v2:browser` executa essa suíte
   e a integrada sobre um único build. A integrada mantém um worker porque
   compartilha a fixture PostgreSQL; não substituir gates por checks sintéticos.
+  No CI, exigir as duas partes da integração (`browser` e `browser-v2`),
+  com serviços independentes e um worker por parte. Preservar as verificações
+  nativas em amd64 e arm64 e a validação da imagem exata antes do envio.
 
 - Limpeza de conhecimento aguarda as conexões da base aleatória criada pela
   fixture encerrarem, com prazo finito e falha explícita em vazamento ou

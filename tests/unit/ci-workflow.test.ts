@@ -9,6 +9,9 @@ interface Step {
   with?: Record<string, unknown>;
 }
 interface Job {
+  name?: string;
+  "runs-on"?: string;
+  strategy?: { matrix: { include?: unknown[]; arch?: string[] } };
   needs?: string[];
   if?: string;
   services?: unknown;
@@ -53,19 +56,57 @@ it("keeps independent Linux suites mandatory for publication with isolated servi
   );
 });
 
-it("runs all browser suites against one build without parallelizing the shared fixture", () => {
+it("requires both isolated shards and schedules each auxiliary browser suite exactly once", () => {
+  const browser = workflow.jobs.browser!;
+  expect(browser.name).toBe("${{ matrix.suite }}");
+  expect(browser.strategy?.matrix.include).toEqual([
+    { suite: "browser", shard: "1/2" },
+    { suite: "browser-v2", shard: "2/2" },
+  ]);
+  expect(contract.requiredJobs).toContain("browser-v2");
+  for (const [command, suite] of [
+    ["playwright.console.config.ts", "browser"],
+    ["playwright.persona-ui.config.ts", "browser-v2"],
+    ["test:chatgpt:browser", "browser-v2"],
+    ["playwright.persona-v2.config.ts", undefined],
+  ] as const) {
+    const matches = browser.steps.filter((step) => step.run?.includes(command));
+    expect(matches).toHaveLength(1);
+    expect(matches[0]!.if).toBe(suite ? `matrix.suite == '${suite}'` : undefined);
+  }
+});
+
+it("uses native runners for both runtime architectures and only cancels superseded PRs", () => {
+  const native = workflow.jobs["native-musl"]!;
+  expect(native.strategy?.matrix.arch).toEqual(["amd64", "arm64"]);
+  expect(native["runs-on"]).toBe(
+    "${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}",
+  );
+  expect(runs("native-musl")).toContain(
+    'test "$(dpkg --print-architecture)" = "${{ matrix.arch }}"',
+  );
+  expect(workflow).toMatchObject({
+    concurrency: {
+      group: "ci-${{ github.event.pull_request.number || github.run_id }}",
+      "cancel-in-progress": "${{ github.event_name == 'pull_request' }}",
+    },
+  });
+});
+
+it("runs browser suites against one build per job without parallelizing the shared fixture", () => {
   const commands = runs("browser");
   const build = commands.indexOf("npm run build --prefix web");
   expect(build).toBeGreaterThan(-1);
   expect(commands.filter((s) => s.includes("npm run build"))).toHaveLength(1);
   for (const command of [
     "npx playwright test --config playwright.console.config.ts",
-    "npx playwright test --config playwright.persona-ui.config.ts && npx playwright test --config playwright.persona-v2.config.ts",
+    "npx playwright test --config playwright.persona-ui.config.ts",
+    "npx playwright test --config playwright.persona-v2.config.ts --fully-parallel --workers=1 --shard=${{ matrix.shard }}",
     "npm run test:chatgpt:browser",
   ])
     expect(commands.indexOf(command)).toBeGreaterThan(build);
   expect(commands).toContain("npx tsx scripts/prepare-ci-browser-dns.ts");
-  expect(commands).toContain("npx playwright install --with-deps chromium");
+  expect(commands).toContain("npx playwright install --with-deps --only-shell chromium");
   expect(runs("windows")).toContain("npm run release:check");
   expect(runs("windows")).toContain("npx playwright test --config playwright.console.config.ts");
   expect(readFileSync("playwright.persona-v2.config.ts", "utf8")).toContain("workers: 1");

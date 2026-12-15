@@ -12,7 +12,7 @@ const { publishedRevision, findPublishedRevision, pendingDeployment } = (await i
     api: (path: string) => unknown,
     repository: string,
     currentRunId: number,
-  ) => string | null;
+  ) => Promise<string | null>;
   pendingDeployment: (
     revision: string,
     baseline: string | null,
@@ -58,7 +58,7 @@ it("ignora workflow verde sem envio e exige origem e publicação bem-sucedidas"
   ).toBeNull();
   expect(publishedRevision(run, [job, job], repo)).toBeNull();
 });
-it("atravessa páginas e no-ops sem promovê-los a baseline", () => {
+it("atravessa páginas e no-ops sem promovê-los a baseline", async () => {
   const paths: string[] = [];
   const api = (path: string) => {
     paths.push(path);
@@ -67,11 +67,43 @@ it("atravessa páginas e no-ops sem promovê-los a baseline", () => {
     if (path.endsWith("&page=2")) return { workflow_runs: [run] };
     return { total_count: 1, jobs: path.includes("/runs/1/") ? [job] : [{ ...job, steps: [] }] };
   };
-  expect(findPublishedRevision(api, repo, 999)).toBe(sha);
+  expect(await findPublishedRevision(api, repo, 999)).toBe(sha);
   expect(paths.some((p) => p.endsWith("page=2"))).toBe(true);
 });
-it("falha de API ou resposta incompleta não equivale a ausência de alterações", () => {
-  expect(() =>
+it("limita a cinco leituras e aguarda a publicação mais recente mesmo fora de ordem", async () => {
+  let active = 0;
+  let peak = 0;
+  const runs = Array.from({ length: 12 }, (_, i) => ({ ...run, id: i + 1 }));
+  const latest = "c".repeat(40);
+  const actual = await findPublishedRevision(
+    async (path) => {
+      if (path.includes("/workflows/")) return { workflow_runs: runs };
+      const newest = path.includes("/runs/11/");
+      peak = Math.max(peak, ++active);
+      await new Promise((resolve) => setTimeout(resolve, newest ? 10 : 1));
+      active--;
+      return {
+        total_count: 1,
+        jobs: newest
+          ? [
+              {
+                ...job,
+                name: `publish / ${latest}`,
+                steps: [{ ...job.steps[0], completed_at: "2026-10-30T12:00:00Z" }],
+              },
+            ]
+          : [job],
+      };
+    },
+    repo,
+    999,
+  );
+  expect(actual).toBe(latest);
+  expect(peak).toBe(5);
+  expect(active).toBe(0);
+});
+it("falha de API ou resposta incompleta não equivale a ausência de alterações", async () => {
+  await expect(
     findPublishedRevision(
       () => {
         throw new Error("API unavailable");
@@ -79,16 +111,16 @@ it("falha de API ou resposta incompleta não equivale a ausência de alteraçõe
       repo,
       999,
     ),
-  ).toThrow("API unavailable");
-  expect(() =>
+  ).rejects.toThrow("API unavailable");
+  await expect(
     findPublishedRevision(
       (p: string) =>
         p.includes("/workflows/") ? { workflow_runs: [run] } : { total_count: 2, jobs: [job] },
       repo,
       999,
     ),
-  ).toThrow("Incomplete");
-  expect(findPublishedRevision(() => ({ workflow_runs: [] }), repo, 999)).toBeNull();
+  ).rejects.toThrow("Incomplete");
+  expect(await findPublishedRevision(() => ({ workflow_runs: [] }), repo, 999)).toBeNull();
 });
 it("Git real: inclui correção antes do commit de teste; só ignora docs após publicação", () => {
   const dir = mkdtempSync(join(tmpdir(), "pending-deploy-"));
@@ -121,10 +153,10 @@ it("Git real: inclui correção antes do commit de teste; só ignora docs após 
     rmSync(dir, { recursive: true, force: true });
   }
 });
-it("reexecução antiga usa o horário da publicação, não a criação do workflow", () => {
+it("reexecução antiga usa o horário da publicação, não a criação do workflow", async () => {
   const older = { ...run, id: 2, head_sha: "b".repeat(40) };
   expect(
-    findPublishedRevision(
+    await findPublishedRevision(
       (p: string) =>
         p.includes("/workflows/")
           ? { workflow_runs: [run, older] }
@@ -161,9 +193,9 @@ it("workflow_run com main adiantada preserva o SHA do CI efetivamente publicado"
   expect(publishedRevision(run, [{ ...job, name: "publish / invalid" }], repo)).toBeNull();
 });
 
-it("publicação posterior sem SHA explícito não reutiliza comprovante antigo", () => {
+it("publicação posterior sem SHA explícito não reutiliza comprovante antigo", async () => {
   expect(
-    findPublishedRevision(
+    await findPublishedRevision(
       (path) =>
         path.includes("/workflows/")
           ? { workflow_runs: [run, { ...run, id: 2 }] }
