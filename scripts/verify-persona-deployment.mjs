@@ -4,6 +4,18 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 const names = ["se7e-persona-v2-test-server-1", "se7e-persona-v2-test-worker-1"];
 const jobs = ["review", "ephemeral", "retention", "outbox"];
+// Only fixed event names may classify a failure. Never forward log text or payloads.
+const failureAreas = new Map([
+  ["persona-v2 tool failed", "tool"],
+  ["persona-v2 authentication failed", "authentication"],
+  ["persona-v2 request failed", "protocol"],
+  ["persona-v2 oauth failed", "oauth"],
+  ["persona-v2 attachment failed", "attachment"],
+  ["admin request rejected", "admin"],
+  ["admin request too large", "admin"],
+  ["admin request failed", "admin"],
+  ["admin upstream request failed", "admin_upstream"],
+]);
 
 class ObservationFailure extends Error {
   constructor(code, summary) {
@@ -25,6 +37,7 @@ export function safeLogSummary(log) {
     errors: 0,
     nonJson: 0,
     supportIds: [],
+    diagnostics: [],
     completedJobs: [],
     possiblyTruncated: lines.length >= 1000,
   };
@@ -43,12 +56,21 @@ export function safeLogSummary(log) {
     if (entry.level === 40) result.warnings++;
     if (typeof entry.level === "number" && entry.level >= 50) result.errors++;
     if (
-      entry.level >= 40 &&
+      typeof entry.level === "number" &&
+      (entry.level === 40 || entry.level >= 50) &&
       typeof entry.supportId === "string" &&
-      /^[a-f0-9-]{36}$/.test(entry.supportId) &&
+      /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(
+        entry.supportId,
+      ) &&
       result.supportIds.length < 20
-    )
+    ) {
       result.supportIds.push(entry.supportId);
+      result.diagnostics.push({
+        supportId: entry.supportId,
+        severity: entry.level === 40 ? "warning" : "error",
+        area: failureAreas.get(entry.msg) ?? "other",
+      });
+    }
     for (const job of jobs)
       if (entry.msg === `persona ${job} worker completed` && !result.completedJobs.includes(job))
         result.completedJobs.push(job);

@@ -11,6 +11,12 @@ Itens novos entram em **Unreleased**. Só promove para uma versão quando houver
 
 ## [Unreleased]
 
+- Added: Resumo de diagnóstico do test-server correlaciona o identificador de
+  suporte com gravidade e área da falha sem reproduzir o conteúdo dos logs.
+
+- Changed: Treinamento e CI fixam o hub em `5229675a` para a homologação com
+  Node 26. O contrato REST v1 e o snapshot histórico permanecem inalterados.
+
 - Added: Candidatos financeiros complementares para clientes, distribuições,
   composição, variedade, estoque e custos, com SQL de referência explícito e
   esperados por grão; validação oficial permanece separada da preparação local.
