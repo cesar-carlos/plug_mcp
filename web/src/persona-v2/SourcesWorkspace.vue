@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { lazyPanel } from "./lazy-panel";
+import UiIcon from "./UiIcon.vue";
 import ListSearch from "./ListSearch.vue";
 import SourceLifecycle from "./SourceLifecycle.vue";
 import SourceRegistrationForm from "./SourceRegistrationForm.vue";
@@ -46,8 +47,29 @@ const emit = defineEmits<{
 </script>
 <template>
   <section>
-    <h2>Bases conectadas</h2>
-    <p>
+    <div class="sources-header">
+      <h2>Bases conectadas</h2>
+      <details
+        class="new-source"
+        :open="sourceOpen"
+        @toggle="sourceOpen = ($event.target as HTMLDetailsElement).open"
+      >
+        <summary>
+          <UiIcon :name="sourceOpen ? 'close' : 'plus'" />
+          {{ replacementName ? `Substituir base ${replacementName}` : "Adicionar uma base" }}
+        </summary>
+        <SourceRegistrationForm
+          v-model:form="sourceForm"
+          v-model:replacement-confirmed="replacementConfirmed"
+          :busy="busy"
+          :invalid-field="invalidField"
+          :replacement-name="replacementName"
+          @submit="emit('submit')"
+          @cancel="emit('cancel')"
+        />
+      </details>
+    </div>
+    <p v-if="sources.length" class="field-help">
       Busque por nome, banco, ambiente, finalidade ou identificador. O e-mail de acesso não faz
       parte da busca.
     </p>
@@ -58,23 +80,11 @@ const emit = defineEmits<{
       :matches="matchingSources.length"
       :total="sources.length"
     />
-    <p v-if="!sources.length && !busy" class="notice">
-      Nenhuma base conectada. Abra “Adicionar uma base” para cadastrar a conexão e conferir sua
-      identidade.
-    </p>
-    <details class="source-help">
-      <summary>Cadastrei uma base duplicada. Como remover?</summary>
-      <p>
-        Compare o banco, o ambiente e o identificador dos cadastros. Nomes iguais não comprovam
-        duplicação. Você pode editar o nome para diferenciá-los.
-      </p>
-      <p>
-        Use “Excluir cadastro” para remover somente a configuração e sua credencial no plug_mcp. O
-        banco externo não será apagado. Cadastros com dependências não podem ser excluídos; nesse
-        caso, revise a suspensão. A auditoria é preservada.
-      </p>
-    </details>
-    <p v-if="!sources.length">Cadastre a primeira base desta persona.</p>
+    <div v-if="!sources.length && !busy" class="empty-context">
+      <strong>Nenhuma base conectada.</strong>
+      <p>Cadastre a primeira base desta persona.</p>
+    </div>
+
     <ul class="source-list">
       <li
         v-for="s in sources"
@@ -84,7 +94,10 @@ const emit = defineEmits<{
         :class="{ notice: highlightedSourceId === s.id }"
         tabindex="-1"
       >
-        <strong>{{ s.name }}</strong> — {{ s.purpose }} ({{ s.dialect }})
+        <div class="source-title">
+          <strong>{{ s.name }}</strong><span>{{ s.dialect }}</span>
+        </div>
+        <p>{{ s.purpose }}</p>
         <p
           v-if="
             sources.filter(
@@ -134,19 +147,17 @@ const emit = defineEmits<{
         />
       </li>
     </ul>
-    <details :open="sourceOpen" @toggle="sourceOpen = ($event.target as HTMLDetailsElement).open">
-      <summary>
-        {{ replacementName ? `Substituir base ${replacementName}` : "Adicionar uma base" }}
-      </summary>
-      <SourceRegistrationForm
-        v-model:form="sourceForm"
-        v-model:replacement-confirmed="replacementConfirmed"
-        :busy="busy"
-        :invalid-field="invalidField"
-        :replacement-name="replacementName"
-        @submit="emit('submit')"
-        @cancel="emit('cancel')"
-      />
+    <details class="source-help">
+      <summary>Cadastrei uma base duplicada. Como remover?</summary>
+      <p>
+        Compare o banco, o ambiente e o identificador dos cadastros. Nomes iguais não comprovam
+        duplicação. Você pode editar o nome para diferenciá-los.
+      </p>
+      <p>
+        Use “Excluir cadastro” para remover somente a configuração e sua credencial no plug_mcp. O
+        banco externo não será apagado. Cadastros com dependências não podem ser excluídos; nesse
+        caso, revise a suspensão. A auditoria é preservada.
+      </p>
     </details>
     <SourceKnowledgeWorkspace
       v-if="sources.length && active"
@@ -170,7 +181,7 @@ const emit = defineEmits<{
   padding: 0;
 }
 .source-list > li {
-  border: 1px solid currentColor;
+  border: 1px solid var(--line);
   border-radius: 0.75rem;
   padding: 1rem;
   margin-block: 1rem;

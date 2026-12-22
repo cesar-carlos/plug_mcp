@@ -14,24 +14,26 @@ const emit = defineEmits<{
 }>();
 </script>
 <template>
-  <label
-    >Nome<input
-      v-model="name"
-      data-error-field="training:name"
-      :aria-invalid="invalidField('name') || undefined"
-      :aria-describedby="invalidField('name') ? 'training-name-error' : undefined"
-      required /></label
-  ><label
-    >Identificador curto<input
-      v-model="slug"
-      data-error-field="training:slug"
-      :aria-invalid="invalidField('slug') || undefined"
-      :aria-describedby="invalidField('slug') ? 'training-slug-error' : undefined"
-      :disabled="!!draftId"
-      pattern="[a-z0-9]+(-[a-z0-9]+)*"
-      placeholder="consulta-pedidos"
-      required
-  /></label>
+  <div class="training-identity">
+    <label
+      >Nome<input
+        v-model="name"
+        data-error-field="training:name"
+        :aria-invalid="invalidField('name') || undefined"
+        :aria-describedby="invalidField('name') ? 'training-name-error' : undefined"
+        required /></label
+    ><label
+      >Identificador curto<input
+        v-model="slug"
+        data-error-field="training:slug"
+        :aria-invalid="invalidField('slug') || undefined"
+        :aria-describedby="invalidField('slug') ? 'training-slug-error' : undefined"
+        :disabled="!!draftId"
+        pattern="[a-z0-9]+(-[a-z0-9]+)*"
+        placeholder="consulta-pedidos"
+        required
+    /></label>
+  </div>
   <p v-if="invalidField('name')" id="training-name-error" class="error">
     Revise o nome do treinamento. A edição foi preservada.
   </p>

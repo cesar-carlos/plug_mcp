@@ -58,6 +58,7 @@ export function useConsolePersona(
   applyPersonaData: (id: string, data: PersonaLoadedData) => void;
   load: () => Promise<void>;
   choosePersona: (event: Event) => Promise<void>;
+  openPersona: (id: string) => Promise<void>;
   createPersona: () => Promise<void>;
   savePersona: (input: unknown) => Promise<void>;
   changePersonaState: (active: boolean) => Promise<void>;
@@ -131,10 +132,33 @@ export function useConsolePersona(
 
   async function choosePersona(event: Event): Promise<void> {
     const select = event.target as HTMLSelectElement;
-    const nextId = select.value;
+    await selectPersona(select.value, select);
+  }
+
+  async function openPersona(id: string): Promise<void> {
+    if (!personas.value.some((item) => item.id === id)) return;
+    if (newPersonaDirty.value) {
+      if (!(await confirmDiscard())) return;
+      discardArea("personas");
+    }
+    if (id !== loadedPersonaId.value || id !== personaId.value) {
+      await selectPersona(id);
+      if (error.value) return;
+    }
+    if (
+      logged.value &&
+      id === personaId.value &&
+      id === loadedPersonaId.value &&
+      area.value !== "overview"
+    ) {
+      await router.push({ name: "overview" });
+    }
+  }
+
+  async function selectPersona(nextId: string, select?: HTMLSelectElement): Promise<void> {
     if (personaDirty() && !(await confirmDiscard())) {
       personaId.value = loadedPersonaId.value;
-      select.value = loadedPersonaId.value;
+      if (select) select.value = loadedPersonaId.value;
       return;
     }
     requests.reset();
@@ -297,6 +321,7 @@ export function useConsolePersona(
     applyPersonaData,
     load,
     choosePersona,
+    openPersona,
     createPersona,
     savePersona,
     changePersonaState,

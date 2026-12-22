@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 // Browser regressions for UI state only. All API responses and mutations are synthetic.
-async function fixture(page: Page) {
+async function fixture(page: Page, secondActive = true) {
   const permissions = { sourceIds: [], skills: [], externalOperationIds: [], administrative: [] };
   const tokens = ["A", "B"].map((name, i) => ({
     id: `token-${i}`,
@@ -42,7 +42,7 @@ async function fixture(page: Page) {
             name: "Segunda persona",
             specialty: "Review",
             instructions: "",
-            active: true,
+            active: secondActive,
             authorizationVersion: 1,
           },
         ],
@@ -95,6 +95,125 @@ async function fixture(page: Page) {
   ).toBeEnabled();
   return state;
 }
+
+test("entrada permite conferir a senha e volta a ocultá-la após tentativa recusada", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.route("**/api/admin/login", (route) =>
+    route.fulfill({
+      status: 401,
+      json: { error: { code: "INVALID_CREDENTIALS", message: "Credenciais inválidas." } },
+    }),
+  );
+  await page.goto("/app");
+  await page.getByLabel("E-mail", { exact: true }).fill("review@fixture.test");
+  const password = page.getByLabel("Senha", { exact: true });
+  await expect(password).toHaveAttribute("type", "password");
+  await password.fill("fixture");
+  await page.getByRole("button", { name: "Mostrar senha" }).click();
+  await expect(password).toHaveAttribute("type", "text");
+  await expect(password).toHaveValue("fixture");
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(password).toHaveAttribute("type", "password");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  );
+});
+
+test("cartão respeita rascunho de criação e abre o roteiro da persona escolhida", async ({
+  page,
+}) => {
+  await fixture(page);
+  const cards = page.getByRole("list", { name: "Personas cadastradas" });
+  const other = cards.getByRole("button", { name: /Segunda persona/ });
+  await expect(cards.getByRole("button", { name: /UI fixture/ })).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
+  await page.getByText("Criar uma persona", { exact: true }).click();
+  const name = page
+    .getByRole("form", { name: "Criar persona" })
+    .getByLabel("Nome", { exact: true });
+  await name.fill("Rascunho");
+  await other.click();
+  await page.getByRole("button", { name: "Continuar editando" }).click();
+  await expect(name).toHaveValue("Rascunho");
+  await expect(page.getByRole("combobox", { name: "Persona", exact: true })).toHaveValue(
+    "ui-persona",
+  );
+  await other.click();
+  await page.getByRole("button", { name: "Descartar alterações" }).click();
+  await expect(page.getByRole("combobox", { name: "Persona", exact: true })).toHaveValue(
+    "second-persona",
+  );
+  await expect(page.locator("#console-content")).toHaveText("Visão geral");
+  await expect(page.locator("#console-content")).toBeFocused();
+  await expect(page.getByRole("progressbar", { name: "Etapas concluídas" })).toHaveAttribute(
+    "max",
+    "1",
+  );
+  await expect(page.getByRole("complementary", { name: "Próximo passo recomendado" })).toHaveCount(
+    1,
+  );
+});
+
+test("reabrir o cartão da persona suspensa mantém acesso à gestão sem carregar o roteiro", async ({
+  page,
+}) => {
+  const reads: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/personas/second-persona/")) reads.push(request.url());
+  });
+  await fixture(page, false);
+  const card = page
+    .getByRole("list", { name: "Personas cadastradas" })
+    .getByRole("button", { name: /Segunda persona/ });
+  await card.click();
+  await expect(page.locator("#console-content")).toHaveText("Visão geral");
+  await page.getByRole("link", { name: "Personas", exact: true }).click();
+  await expect(card).toHaveAttribute("aria-current", "true");
+  await card.click();
+  await expect(page.getByText("Gerenciar disponibilidade", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Roteiro da persona" })).toHaveCount(0);
+  expect(reads).toEqual([]);
+});
+
+test("guia em Bases ignora leitura atrasada sem exigir nova atualização da persona atual", async ({
+  page,
+}) => {
+  await fixture(page);
+  await page.getByRole("link", { name: "Bases", exact: true }).click();
+  const guide = page.getByRole("region", { name: "Guia passo a passo" });
+  const next = guide.getByRole("link", { name: "Continuar: Abrir bases" });
+  await expect(next).toBeVisible();
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const path = "/personas/ui-persona/progresso";
+  await page.route("**" + path, async (route) => {
+    await held;
+    await route.fulfill({ json: { checkedAt: new Date().toISOString(), steps: [] } });
+  });
+  const started = page.waitForRequest((request) => request.url().endsWith(path));
+  const aborted = page.waitForEvent("requestfailed", (request) => request.url().endsWith(path));
+  await guide.getByRole("button", { name: "Atualizar guia" }).click();
+  await started;
+  const second = page.waitForResponse((response) =>
+    response.url().endsWith("/personas/second-persona/progresso"),
+  );
+  await page.getByRole("combobox", { name: "Persona", exact: true }).selectOption("second-persona");
+  await second;
+  await expect(guide).toHaveAttribute("aria-busy", "false");
+  await expect(next).toBeVisible();
+  release();
+  await aborted;
+  await expect(guide.getByRole("alert")).toHaveCount(0);
+  await expect(next).toBeVisible();
+  await expect(guide).not.toContainText("Nenhum passo pendente");
+});
 
 test("atalhos e filtros de acesso preservam a edição e levam o foco ao destino", async ({
   page,

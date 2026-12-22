@@ -4,11 +4,13 @@ import PersonaIcon from "./PersonaIcon.vue";
 import PersonaSettings from "./PersonaSettings.vue";
 import PersonaState from "./PersonaState.vue";
 import ProgressPanel from "./ProgressPanel.vue";
+import type { usePersonaProgress } from "./use-persona-progress";
 import type { Persona } from "./model";
 
 defineProps<{
   persona: Persona;
   busy: boolean;
+  guide: ReturnType<typeof usePersonaProgress>;
   errorFields: readonly string[];
   settingsKey: number;
   iconKey: number;
@@ -25,7 +27,7 @@ const emit = defineEmits<{
 }>();
 </script>
 <template>
-  <section>
+  <section class="overview-panel">
     <div class="persona-heading">
       <PersonaAvatar
         :key="persona.id"
@@ -38,11 +40,11 @@ const emit = defineEmits<{
         <h2>{{ persona.name }}</h2>
         <p>{{ persona.specialty }}</p>
       </div>
+      <p class="persona-status" :class="{ suspended: !persona.active }">
+        {{ persona.active ? "Persona ativa" : "Persona suspensa" }}
+      </p>
     </div>
-    <p class="persona-status">
-      {{ persona.active ? "Persona ativa" : "Persona suspensa" }}
-    </p>
-    <ProgressPanel v-if="persona.active" :key="persona.id" :api="api" :base="base" />
+    <ProgressPanel v-if="persona.active" :key="persona.id" :guide="guide" />
     <details v-if="persona.active" class="persona-edit">
       <summary>Editar persona</summary>
       <p class="field-help">

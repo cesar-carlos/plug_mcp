@@ -107,17 +107,38 @@ function confirm() {
         A fonte mudou. Sua revisão foi preservada; recarregue o vínculo antes de continuar.
       </p>
       <div class="actions">
-        <button type="button" :disabled="busy" @click="emit('reload')">Recarregar vínculo</button>
-        <button v-if="source.active" type="button" :disabled="busy" @click="review('suspender')">
+        <button type="button" class="secondary" :disabled="busy" @click="emit('reload')">
+          Recarregar vínculo
+        </button>
+        <button
+          v-if="source.active"
+          type="button"
+          class="secondary"
+          :disabled="busy"
+          @click="review('suspender')"
+        >
           Revisar suspensão
         </button>
-        <button v-else type="button" :disabled="busy" @click="review('recuperar')">
+        <button
+          v-else
+          type="button"
+          class="secondary"
+          :disabled="busy"
+          @click="review('recuperar')"
+        >
           Revisar recuperação
         </button>
-        <button type="button" :disabled="busy" @click="review('substituir')">
+        <button type="button" class="secondary" :disabled="busy" @click="review('substituir')">
           Revisar substituição
         </button>
-        <button type="button" :disabled="busy" @click="review('excluir')">Excluir cadastro</button>
+        <button
+          type="button"
+          class="secondary destructive"
+          :disabled="busy"
+          @click="review('excluir')"
+        >
+          Excluir cadastro
+        </button>
       </div>
       <div v-if="pending || error" ref="summary" tabindex="-1">
         <p v-if="error" class="error" role="alert">{{ error }}</p>
@@ -197,7 +218,7 @@ function confirm() {
               ><input v-model="confirmed" type="checkbox" />Revisei os efeitos desta ação sobre a
               base e suas publicações.</label
             >
-            <button type="submit" :disabled="!confirmed">
+            <button type="submit" :class="{ danger: pending === 'excluir' }" :disabled="!confirmed">
               {{
                 pending === "excluir"
                   ? "Excluir definitivamente este cadastro"
@@ -210,6 +231,7 @@ function confirm() {
             </button>
             <button
               type="button"
+              class="secondary"
               @click="
                 pending = undefined;
                 impact = undefined;

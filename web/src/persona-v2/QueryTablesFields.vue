@@ -7,7 +7,7 @@ import { addTrainingTable } from "./training-draft";
 const training = defineModel<Training>({ required: true });
 </script>
 <template>
-  <h3>Tabelas</h3>
+  <h3 id="training-tables" tabindex="-1">Tabelas</h3>
   <div v-for="(table, i) in training.tables" :key="i" class="row">
     <label>Nome físico<input v-model="table.name" placeholder="dbo.pedidos" required /></label
     ><label

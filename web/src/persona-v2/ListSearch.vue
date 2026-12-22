@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import { ref, useId } from "vue";
-defineProps<{ modelValue: string; label: string; matches: number; total: number }>();
+import UiIcon from "./UiIcon.vue";
+defineProps<{
+  modelValue: string;
+  label: string;
+  matches: number;
+  total: number;
+  placeholder?: string;
+}>();
 const emit = defineEmits<{ "update:modelValue": [value: string] }>();
 const hint = useId();
 const input = ref<HTMLInputElement>();
@@ -14,9 +21,11 @@ function clear(): void {
   <div class="list-search">
     <label :for="inputId">{{ label }}</label>
     <div class="list-search-controls">
+      <UiIcon name="search" />
       <input
         :id="inputId"
         ref="input"
+        :placeholder="placeholder || label"
         type="search"
         :value="modelValue"
         :aria-describedby="hint"

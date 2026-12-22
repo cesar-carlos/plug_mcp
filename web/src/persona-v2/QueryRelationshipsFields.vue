@@ -8,7 +8,7 @@ import { addTrainingRelationship } from "./training-draft";
 const training = defineModel<Training>({ required: true });
 </script>
 <template>
-  <h3>Relacionamentos</h3>
+  <h3 id="training-relationships" tabindex="-1">Relacionamentos</h3>
   <div v-for="(relation, i) in training.relationships" :key="i" class="relationship">
     <label
       >Identificador do relacionamento<input

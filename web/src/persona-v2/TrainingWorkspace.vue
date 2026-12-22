@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { RouterLink } from "vue-router";
 import ListSearch from "./ListSearch.vue";
+import TrainingShortcuts from "./TrainingShortcuts.vue";
 import PublicationReview from "./PublicationReview.vue";
 import QueryTrainingForm from "./QueryTrainingForm.vue";
 import { queryDraftStatus } from "./console-status";
@@ -60,18 +61,34 @@ const emit = defineEmits<{
   panelMounted: [panel: "operation" | "external" | "federation" | "knowledge" | "cases"];
   revisionSaved: [revision: number];
 }>();
+
+const editors = [
+  ["federation", "Cruzamentos"],
+  ["external", "Skills externas"],
+  ["operation", "Operações SQL"],
+] as const;
 </script>
 <template>
   <section v-if="sources.length">
-    <h2>Treinar consultas</h2>
-    <p>
-      Origem: treinamento desta persona e fonte, com versões compartilhadas quando adotadas. A base
-      técnica comum orienta SQL e API; estrutura e significado de negócio exigem revisão.
-    </p>
-    <p>
-      Organize finalidade e fonte, estrutura, relacionamentos, exemplos, parâmetros, regras e
-      testes. O SQL principal permanece o modelo desta skill.
-    </p>
+    <div class="training-header">
+      <h2>Treinar consultas</h2>
+      <details class="other-training">
+        <summary>Outros treinamentos</summary>
+        <TrainingShortcuts label="Outros editores" :sections="editors" />
+      </details>
+    </div>
+    <details class="training-help">
+      <summary>Como preparar uma consulta</summary>
+      <p>
+        Escolha a base, descreva o objetivo e revise a estrutura e os termos do negócio. O SQL
+        principal define o modelo desta skill. Cadastre exemplos, parâmetros, regras e testes antes
+        de publicar.
+      </p>
+      <p>
+        O treinamento pertence a esta persona e à fonte escolhida. Versões compartilhadas só se
+        aplicam após adoção. A base técnica comum orienta SQL e API.
+      </p>
+    </details>
     <fieldset :disabled="busy">
       <ListSearch
         v-if="queryDrafts.length"
@@ -80,26 +97,32 @@ const emit = defineEmits<{
         :matches="matchingDrafts.length"
         :total="queryDrafts.length"
       />
-      <p v-if="!queryDrafts.length && !busy" class="notice">
-        Nenhuma consulta treinada. Preencha o novo treinamento abaixo; salvar cria um rascunho, e
-        publicar exige uma revisão separada.
+      <p v-if="!queryDrafts.length && !busy" class="field-help">
+        Nenhuma consulta treinada. Salve a primeira como rascunho e revise antes de publicar.
       </p>
-      <label
-        >Editar treinamento<select :value="draftId" @change="emit('editDraft', $event)">
-          <option value="">Novo treinamento</option>
-          <option
-            v-for="d in queryDrafts.filter((d) => d.id === draftId || matchingDrafts.includes(d))"
-            :key="d.id"
-            :value="d.id"
-          >
-            {{ d.name }} ·
-            {{ queryDraftStatus(d, publications[d.id]) }}
-          </option>
-        </select></label
-      >
-      <button type="button" class="secondary" :disabled="!draftId" @click="emit('reloadTraining')">
-        Recarregar treinamento
-      </button>
+      <div class="draft-picker">
+        <label
+          >Editar treinamento<select :value="draftId" @change="emit('editDraft', $event)">
+            <option value="">Novo treinamento</option>
+            <option
+              v-for="d in queryDrafts.filter((d) => d.id === draftId || matchingDrafts.includes(d))"
+              :key="d.id"
+              :value="d.id"
+            >
+              {{ d.name }} ·
+              {{ queryDraftStatus(d, publications[d.id]) }}
+            </option>
+          </select></label
+        >
+        <button
+          type="button"
+          class="secondary"
+          :disabled="!draftId"
+          @click="emit('reloadTraining')"
+        >
+          Recarregar treinamento
+        </button>
+      </div>
       <QueryTrainingForm
         v-model:training="training"
         v-model:name="name"
@@ -184,41 +207,45 @@ const emit = defineEmits<{
     <RouterLink :to="{ name: 'sources' }">Conectar primeira base</RouterLink>. Skills externas usam
     uma integração e têm cadastro próprio abaixo.
   </p>
-  <FederationSkillEditor
-    v-if="sources.length"
-    :key="`federation-skill:${personaId}:${federationSkillKey}`"
-    :base="base"
-    :sources="sources"
-    :api="api"
-    :disabled="busy"
-    :confirm-discard="confirmDiscard"
-    @vue:mounted="emit('panelMounted', 'federation')"
-    @dirty="emit('federationDirty', $event)"
-    @lock="emit('lock', $event)"
-    @changed="emit('changed')"
-  />
-  <ExternalSkillEditor
-    :key="`external-skill:${personaId}:${externalSkillKey}`"
-    :base="base"
-    :api="api"
-    :disabled="busy"
-    :confirm-discard="confirmDiscard"
-    @vue:mounted="emit('panelMounted', 'external')"
-    @dirty="emit('externalDirty', $event)"
-    @lock="emit('lock', $event)"
-    @changed="emit('changed')"
-  />
-  <OperationSkillEditor
-    v-if="sources.length"
-    :key="`operation-skill:${personaId}:${operationSkillKey}`"
-    :base="base"
-    :sources="sources"
-    :api="api"
-    :disabled="busy"
-    :confirm-discard="confirmDiscard"
-    @vue:mounted="emit('panelMounted', 'operation')"
-    @dirty="emit('operationDirty', $event)"
-    @lock="emit('lock', $event)"
-    @changed="emit('changed')"
-  />
+  <div v-if="sources.length" id="training-federation" tabindex="-1">
+    <FederationSkillEditor
+      :key="`federation-skill:${personaId}:${federationSkillKey}`"
+      :base="base"
+      :sources="sources"
+      :api="api"
+      :disabled="busy"
+      :confirm-discard="confirmDiscard"
+      @vue:mounted="emit('panelMounted', 'federation')"
+      @dirty="emit('federationDirty', $event)"
+      @lock="emit('lock', $event)"
+      @changed="emit('changed')"
+    />
+  </div>
+  <div id="training-external" tabindex="-1">
+    <ExternalSkillEditor
+      :key="`external-skill:${personaId}:${externalSkillKey}`"
+      :base="base"
+      :api="api"
+      :disabled="busy"
+      :confirm-discard="confirmDiscard"
+      @vue:mounted="emit('panelMounted', 'external')"
+      @dirty="emit('externalDirty', $event)"
+      @lock="emit('lock', $event)"
+      @changed="emit('changed')"
+    />
+  </div>
+  <div v-if="sources.length" id="training-operation" tabindex="-1">
+    <OperationSkillEditor
+      :key="`operation-skill:${personaId}:${operationSkillKey}`"
+      :base="base"
+      :sources="sources"
+      :api="api"
+      :disabled="busy"
+      :confirm-discard="confirmDiscard"
+      @vue:mounted="emit('panelMounted', 'operation')"
+      @dirty="emit('operationDirty', $event)"
+      @lock="emit('lock', $event)"
+      @changed="emit('changed')"
+    />
+  </div>
 </template>

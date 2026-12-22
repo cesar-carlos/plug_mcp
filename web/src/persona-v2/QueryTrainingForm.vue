@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Source, Training } from "./model";
+import TrainingShortcuts from "./TrainingShortcuts.vue";
 import QueryColumnsFields from "./QueryColumnsFields.vue";
 import QueryExamplesFields from "./QueryExamplesFields.vue";
 import QueryIdentityFields from "./QueryIdentityFields.vue";
@@ -23,9 +24,19 @@ const emit = defineEmits<{
   save: [];
   changeSource: [event: Event];
 }>();
+const sections = [
+  ["tables", "Tabelas"],
+  ["columns", "Colunas"],
+  ["relationships", "Relacionamentos"],
+  ["parameters", "Parâmetros"],
+  ["semantics", "Métricas"],
+  ["sql", "SQL"],
+  ["examples", "Exemplos"],
+] as const;
 </script>
 <template>
   <form aria-label="Treinar consulta" @submit.prevent="emit('save')">
+    <TrainingShortcuts label="Atalhos do treinamento" :sections="sections" />
     <fieldset :disabled="disabled">
       <QueryIdentityFields
         v-model:training="training"

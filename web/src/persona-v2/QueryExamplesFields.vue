@@ -9,7 +9,7 @@ defineProps<{
 const training = defineModel<Training>({ required: true });
 </script>
 <template>
-  <h3>Outros exemplos de consulta</h3>
+  <h3 id="training-examples" tabindex="-1">Outros exemplos de consulta</h3>
   <p v-for="pair in duplicateExamples" :key="pair.join(':')" class="notice">
     Possível duplicação entre {{ pair[0] }} e {{ pair[1] }}. Revise a finalidade antes de
     consolidar; nenhuma alteração foi aplicada.

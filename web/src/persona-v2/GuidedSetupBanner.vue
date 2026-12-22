@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { RouterLink } from "vue-router";
+import UiIcon from "./UiIcon.vue";
 import { useId } from "vue";
 import type { PersonaProgress, ProgressStep } from "../../../src/domain/persona-v2/console";
 import { progressStateLabels } from "./use-persona-progress";
@@ -20,7 +21,20 @@ function toggle(): void {
 <template>
   <section aria-label="Guia passo a passo" class="guided-setup" :aria-busy="loading">
     <div class="guided-setup-heading">
-      <h3>Guia passo a passo</h3>
+      <h3><UiIcon name="guide" />Guia passo a passo</h3>
+      <span v-if="open && !error && pendingCount > 1" class="guide-target">
+        {{ pendingCount }} etapas pendentes
+      </span>
+      <button
+        type="button"
+        class="secondary guide-reload"
+        title="Atualizar guia"
+        aria-label="Atualizar guia"
+        :disabled="loading"
+        @click="emit('reload')"
+      >
+        <UiIcon name="refresh" />
+      </button>
       <button
         type="button"
         class="secondary"
@@ -46,10 +60,6 @@ function toggle(): void {
       }}
     </p>
     <div v-show="open" :id="contentId">
-      <p class="field-help">
-        Conectar fonte → preparar skill → publicar → conceder acesso por token → consultar. O guia
-        só orienta a ordem; cada passo confere o estado atual no servidor, sem conceder acesso.
-      </p>
       <p v-if="loading && !progress" role="status">Conferindo os próximos passos…</p>
       <template v-else-if="!error && nextStep">
         <aside class="next-step" aria-label="Próximo passo recomendado">
@@ -57,19 +67,12 @@ function toggle(): void {
           <p>{{ nextStep.reason }}</p>
           <RouterLink :to="{ name: nextStep.area }">Continuar: {{ nextStep.action }}</RouterLink>
         </aside>
-        <p v-if="pendingCount > 1" class="field-help">
-          Mais {{ pendingCount - 1 }} passo(s) pendente(s). Veja o roteiro completo em
-          <RouterLink :to="{ name: 'overview' }">Visão geral</RouterLink>.
-        </p>
       </template>
       <p v-else-if="!error && progress">
         Nenhum passo pendente no roteiro conferido às
         {{ new Date(progress.checkedAt).toLocaleTimeString("pt-BR") }}. Disponibilidade remota ainda
         precisa de verificação.
       </p>
-      <button type="button" class="secondary" :disabled="loading" @click="emit('reload')">
-        Atualizar guia
-      </button>
     </div>
   </section>
 </template>

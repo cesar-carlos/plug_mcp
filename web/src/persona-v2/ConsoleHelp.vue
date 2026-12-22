@@ -1,6 +1,9 @@
+<script setup lang="ts">
+import UiIcon from "./UiIcon.vue";
+</script>
 <template>
   <details class="console-help">
-    <summary>Ajuda: entenda os termos</summary>
+    <summary><UiIcon name="help" />Ajuda: entenda os termos</summary>
     <dl>
       <dt>Persona</dt>
       <dd>Assistente com uma especialidade, fontes e conhecimentos próprios.</dd>

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { RouterLink } from "vue-router";
 import { ref } from "vue";
+import UiIcon from "./UiIcon.vue";
+import BrandLogo from "./BrandLogo.vue";
 import { consoleAreas, consoleGroups, type ConsoleArea } from "./navigation";
 
 const props = defineProps<{
@@ -21,6 +23,7 @@ function closeWithEscape(event: KeyboardEvent): void {
 </script>
 <template>
   <nav aria-label="Áreas do console" class="console-navigation" @keydown.esc="closeWithEscape">
+    <BrandLogo />
     <button
       ref="menuButton"
       class="mobile-menu secondary"
@@ -30,8 +33,8 @@ function closeWithEscape(event: KeyboardEvent): void {
       aria-controls="console-menu"
       @click="emit('toggle')"
     >
-      Menu
-      <span class="mobile-area"> · {{ consoleAreas.find((item) => item.id === area)?.label }}</span>
+      <UiIcon :name="expanded ? 'close' : 'menu'" />
+      <span class="mobile-area">{{ consoleAreas.find((item) => item.id === area)?.label }}</span>
     </button>
     <div id="console-menu" class="console-menu" :class="{ expanded }">
       <div v-for="group in consoleGroups" :key="group.label" class="navigation-group">
@@ -42,12 +45,17 @@ function closeWithEscape(event: KeyboardEvent): void {
           :to="{ name: id }"
           :aria-current="area === id ? 'page' : undefined"
           :class="{ 'nav-next-step': nextStepArea === id }"
-          >{{ consoleAreas.find((item) => item.id === id)?.label
-          }}<span v-if="nextStepArea === id" aria-hidden="true"> · próximo passo</span></RouterLink
-        >
+          ><UiIcon :name="id" />{{ consoleAreas.find((item) => item.id === id)?.label
+          }}<span
+            v-if="nextStepArea === id"
+            class="nav-indicator"
+            aria-hidden="true"
+            title="Próximo passo"
+          ></span
+        ></RouterLink>
       </div>
       <button type="button" class="navigation-logout" :disabled="busy" @click="emit('logout')">
-        Sair
+        <UiIcon name="logout" />Sair
       </button>
     </div>
   </nav>

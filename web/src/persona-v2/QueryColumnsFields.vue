@@ -15,7 +15,7 @@ import { addTrainingColumn, toggleTrainingAttachments } from "./training-draft";
 const training = defineModel<Training>({ required: true });
 </script>
 <template>
-  <h3>Colunas</h3>
+  <h3 id="training-columns" tabindex="-1">Colunas</h3>
   <LimitsEditor v-model="training.limits" kind="query" label="Limites desta skill de consulta" />
   <fieldset>
     <legend>Anexos desta consulta</legend>

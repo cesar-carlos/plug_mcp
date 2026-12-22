@@ -8,7 +8,7 @@ import { useRoute } from "vue-router";
 import { consoleAreas, type ConsoleArea } from "./navigation";
 import GuidedSetupBanner from "./GuidedSetupBanner.vue";
 import { usePersonaProgress } from "./use-persona-progress";
-import BrandLogo from "./BrandLogo.vue";
+import UiIcon from "./UiIcon.vue";
 import ConsoleHelp from "./ConsoleHelp.vue";
 import ConsoleLogin from "./ConsoleLogin.vue";
 import ConsoleNav from "./ConsoleNav.vue";
@@ -50,6 +50,16 @@ watch(
   { immediate: true },
 );
 const menuOpen = ref(false);
+watch(
+  area,
+  () => {
+    if (logged.value) {
+      window.scrollTo(0, 0);
+      focusContent();
+    }
+  },
+  { flush: "post" },
+);
 const {
   dialogOpen,
   confirmDiscard,
@@ -161,6 +171,7 @@ const {
   applyPersonaData,
   load,
   choosePersona,
+  openPersona,
   createPersona,
   savePersona,
   changePersonaState,
@@ -200,11 +211,11 @@ const guidedSetupBase = computed(() => path());
 const guidedSetup = usePersonaProgress(api, guidedSetupBase);
 const guidedSetupOpen = ref(true);
 watch(
-  personaId,
-  (id) => {
+  [personaId, () => persona.value?.active],
+  ([id, active]) => {
+    guidedSetup.reset();
     guidedSetupOpen.value = true;
-    if (id) void guidedSetup.load();
-    else guidedSetup.reset();
+    if (id && active) void guidedSetup.load();
   },
   { immediate: true },
 );
@@ -332,8 +343,6 @@ personaHooks.clearDependentEditors = () => {
 };
 personaHooks.resetWorkspace = () => {
   resetPersonaEditors();
-  guidedSetup.reset();
-  guidedSetupOpen.value = true;
   iconAppearance.value = undefined;
   skillSearch.value = "";
   importedDraftFocus.value = undefined;
@@ -379,34 +388,18 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <main v-form-feedback>
+  <main v-form-feedback :class="logged ? 'signed-in' : 'signed-out'">
     <a v-if="logged" class="skip-link" href="#console-content" @click.prevent="focusContent"
       >Pular para o conteúdo</a
     >
-    <header>
-      <div class="brand">
-        <BrandLogo />
-        <div>
-          <h1>Se7e — Personas</h1>
-          <p>Conecte bases e ensine sua persona a consultar informações.</p>
-        </div>
-      </div>
-      <ThemeSelect />
-    </header>
-    <p v-if="error && !logged" role="alert" class="error area-error" tabindex="-1">{{ error }}</p>
-    <p v-if="message" role="status" class="success">{{ message }}</p>
-    <p v-if="busy" role="status" class="notice processing-status">
-      Processando solicitação… Aguarde a confirmação antes de repetir a ação.
-    </p>
     <DiscardDialog v-if="dialogOpen" @answer="answerDiscard" />
-    <p v-if="logged && expiresSoon" class="notice" role="status">
-      Sua sessão termina em menos de dois minutos. Salve as edições pendentes.
-    </p>
     <ConsoleLogin
       v-if="!logged"
       v-model:email="email"
       v-model:password="password"
       :busy="busy"
+      :message="message"
+      :error="error"
       @submit="login"
     />
     <div v-else class="console-layout">
@@ -419,9 +412,19 @@ onBeforeUnmount(() => {
         @logout="logout"
       />
       <div class="console-workspace">
-        <h2 id="console-content" tabindex="-1" class="area-heading">
-          {{ consoleAreas.find((item) => item.id === area)?.label }}
-        </h2>
+        <header class="workspace-header">
+          <h2 id="console-content" tabindex="-1" class="area-heading">
+            {{ consoleAreas.find((item) => item.id === area)?.label }}
+          </h2>
+          <ThemeSelect />
+        </header>
+        <p v-if="message" role="status" class="success">{{ message }}</p>
+        <p v-if="busy" role="status" class="notice processing-status">
+          Processando solicitação… Aguarde a confirmação antes de repetir a ação.
+        </p>
+        <p v-if="expiresSoon" class="notice" role="status">
+          Sua sessão termina em menos de dois minutos. Salve as edições pendentes.
+        </p>
         <div v-if="error" role="alert" class="error area-error" tabindex="-1">
           <p>{{ error }}</p>
           <ul v-if="errorFields.length">
@@ -431,6 +434,26 @@ onBeforeUnmount(() => {
               </button>
             </li>
           </ul>
+        </div>
+        <div class="context-toolbar">
+          <fieldset :disabled="busy" class="switcher">
+            <label
+              ><UiIcon name="personas" />Persona<select :value="personaId" @change="choosePersona">
+                <option value="">Selecione uma persona</option>
+                <option
+                  v-for="p in personas.filter(
+                    (p) =>
+                      area !== 'personas' || p.id === personaId || matchingPersonas.includes(p),
+                  )"
+                  :key="p.id"
+                  :value="p.id"
+                >
+                  {{ p.name }}{{ p.active ? "" : " (suspensa)" }}
+                </option>
+              </select></label
+            >
+          </fieldset>
+          <ConsoleHelp />
         </div>
         <CatalogWorkspace
           v-if="area === 'catalog'"
@@ -442,31 +465,16 @@ onBeforeUnmount(() => {
           @lock="busy = $event"
           @open-draft="openImportedDraft"
         />
-        <fieldset :disabled="busy">
-          <ListSearch
-            v-if="personas.length > 1"
-            v-model="personaSearch"
-            label="Buscar personas"
-            :matches="matchingPersonas.length"
-            :total="personas.length"
-          />
-          <label
-            >Persona<select :value="personaId" @change="choosePersona">
-              <option value="">Selecione</option>
-              <option
-                v-for="p in personas.filter(
-                  (p) => p.id === personaId || matchingPersonas.includes(p),
-                )"
-                :key="p.id"
-                :value="p.id"
-              >
-                {{ p.name }}{{ p.active ? "" : " (suspensa)" }}
-              </option>
-            </select></label
-          >
-        </fieldset>
+        <p v-if="!personaId && area !== 'personas' && area !== 'catalog'" class="empty-context">
+          {{
+            personas.length
+              ? "Selecione uma persona acima para acessar suas bases, treinamentos e permissões."
+              : "Crie sua primeira persona para começar."
+          }}
+          <RouterLink :to="{ name: 'personas' }">Ir para Personas</RouterLink>
+        </p>
         <GuidedSetupBanner
-          v-if="persona && persona.active"
+          v-if="persona?.active && area !== 'overview' && area !== 'personas' && area !== 'catalog'"
           :key="persona.id"
           v-model:open="guidedSetupOpen"
           :loading="guidedSetup.loading.value"
@@ -476,29 +484,40 @@ onBeforeUnmount(() => {
           :pending-count="guidedSetup.pendingCount.value"
           @reload="guidedSetup.load()"
         />
-        <ConsoleHelp />
-        <p v-if="!personaId && personas.length && area !== 'catalog'" class="notice">
-          Selecione uma persona acima para acessar suas bases, treinamentos e permissões.
-        </p>
-        <p v-if="personaSearch && personaId" class="field-help">
-          A persona selecionada permanece disponível mesmo quando não corresponde à busca.
-        </p>
         <PersonasWorkspace
           v-model:open="personaOpen"
           v-model:name="personaForm.name"
           v-model:specialty="personaForm.specialty"
           v-model:instructions="personaForm.instructions"
           :active="area === 'personas'"
+          :matches="matchingPersonas"
+          :selected-id="personaId"
           :has-personas="personas.length > 0"
           :busy="busy"
           :invalid-field="invalidField"
+          @select="openPersona"
           @submit="createPersona"
           @icon="personaIconFile = $event"
-        />
+        >
+          <fieldset v-if="personas.length > 1" :disabled="busy">
+            <ListSearch
+              v-model="personaSearch"
+              placeholder="Buscar por nome ou especialidade"
+              label="Buscar personas"
+              :matches="matchingPersonas.length"
+              :total="personas.length"
+            />
+
+            <p v-if="personaSearch && personaId" class="field-help">
+              A persona selecionada permanece disponível mesmo quando não corresponde à busca.
+            </p>
+          </fieldset>
+        </PersonasWorkspace>
         <template v-if="persona">
           <PersonaOverview
             v-show="area === 'overview'"
             :persona="persona"
+            :guide="guidedSetup"
             :busy="busy"
             :error-fields="
               errorForm === 'persona-settings' && errorArea === area ? errorFields : []

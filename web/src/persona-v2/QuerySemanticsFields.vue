@@ -30,7 +30,7 @@ function refs(event: Event) {
 </script>
 <template>
   <details>
-    <summary>Métricas e termos comerciais</summary>
+    <summary id="training-semantics">Métricas e termos comerciais</summary>
     <p>
       Defina o significado antes de publicar. Estas definições não executam SQL nem comprovam
       resultados. Métricas exigem casos obrigatórios e relatório atual.

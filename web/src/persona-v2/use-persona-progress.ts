@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, ref, type Ref } from "vue";
+import { computed, onScopeDispose, ref, type Ref } from "vue";
 import type { PersonaProgress } from "../../../src/domain/persona-v2/console";
 
 export const progressStateLabels: Record<string, string> = {
@@ -22,7 +22,8 @@ export function usePersonaProgress(
   const loading = ref(false);
   const error = ref("");
   let live = true;
-  onBeforeUnmount(() => {
+  let generation = 0;
+  onScopeDispose(() => {
     live = false;
   });
   const nextStep = computed(() =>
@@ -38,20 +39,23 @@ export function usePersonaProgress(
   );
   async function load(): Promise<void> {
     if (loading.value) return;
+    const current = ++generation;
     loading.value = true;
     error.value = "";
     try {
       const result = await api<PersonaProgress>(`${base.value}/progresso`);
-      if (live) progress.value = result;
+      if (live && current === generation) progress.value = result;
     } catch (cause) {
-      if (!live) return;
+      if (!live || current !== generation) return;
       progress.value = undefined;
       error.value = cause instanceof Error ? cause.message : "Não foi possível conferir o roteiro.";
     } finally {
-      if (live) loading.value = false;
+      if (live && current === generation) loading.value = false;
     }
   }
   function reset(): void {
+    generation++;
+    loading.value = false;
     progress.value = undefined;
     error.value = "";
   }

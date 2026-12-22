@@ -11,6 +11,12 @@ Itens novos entram em **Unreleased**. Só promove para uma versão quando houver
 
 ## [Unreleased]
 
+- Changed: O console persona-v2 organiza as personas em cartões, destaca o próximo
+  passo na visão geral e oferece atalhos para navegar pelo treinamento.
+  Entrada, menus, formulários e diálogos usam o mesmo tema em telas grandes e pequenas.
+- Fixed: O guia e a visão geral compartilham uma leitura e ignoram respostas
+  atrasadas após a troca de persona.
+
 - Changed: Após verificar o test-server, o deploy mantém a revisão atual e a
   anterior para rollback e remove cópias antigas verificadas do MCP.
 

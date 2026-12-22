@@ -11,7 +11,7 @@ function apply(): void {
   document.documentElement.dataset.theme = dark ? "dark" : "light";
   document
     .querySelector('meta[name="theme-color"]')
-    ?.setAttribute("content", dark ? "#0f1a16" : "#126348");
+    ?.setAttribute("content", dark ? "#0d192b" : "#101f38");
 }
 
 export function initializeTheme(): void {

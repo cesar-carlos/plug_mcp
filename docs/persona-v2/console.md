@@ -2,6 +2,23 @@
 
 ## Navegação e organização visual
 
+A entrada do console permite mostrar e ocultar a senha. A senha começa oculta
+e volta a ser mascarada ao enviar. O tema escolhido se aplica também à entrada.
+O logotipo, os ícones e a ilustração são locais.
+
+Em **Personas**, cada cartão mostra nome, especialidade e estado. **Abrir persona**
+leva à visão geral. Se houver um cadastro em edição, o console pede confirmação
+antes de descartá-lo. Cancelar mantém o texto e a seleção. A busca filtra os
+cartões por nome ou especialidade. O seletor no topo continua disponível em
+todas as áreas e preserva a persona atual mesmo se ela sair do filtro.
+
+Em **Bases**, o cadastro aparece antes da lista. As ações de revisar vínculos e
+excluir cadastros continuam exigindo as mesmas confirmações. Em **Treinamentos**,
+os atalhos movem o foco para tabelas, colunas, relacionamentos, parâmetros,
+métricas, SQL ou exemplos. **Outros treinamentos** leva diretamente aos editores de
+cruzamentos, skills externas e operações SQL. Os atalhos preservam a edição e
+não enviam o formulário.
+
 O editor de tabelas de consulta permite marcar “Somente verificar existência
 (EXISTS), sem grão conhecido”. A escolha limpa o grão e publica a restrição
 `existenceOnly`; desmarcar exige preencher a identidade real novamente.
@@ -178,8 +195,9 @@ as referências anteriores. Erros de outros formulários não marcam esses campo
 A navegação agrupa as rotas existentes em Início (personas/visão geral),
 Configuração (bases/integrações), Treinamento (conhecimento/treinamentos/catálogo),
 Acesso (tokens/conexões) e Uso (consultas/operações/histórico). No desktop fica
-na lateral; em telas intermediárias usa grupos em grade e no celular um menu
-recolhível mostra a área atual. URLs, permissões e guardas de descarte não mudam.
+na lateral. Em telas intermediárias as áreas aparecem em uma faixa com rolagem
+horizontal. No celular, um menu recolhível mostra a área atual. URLs, permissões e
+guardas de descarte não mudam.
 Na visão geral, nome, especialidade, estado e roteiro aparecem antes dos ajustes.
 “Editar persona” reúne os dados e o ícone com salvamentos independentes;
 “Gerenciar disponibilidade” separa suspensão/recuperação e mantém confirmação.
@@ -816,12 +834,13 @@ das capacidades ainda não incluídas no diagnóstico precisam ser concluídos.
 
 `GET /api/admin/personas/:personaId/progresso` retorna as oito etapas, horário,
 motivo, ação e indicação de disponibilidade remota não verificada. Além do
-roteiro completo em Visão geral, um aviso compacto ("Guia passo a passo") lê a
-mesma resposta e fica visível nas demais áreas do console, com o próximo passo
-pendente e um atalho; o item correspondente no menu lateral recebe um indicador
-visual. O aviso é só apresentação do mesmo estado do servidor — não concede
-acesso, não recalcula etapas localmente e pode ser ocultado/reaberto pelo
-responsável durante a sessão, sem persistir essa preferência.
+roteiro completo em Visão geral, o console exibe o **Guia passo a passo** nas
+áreas de trabalho da persona ativa. Personas e Catálogo compartilhado ficam sem
+o aviso. A visão geral mostra a contagem de etapas concluídas e o menu indica a
+área do próximo passo. Ambos usam a mesma leitura do servidor. Trocar de persona
+descarta a leitura anterior, inclusive se a resposta atrasada contiver um erro.
+O guia não concede acesso nem recalcula etapas. O responsável pode recolhê-lo e
+reabri-lo sem persistir essa preferência.
 `GET /api/admin/personas/:personaId/historico` retorna até cinquenta eventos e
 `nextCursor { at, id }`, em ordem decrescente de horário/identificador.
 Filtros opcionais: `from`, `to` (ISO com fuso), `event` e `resourceId` (UUID).

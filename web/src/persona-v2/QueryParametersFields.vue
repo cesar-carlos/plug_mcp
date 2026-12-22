@@ -6,7 +6,7 @@ import { addTrainingParameter } from "./training-draft";
 const training = defineModel<Training>({ required: true });
 </script>
 <template>
-  <h3>Parâmetros</h3>
+  <h3 id="training-parameters" tabindex="-1">Parâmetros</h3>
   <fieldset v-for="(parameter, i) in training.parameters" :key="i" class="row">
     <legend>Parâmetro {{ i + 1 }}</legend>
     <label>Nome do parâmetro<input v-model="parameter.name" required /></label
@@ -31,6 +31,12 @@ const training = defineModel<Training>({ required: true });
       @input="training.rules = queryRulesFromText(($event.target as HTMLTextAreaElement).value)"
     /></label
   ><label
-    >Exemplo de SQL<textarea v-model="training.sqlModel" class="sql" spellcheck="false" required />
+    >Exemplo de SQL<textarea
+      id="training-sql"
+      v-model="training.sqlModel"
+      class="sql"
+      spellcheck="false"
+      required
+    />
   </label>
 </template>

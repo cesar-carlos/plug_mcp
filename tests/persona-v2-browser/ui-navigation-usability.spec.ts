@@ -39,6 +39,7 @@ test("hierarquia, busca e guia recolhido preservam foco, diagnóstico e ausênci
         })),
       };
     else if (path.endsWith("/skills")) json = { skills: [] };
+    else if (path.endsWith("/integracoes/conexoes")) json = { connections: [] };
     else if (path.endsWith("/tokens")) json = { tokens: [] };
     else if (path.endsWith("/catalogos")) json = { catalogs: [] };
     else if (path.endsWith("/oauth")) json = { enabled: false };
@@ -105,6 +106,33 @@ test("hierarquia, busca e guia recolhido preservam foco, diagnóstico e ausênci
     true,
   );
   await page.screenshot({ path: testInfo.outputPath("sources-mobile.png"), fullPage: true });
+  await menu.click();
+  await nav.getByRole("link", { name: "Treinamentos", exact: true }).click();
+  const form = page.getByRole("form", { name: "Treinar consulta", exact: true });
+  const name = form.getByLabel("Nome", { exact: true });
+  await name.fill("Exemplo local");
+  const jumps = form.getByRole("group", { name: "Atalhos do treinamento" });
+  const buttons = jumps.getByRole("button");
+  await expect(buttons).toHaveCount(7);
+  for (const shortcut of await buttons.all()) {
+    await shortcut.click();
+    const target = page.locator("#" + (await shortcut.getAttribute("aria-controls")));
+    await expect(target).toBeFocused();
+    await expect(target).toBeInViewport();
+  }
+  await page.getByText("Outros treinamentos", { exact: true }).click();
+  const editors = page.getByRole("group", { name: "Outros editores" }).getByRole("button");
+  await expect(editors).toHaveCount(3);
+  for (const button of await editors.all()) {
+    await button.click();
+    const editor = page.locator("#" + (await button.getAttribute("aria-controls")));
+    await expect(editor).toBeFocused();
+    await expect(editor.getByRole("heading").first()).toBeInViewport();
+  }
+  await expect(name).toHaveValue("Exemplo local");
+  expect(await page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")).toBe(
+    true,
+  );
   expect(progressReads).toBe(reads);
   expect(writes).toEqual([]);
 });
