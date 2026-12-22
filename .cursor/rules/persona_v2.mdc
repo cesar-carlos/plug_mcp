@@ -86,6 +86,13 @@ Instrução inicial exige contexto atual antes de anunciar recorte/escolher para
 Confirmação exigida pelo perfil não vem de memória de outra conversa. Orientação
 não é gate técnico; auditoria sem chatId não comprova escolha nem conversa.
 
+Casos de consulta permanecem legíveis após autorização se o rascunho falhar
+na validação SQL local de escopo. Manter packageHash nulo, relatórios sem
+vigência e aprovação falsa. Não dispensar compilação na prévia e publicação.
+Em MSSQL v2, limitar a adaptação do LIKE à cópia de análise e à forma literal
+fechada de [consultas por fonte](../../docs/persona-v2/source-queries.md).
+Preservar parâmetros, referências, restrições de uso, SQL original e demais dialetos.
+
 Treinamento MSSQL informa a ausência de GROUPING SETS/GROUPING no validador.
 Orientar GROUP BY simples e total separado autorizado, com recorte igual,
 completude e sem prometer snapshot simultâneo. Não relaxar linhagem/fanout ou

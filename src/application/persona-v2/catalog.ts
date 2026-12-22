@@ -1,3 +1,4 @@
+import { DomainError, ERROR_SOURCE } from "../../domain/errors/domain-error.js";
 import { FieldContractIndex } from "./field-contract-index.js";
 import { assertQueryCaseCoverage } from "./query-test-policy.js";
 import { z } from "zod";
@@ -722,12 +723,23 @@ export class PersonaCatalog {
       try {
         packageHash = (await this.compile(tx, personaId, skillId, context, false)).hash;
       } catch (error) {
-        // Drafts with stale structural dependencies remain editable, never approved.
-        if (!(error instanceof PersonaV2Error)) throw error;
+        // Compilation only establishes report currency here. Saved cases remain
+        // readable after authorization even if local SQL validation rejects the draft.
+        const invalidQuery =
+          kind === "consulta" &&
+          error instanceof DomainError &&
+          error.source === ERROR_SOURCE.sql &&
+          error.stage === "validar_escopo";
+        if (!(error instanceof PersonaV2Error) && !invalidQuery) {
+          throw error;
+        }
       }
       const reports = await tx.catalog.reports(personaId, skillId, after);
       const current = (r: (typeof reports)[number]) =>
-        r.revision === draft.revision && r.packageHash === packageHash && r.casesHash === casesHash;
+        packageHash !== null &&
+        r.revision === draft.revision &&
+        r.packageHash === packageHash &&
+        r.casesHash === casesHash;
       return {
         revision: draft.revision,
         packageHash,

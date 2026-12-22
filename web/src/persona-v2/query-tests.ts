@@ -54,7 +54,13 @@ export function queryTestsSaveError(cause: unknown): string {
     : "Não foi possível salvar. Preserve sua edição e confira o estado antes de tentar novamente.";
 }
 
-export function queryTestsApprovalLabel(requiredApproved: boolean): string {
+export function queryTestsApprovalLabel({
+  requiredApproved,
+  packageHash,
+}: Pick<OperationTestDetails, "requiredApproved" | "packageHash">): string {
+  if (packageHash === null) {
+    return "Casos disponíveis para revisão. Não foi possível validar o pacote. Confira o rascunho antes de solicitar aprovação.";
+  }
   return requiredApproved
     ? "Relatório técnico obrigatório atual aprovado; revisão semântica permanece separada."
     : "Sem aprovação técnica obrigatória atual comprovada.";

@@ -11,6 +11,11 @@ Itens novos entram em **Unreleased**. Só promove para uma versão quando houver
 
 ## [Unreleased]
 
+- **Fixed** A listagem de casos de consulta continua disponível quando o SQL do
+  rascunho falha na validação local. O console indica a ausência de pacote
+  validado. No SQL Server, o analisador reconhece a busca literal por trecho
+  com escape fixo e preserva a consulta enviada ao motor.
+
 - **Added** O deploy do test-server aceita uma expansão de banco preparada
   na versão anterior e validada por hash. A versão de transição pode voltar
   a atender após a expansão. Alterações incompatíveis ficam para manutenção.

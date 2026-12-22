@@ -7,6 +7,7 @@ import {
 } from "../../../domain/errors/sql-validation-diagnostic.js";
 import { ERROR_CODES } from "../../../domain/errors/error-codes.js";
 import { delimitParserSubtraction } from "./sql-parser-subtraction.js";
+import { normalizeParserLikeEscape } from "./sql-parser-like-escape.js";
 import { normalizeParserCountBig } from "./sql-parser-count-big.js";
 
 export interface JoinEqualityAst {
@@ -816,7 +817,14 @@ export const parseSelect = (
   const database = parserDatabaseForDialeto(dialeto);
   let ast: unknown;
   try {
-    ast = tryAstify(dialeto === "mssql" ? normalizeParserCountBig(sql) : sql, database);
+    const analysisSql =
+      dialeto === "mssql" && options.allowSchemaQualifiedTables
+        ? normalizeParserLikeEscape(sql)
+        : sql;
+    ast = tryAstify(
+      dialeto === "mssql" ? normalizeParserCountBig(analysisSql) : analysisSql,
+      database,
+    );
   } catch (cause) {
     const janela = /\bOVER\s*\(/i.test(sql);
     throw sqlParserFailure(

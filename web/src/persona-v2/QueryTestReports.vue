@@ -13,7 +13,7 @@ defineProps<{
 const emit = defineEmits<{ more: [] }>();
 </script>
 <template>
-  <p>Revisão {{ details.revision }} · {{ queryTestsApprovalLabel(details.requiredApproved) }}</p>
+  <p>Revisão {{ details.revision }} · {{ queryTestsApprovalLabel(details) }}</p>
   <p v-if="!details.cases.length">Nenhum caso cadastrado nesta revisão.</p>
   <ul>
     <li v-for="test in details.cases" :key="test.id">

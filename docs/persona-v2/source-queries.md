@@ -51,6 +51,20 @@ agrupamentos avançados sem prova de linhagem, recorte e fanout.
 
 AGREGACAO_INSEGURA em contagem exige distinguir ausência de origem (COUNT/COUNT_BIG estrela ou constante) de coluna da dimensão multiplicada. Em vendas v N:1 tipos t por chave completa, COUNT_BIG(v.id) só representa linhas de venda se id não nula e o contrato comprovar esse grão; COUNT_BIG(t.id) não autoriza contar vendas pela dimensão. LEFT JOIN e nulos exigem revisão própria. A orientação de EXISTS não garante aceitação ou equivalência: preservar todos os filtros, recortes e elos publicados, sem inventar chave, DISTINCT ou concatenação. As recusas existentes permanecem; regressões sintéticas cobrem vínculo composto, origem explícita e coluna proibida.
 
+Para buscar um trecho literal em MSSQL v2, o analisador aceita esta forma
+com um parâmetro nomeado e quatro substituições fixas, na ordem indicada.
+
+```sql
+WHERE i.nome LIKE '%' +
+  REPLACE(REPLACE(REPLACE(REPLACE(:termo, '~', '~~'), '%', '~%'), '_', '~_'), '[', '~[')
+  + '%' ESCAPE '~'
+```
+
+A cópia de análise agrupa a concatenação e omite apenas a cláusula de escape
+constante desse padrão. O texto original permanece no pacote e na execução.
+A coluna precisa permitir filtro e o parâmetro precisa estar declarado.
+Não há suporte geral a expressões de escape dinâmicas.
+
 No MSSQL, `DATEADD(day, 1, CAST(:fim AS date))` reconhece `day` como
 datepart, inclusive em filtro com JOIN. A normalização já aplicada a DATEDIFF
 e DATEDIFF_BIG abrange DATEADD apenas no primeiro argumento, com aridade três

@@ -528,6 +528,12 @@ declaradas, exigem caso obrigatório e relatório aprovado do runner isolado
 para a revisão, o pacote e os casos atuais. O console permite editar os casos
 e consultar os relatórios. A execução e a aprovação técnica cabem ao runner.
 
+Em **Consultar testes da consulta**, se o pacote não puder ser validado,
+o painel apresenta o aviso e preserva os casos disponíveis para revisão.
+Releia os casos existentes antes de editar o modelo ou os exemplos. Não
+recadastre os casos nem use relatórios antigos como aprovação da revisão.
+Veja a [leitura administrativa](catalog.md).
+
 O catálogo dispõe de editor estruturado de tabelas/campos, tipos nativos,
 classificação, chaves, grão, relações compostas/N:N, exemplos e variantes SQL.
 JSON revisado de até 50 KiB permanece como importação avançada. Nenhum SQL

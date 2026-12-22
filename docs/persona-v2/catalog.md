@@ -108,6 +108,14 @@ pacote e compara revisão, hash do pacote e hash dos casos; relatórios antigos
 permanecem no histórico com `current: false`. Até vinte relatórios por página,
 com cursor UUID. Não ter casos obrigatórios não é aprovação técnica comprovada.
 
+Após conferir a autoridade, o tipo e a visibilidade do rascunho de consulta,
+a leitura preserva os casos mesmo quando a compilação falha na validação
+local de escopo SQL, inclusive por sintaxe ou risco de multiplicação de linhas.
+Nesse estado, `packageHash` é nulo, `requiredApproved` é falso e todos
+os relatórios trazem `current: false`. A prévia e a publicação continuam
+exigindo compilação completa. Falhas de infraestrutura não são evidência
+de rascunho inválido.
+
 `editar_caso_skill` aceita os tipos disponíveis e recebe esses identificadores, `expectedRevision`,
 `required`, `content` e, para alteração/remoção, `id` e `remove`. O conteúdo segue
 o mesmo schema do editor; remoção não dispensa revisão nem visibilidade da fonte.

@@ -77,10 +77,13 @@ describe("regras dos casos e relatórios da consulta", () => {
     expect(queryTestsSaveError("x")).toBe(
       "Não foi possível salvar. Preserve sua edição e confira o estado antes de tentar novamente.",
     );
-    expect(queryTestsApprovalLabel(true)).toBe(
+    expect(queryTestsApprovalLabel({ requiredApproved: true, packageHash: "hash" })).toBe(
       "Relatório técnico obrigatório atual aprovado; revisão semântica permanece separada.",
     );
-    expect(queryTestsApprovalLabel(false)).toBe(
+    expect(queryTestsApprovalLabel({ requiredApproved: false, packageHash: null })).toContain(
+      "Não foi possível validar o pacote",
+    );
+    expect(queryTestsApprovalLabel({ requiredApproved: false, packageHash: "hash" })).toBe(
       "Sem aprovação técnica obrigatória atual comprovada.",
     );
   });
