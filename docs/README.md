@@ -10,6 +10,12 @@ contrato próprio. Aceite integral para clientes permanece bloqueado pelo
 Comece pelo [objetivo](product/objective.md) e pelo [estado da v2](persona-v2/README.md).
 Precedência e índice das rules: [AGENTS.md](../AGENTS.md).
 
+## Funcionalidades planejadas
+
+O [plano de gestão do plug_server no console e na IA](features/gestao-plug-server.md)
+reúne a proposta de integração, o inventário da API, as tarefas paralelas e os
+critérios de validação. Consulte o estado da v2 para saber o que já está disponível.
+
 ## Persona-v2
 
 | Tema                                                          | Referência                                                      |

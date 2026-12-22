@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Conexão de uma base · Simulação</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        color: #162b42;
+        font:
+          15px/1.45 "Segoe UI",
+          Arial,
+          sans-serif;
+        background: #f5f8fb;
+      }
+      main {
+        margin: auto;
+        max-width: 840px;
+        padding: 22px 24px 18px;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      small,
+      .eyebrow {
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 1.2px;
+        color: #47617a;
+        text-transform: uppercase;
+      }
+      .eyebrow {
+        color: #006b62;
+      }
+      h1 {
+        font-size: 23px;
+        line-height: 1.2;
+        letter-spacing: -0.6px;
+        margin: 8px 0 16px;
+      }
+      nav {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+        margin-bottom: 16px;
+      }
+      button {
+        padding: 8px 13px;
+        font:
+          600 13px "Segoe UI",
+          Arial,
+          sans-serif;
+        background: white;
+        color: #264260;
+        border: 1px solid #bdcbda;
+        cursor: pointer;
+        border-radius: 18px;
+      }
+      button:hover {
+        border-color: #126584;
+      }
+      button:focus-visible {
+        outline: 3px solid #2785d6;
+        outline-offset: 2px;
+      }
+      button[aria-pressed="true"] {
+        background: #133c64;
+        border-color: #133c64;
+        color: white;
+      }
+      ol {
+        list-style: none;
+        background: white;
+        padding: 2px 15px;
+        margin: 0;
+        border: 1px solid #dae3ec;
+        border-radius: 14px;
+      }
+      li {
+        display: grid;
+        grid-template-columns: 27px 130px 1fr;
+        gap: 10px;
+        align-items: start;
+        position: relative;
+        padding: 14px 0;
+      }
+      li + li {
+        border-top: 1px solid #e8eef5;
+      }
+      .step {
+        font-weight: 700;
+        font-size: 13px;
+        background: #e0f4ee;
+        color: #006650;
+        width: 26px;
+        line-height: 26px;
+        border-radius: 50%;
+        text-align: center;
+      }
+      strong {
+        display: block;
+        font-size: 14px;
+      }
+      em {
+        color: #54718a;
+        font-size: 12px;
+        display: block;
+        font-style: normal;
+        margin-top: 2px;
+      }
+      p {
+        margin: 0;
+      }
+      li[data-state="stop"] .step {
+        color: #923c13;
+        background: #ffead4;
+      }
+      li[data-state="wait"] {
+        color: #52647b;
+      }
+      li[data-state="wait"] .step {
+        color: #51657a;
+        background: #e7edf3;
+      }
+      footer {
+        border-radius: 10px;
+        background: #dff5ef;
+        color: #06564b;
+        margin-top: 12px;
+        padding: 12px 15px;
+        font-size: 14px;
+      }
+      footer[data-state="stop"] {
+        background: #fff0dc;
+        color: #74430e;
+      }
+      footer b {
+        display: block;
+        margin-bottom: 2px;
+      }
+      aside {
+        font-size: 12px;
+        color: #45617b;
+        margin-top: 10px;
+      }
+      @media (max-width: 560px) {
+        main {
+          padding: 14px;
+        }
+        li {
+          grid-template-columns: 25px 1fr;
+          gap: 5px 10px;
+        }
+        em {
+          display: inline;
+          margin-left: 7px;
+        }
+        li p {
+          grid-column: 2;
+        }
+        h1 {
+          font-size: 20px;
+        }
+        button {
+          font-size: 12px;
+          padding: 7px 10px;
+        }
+        ol {
+          padding: 0 12px;
+        }
+        li {
+          padding: 11px 0;
+        }
+        body {
+          font-size: 14px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <span class="eyebrow">Filial Sul · Vendas</span><small>Simulação do plano</small>
+      </header>
+      <h1>Do pedido à base pronta para treinar</h1>
+      <nav aria-label="Escolher cenário">
+        <button type="button" aria-pressed="true">Aprovado</button
+        ><button type="button" aria-pressed="false">Pendente</button
+        ><button type="button" aria-pressed="false">Conta errada</button
+        ><button type="button" aria-pressed="false">Acesso revogado</button
+        ><button type="button" aria-pressed="false">Resposta perdida</button
+        ><button type="button" aria-pressed="false">Cadastro existente</button>
+      </nav>
+      <section aria-live="polite" aria-atomic="true">
+        <ol id="flow"></ol>
+        <footer id="result"></footer>
+      </section>
+      <aside>
+        Exemplo com agente instalado. A senha e o token técnico ficam no fluxo protegido do
+        navegador. Nenhuma ação desta simulação consulta um servidor.
+      </aside>
+    </main>
+    <script>
+      const actors = [
+        ["Cliente", "Console ou IA"],
+        ["Proprietário", "Gestão do servidor"],
+        ["Titular da base", "Navegador"],
+        ["MCP e agente", "Verificação"],
+      ];
+      const common = [
+        "A Filial Sul solicita acesso ao agente selecionado. O hub confere a conta e procura um pedido anterior.",
+        "O proprietário confere a Filial Sul e o agente no navegador e aprova o pedido.",
+        "O titular da Filial Sul confirma a conta no navegador e informa o token de Vendas uma vez.",
+        "O MCP verifica o acesso e a identidade física do banco. O responsável da persona revisa e confirma o cadastro.",
+      ];
+      const cases = [
+        [
+          4,
+          common,
+          "Base Vendas conectada",
+          "Iniciar treinamento fica disponível. A IA continua limitada às permissões que recebeu.",
+        ],
+        [
+          1,
+          [
+            common[0],
+            "Já existe um pedido aguardando decisão. O proprietário pode revisá-lo na caixa de solicitações.",
+            "A etapa de credenciais aguarda a aprovação.",
+            "A base ainda não foi cadastrada.",
+          ],
+          "Aguardar a decisão",
+          "Retomar o mesmo pedido sem enviar outro e-mail. A IA pode consultar o andamento se tiver autorização.",
+        ],
+        [
+          2,
+          [
+            common[0],
+            common[1],
+            "A conta autenticada é a Matriz. A autorização foi concedida à Filial Sul.",
+            "A verificação é interrompida antes de salvar qualquer credencial.",
+          ],
+          "Entrar com a Filial Sul",
+          "A aprovação continua com a conta solicitante. A Matriz não herda esse acesso.",
+        ],
+        [
+          3,
+          [
+            common[0],
+            common[1],
+            common[2],
+            "O proprietário revogou o acesso antes da confirmação. A verificação final recusa o cadastro.",
+          ],
+          "Cadastro interrompido",
+          "Descartar os dados informados e explicar a revogação. Um novo pedido exige ação explícita.",
+        ],
+        [
+          3,
+          [
+            common[0],
+            common[1],
+            common[2],
+            "O responsável da persona confirmou o cadastro, mas a tela não recebeu a resposta.",
+          ],
+          "Conferir resultado",
+          "Retomar a tentativa original. Se o comprovante indicar sucesso, abrir Vendas pelo ID salvo. Enquanto houver dúvida, não reenviar o cadastro.",
+        ],
+        [
+          3,
+          [
+            common[0],
+            common[1],
+            common[2],
+            "Já existe uma fonte com a mesma identidade física, conta e vínculo nesta persona. O nome sozinho não basta para identificar a base.",
+          ],
+          "Abrir base existente",
+          "Conferir a finalidade e as restrições de Vendas. Preservar o treinamento e só criar outra fonte se houver um uso distinto confirmado pelo responsável.",
+        ],
+      ];
+      const buttons = [...document.querySelectorAll("button")];
+      function show(k) {
+        const [stop, steps, heading, explanation] = cases[k];
+        buttons.forEach((b, i) => b.setAttribute("aria-pressed", String(i === k)));
+        document.getElementById("flow").innerHTML = actors
+          .map(
+            ([title, via], i) =>
+              '<li data-state="' +
+              (i === stop ? "stop" : i > stop ? "wait" : "ok") +
+              '"><span aria-hidden="true" class="step">' +
+              (i + 1) +
+              "</span><div><strong>" +
+              title +
+              "</strong><em>" +
+              via +
+              "</em></div><p>" +
+              steps[i] +
+              "</p></li>",
+          )
+          .join("");
+        const out = document.getElementById("result");
+        out.dataset.state = k ? "stop" : "ok";
+        out.innerHTML = "<b>" + heading + "</b>" + explanation;
+      }
+      buttons.forEach((b, i) => (b.onclick = () => show(i)));
+      show(0);
+    </script>
+  </body>
+</html>
