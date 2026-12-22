@@ -200,6 +200,10 @@ com evidência própria por turno e relatório só de metadados; harness não ap
 Deploy de teste compara com a última etapa de publicação efetivamente concluída,
 sem tratar workflow verde sem envio como baseline. Inclui commits acumulados;
 falha de histórico não permite ignorar deploy nem contornar gates de imagem/CI.
+O deploy pode trocar de runner somente diante de falha de conexão de rede
+identificada antes do envio. Manter validação de host, credenciais restritas
+e envio único pelo canal autenticado. Não repetir após falha de autenticação,
+perda do canal, envio ou efeito incerto. Ver docs/persona-v2/first-test-deploy.md.
 
 Campos/finalidades e recusa de binários na consulta comum precedem paginação;
 ambas as validações continuam obrigatórias antes de autorizar/enviar SQL.

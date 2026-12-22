@@ -19,11 +19,13 @@ jobs:
       github.event.workflow_run.head_branch == 'main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    permissions:
+    outputs: &connection_outputs
+      retry: ${{ steps.connect.outputs.retry }}
+    permissions: &deploy_permissions
       contents: read
       actions: read
       statuses: write
-    steps:
+    steps: &deploy_steps
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
@@ -57,15 +59,10 @@ jobs:
           run-id: ${{ steps.accepted-image.outputs.run_id }}
           digest-mismatch: error
 
-      - id: deploy
-        name: Publish the CI image, verify health and retain the previous release
+      - name: Verify image and archive before connecting
         if: success() && steps.gate.outputs.publish == 'true'
         env:
           SHA: ${{ github.event.workflow_run.head_sha }}
-          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          DEPLOY_HOST_KEY: ${{ secrets.DEPLOY_HOST_KEY }}
           PERSONA_V2_RELEASE_REVISION: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
@@ -74,20 +71,39 @@ jobs:
           docker load --input "$RUNNER_TEMP/tested-image/image.tar"
           node scripts/tested-image.mjs verify-loaded "$RUNNER_TEMP/tested-image" se7e-test-server
           node scripts/check-persona-test-deploy.mjs verify "$RUNNER_TEMP/tested-image" "$SHA"
+
+      - id: connect
+        name: Authenticate SSH without starting the deployment
+        if: success() && steps.gate.outputs.publish == 'true'
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_HOST_KEY: ${{ secrets.DEPLOY_HOST_KEY }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+        run: bash scripts/connect-test-deploy.sh
+
+      - id: deploy
+        name: Publish the CI image
+        if: success() && steps.gate.outputs.publish == 'true' && steps.connect.outputs.ready == 'true'
+        env:
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+        run: |
+          set -euo pipefail
           image_id=$(node -p "JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).imageId" "$RUNNER_TEMP/tested-image/image-proof.json")
           archive_hash=$(node -p "JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).archiveSha256" "$RUNNER_TEMP/tested-image/image-proof.json")
-          install -d -m 700 ~/.ssh
-          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          printf '%s\n' "$DEPLOY_HOST_KEY" > ~/.ssh/known_hosts
-          ssh -i ~/.ssh/deploy_key \
-            -o IdentitiesOnly=yes \
-            -o StrictHostKeyChecking=yes \
-            "${DEPLOY_USER}@${DEPLOY_HOST}" \
+          # A missing control socket must fail closed, never reconnect or resend.
+          ssh -T -F /dev/null -S "$RUNNER_TEMP/mcp.sock" -o ProxyCommand=false \
+            -o BatchMode=yes -o StrictHostKeyChecking=yes -- "${DEPLOY_USER}@${DEPLOY_HOST}" \
             "deploy-test ${SHA} ${image_id} ${archive_hash}" < "$RUNNER_TEMP/tested-image/image.tar"
 
+      - name: Close SSH transport
+        if: always() && steps.connect.outputs.ready == 'true'
+        run: ssh -F /dev/null -S "$RUNNER_TEMP/mcp.sock" -O exit localhost || true
+
       - name: Report test-server status
-        if: always()
+        if: always() && steps.connect.outputs.retry != 'true'
         env:
           SHA: ${{ github.event.workflow_run.head_sha }}
           GH_TOKEN: ${{ github.token }}
@@ -110,3 +126,22 @@ jobs:
             -f context="test-server/mcp" \
             -f description="$desc" \
             -f target_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+
+  publish_retry:
+    name: publish retry / ${{ github.event.workflow_run.head_sha }}
+    needs: publish
+    if: needs.publish.result == 'success' && needs.publish.outputs.retry == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs: *connection_outputs
+    permissions: *deploy_permissions
+    steps: *deploy_steps
+
+  publish_last:
+    name: publish last / ${{ github.event.workflow_run.head_sha }}
+    needs: publish_retry
+    if: needs.publish_retry.result == 'success' && needs.publish_retry.outputs.retry == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions: *deploy_permissions
+    steps: *deploy_steps

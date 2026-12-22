@@ -11,6 +11,10 @@ Itens novos entram em **Unreleased**. Só promove para uma versão quando houver
 
 ## [Unreleased]
 
+- **Fixed** O deploy de teste pode trocar de runner quando a conexão SSH
+  falha antes do envio. A publicação usa uma única sessão autenticada e o
+  histórico reconhece o envio concluído mesmo após a troca de runner.
+
 - **Changed** A tela de Bases mostra treinamentos por ID, distingue cadastros homônimos
   e bloqueia a confirmação de exclusão diante de rascunhos ou publicações
   vinculados. A busca orienta quem digitou um e-mail de acesso.

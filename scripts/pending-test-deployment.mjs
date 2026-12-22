@@ -19,12 +19,17 @@ function publication(run, jobs, repository) {
     !shaPattern.test(run.head_sha ?? "")
   )
     return null;
+  const isUpload = (step) =>
+    step.name === "Publish the CI image" ||
+    step.name === "Publish the CI image, verify health and retain the previous release";
   const publishers = jobs.filter(
-    (job) => job.name === "publish" || job.name?.startsWith("publish / "),
+    (job) =>
+      /^publish(?: retry| last)?(?: \/ |$)/.test(job.name) &&
+      job.steps?.some((step) => isUpload(step) && step.conclusion !== "skipped"),
   );
   if (publishers.length !== 1) return null;
   const publisher = publishers[0];
-  const steps = publisher.steps?.filter((step) => step.name === "Publish the CI image") ?? [];
+  const steps = publisher.steps.filter(isUpload);
   return publisher.status === "completed" &&
     publisher.conclusion === "success" &&
     steps.length === 1 &&
@@ -33,7 +38,7 @@ function publication(run, jobs, repository) {
     ? {
         // workflow_run.head_sha can be newer than the triggering CI revision.
         // Old jobs without an explicit revision cannot prove their deployed SHA.
-        revision: /^publish \/ ([a-f0-9]{40})$/.exec(publisher.name)?.[1] ?? null,
+        revision: /^publish(?: retry| last)? \/ ([a-f0-9]{40})$/.exec(publisher.name)?.[1] ?? null,
         completed: Date.parse(steps[0].completed_at),
       }
     : null;

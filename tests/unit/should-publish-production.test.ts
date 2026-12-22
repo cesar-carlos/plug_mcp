@@ -44,6 +44,7 @@ describe("publicação de produção", () => {
     expect(publishes("scripts/persona-production.ts\n")).toBe(true);
     expect(publishes("docker-entrypoint-persona-v2.sh\n")).toBe(true);
     expect(publishes("scripts/pending-test-deployment.mjs\n")).toBe(true);
+    expect(publishes("scripts/connect-test-deploy.sh\n")).toBe(true);
     expect(publishes("scripts/should-publish-production.sh\n")).toBe(true);
   });
 

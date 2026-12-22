@@ -168,6 +168,27 @@ composição pelo procedimento de operação, preservando a identidade da imagem
 
 ## Envio e verificação no destino
 
+### Conexão SSH do GitHub Actions
+
+Cada runner confere o contrato, a origem do CI e a imagem antes de abrir o
+transporte SSH. O script `scripts/connect-test-deploy.sh` autentica sem executar
+comando remoto. Usa a chave restrita, a chave do host fixada e até duas tentativas
+de conexão com timeout de 12 segundos por tentativa. O envio usa somente o canal
+autenticado. A perda do socket impede uma conexão nova durante o envio.
+
+Se a porta 22 expirar, recusar a conexão ou ficar inacessível por falta de rota,
+o workflow passa ao próximo runner. Há no máximo três jobs sequenciais. Cada
+substituto repete as verificações de origem e imagem. A troca de runner não
+garante uma rota de rede distinta. Os logs distinguem falha de rede antes do
+envio de erro de configuração ou autenticação, sem exibir diagnósticos SSH brutos.
+
+Chave de host divergente, credencial recusada e falhas após iniciar o envio
+interrompem o fluxo. Em caso de dúvida, confira a revisão e a saúde do servidor
+e do worker, o histórico de releases e os efeitos de migrations antes de qualquer
+ação. Nunca repita automaticamente um envio de resultado desconhecido.
+Só a etapa de publicação concluída com sucesso registra a revisão para a
+comparação seguinte. Tentativas sem envio e etapas puladas ficam fora da conta.
+
 ### Retenção para rollback
 
 Sob o lock SSH, após a verificação de saúde, `scripts/retain-deployments.mjs`

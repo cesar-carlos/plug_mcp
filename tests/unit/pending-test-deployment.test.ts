@@ -58,6 +58,29 @@ it("ignora workflow verde sem envio e exige origem e publicação bem-sucedidas"
   ).toBeNull();
   expect(publishedRevision(run, [job, job], repo)).toBeNull();
 });
+it("reconhece apenas o runner que enviou a imagem, incluindo o nome anterior da etapa", () => {
+  const previous = "Publish the CI image, verify health and retain the previous release";
+  const skipped = { ...job, steps: [{ ...job.steps[0], conclusion: "skipped" }] };
+  const fallback = { ...job, name: `publish retry / ${sha}` };
+  const last = { ...job, name: `publish last / ${sha}` };
+  expect(
+    publishedRevision(run, [{ ...job, steps: [{ ...job.steps[0], name: previous }] }], repo),
+  ).toBe(sha);
+  expect(publishedRevision(run, [skipped, fallback], repo)).toBe(sha);
+  expect(publishedRevision(run, [skipped, { ...fallback, steps: skipped.steps }, last], repo)).toBe(
+    sha,
+  );
+  expect(publishedRevision(run, [job, fallback], repo)).toBeNull();
+  expect(publishedRevision(run, [skipped, { ...fallback, steps: skipped.steps }], repo)).toBeNull();
+  expect(
+    publishedRevision(
+      run,
+      [{ ...job, steps: [...job.steps, { ...job.steps[0], name: previous }] }],
+      repo,
+    ),
+  ).toBeNull();
+});
+
 it("atravessa páginas e no-ops sem promovê-los a baseline", async () => {
   const paths: string[] = [];
   const api = (path: string) => {
