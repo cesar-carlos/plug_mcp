@@ -117,9 +117,9 @@ test("entrada permite conferir a senha e volta a ocultá-la após tentativa recu
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
   await expect(page.getByRole("alert")).toBeVisible();
   await expect(password).toHaveAttribute("type", "password");
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
-    true,
-  );
+  expect(
+    await page.evaluate<boolean>("document.documentElement.scrollWidth <= window.innerWidth"),
+  ).toBe(true);
 });
 
 test("cartão respeita rascunho de criação e abre o roteiro da persona escolhida", async ({
