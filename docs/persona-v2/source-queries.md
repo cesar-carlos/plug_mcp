@@ -207,9 +207,9 @@ não estão ligados; quando presentes, anunciam requisitos de publicação, conc
 preparação e ausência de replay automático. Nenhum anúncio amplia autoridade.
 `complete` e os indicadores de aceite permanecem falsos nesta etapa.
 
-Disponível no `/mcp` da entrada **de desenvolvimento** persona-v2. A aplicação
-principal ainda é legada. Deploy e publicação da imagem continuam bloqueados;
-este contrato não constitui aceite integral dos três motores.
+A entrada padrão persona-v2 oferece `/mcp` com Bearer e, quando habilitado,
+`/mcp/chatgpt` com [OAuth v2](oauth.md). A imagem do [servidor de teste](first-test-deploy.md)
+tem liberação própria. A homologação integral dos três motores segue pendente.
 
 ## Interfaces
 

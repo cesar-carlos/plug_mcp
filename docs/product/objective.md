@@ -12,9 +12,11 @@ publicações; não aprova significado nem autoriza SQL.
 Estrutura, relacionamentos e exemplos podem ser reutilizados por padrões
 versionados e particularidades da base em catálogos concedidos explicitamente.
 Curadores publicam; cada skill fixa versões e exige compatibilidade comprovada.
-Credenciais, resultados, recortes e concessões permanecem próprios. O
-[contrato compartilhado](../persona-v2/shared-knowledge.md) distingue o catálogo
-administrativo já entregue da associação executável ainda pendente.
+Consultas e operações SQL já podem adotar padrões e perfis explicitamente no
+rascunho, dentro dos limites do [contrato compartilhado](../persona-v2/shared-knowledge.md).
+O uso exige inspeção, compatibilidade das dependências, testes aplicáveis,
+publicação e concessões vigentes. Credenciais, resultados e recortes continuam
+isolados. Uma nova versão do catálogo não altera skills já publicadas.
 
 ## Identidade e autoridade
 
@@ -67,10 +69,22 @@ permitidos, não SQL, perguntas, parâmetros, resultados ou segredos.
 
 ## Estado da entrega
 
-O [estado persona-v2](../persona-v2/README.md) distingue o que funciona em
-desenvolvimento e o que falta para o aceite. Console completo, integrações,
-OAuth v2 e homologação integral continuam pendentes. O manifesto bloqueia deploy.
+A [entrada principal](../../src/main.ts), o worker e a distribuição padrão usam
+persona-v2. O legado tem entradas explícitas para regressões. O console,
+o OAuth v2 e as integrações já oferecem os fluxos descritos no
+[estado da v2](../persona-v2/README.md). O [servidor de teste](../persona-v2/first-test-deploy.md)
+opera com configuração dedicada em modo production. A liberação para clientes
+continua bloqueada pela [matriz de aceite](../persona-v2/acceptance.md).
 
-A entrada principal ainda mantém o contrato legado por acesso. Esse modelo é
-referência de compatibilidade, não invariante do produto novo. Contratos específicos
-e ordem de leitura: [índice](../README.md).
+## Como avaliar o resultado
+
+A entrega se mede pela resposta que a IA dá ao usuário. Para um pedido de
+faturamento, por exemplo, conferir se escolheu a fonte e o período corretos,
+evitou duplicar o valor de uma venda pelos itens e distinguiu um total de uma
+página parcial. Se faltar um recorte obrigatório, deve pedir esclarecimento.
+Uma consulta executada com sucesso ainda pode levar a uma conclusão errada.
+
+O [plano de desenvolvimento](../persona-v2/remaining-plan.md) prioriza essa
+avaliação com referências independentes. Antes de ampliar o produto, conferir
+se a necessidade já está coberta e identificar se a causa está na concessão,
+no treinamento, no comportamento da IA ou na implementação.

@@ -290,7 +290,8 @@ converte ausência de prova em completude nem aprova semântica de negócio.
 Os [gates](acceptance.md) permanecem pendentes de aceite integral. Avaliação da
 IA consumidora, tipos/triggers completos, reinício dos processos em trânsito,
 retenção, OAuth, integrações externas e demais jornadas requerem evidência própria.
-Deploy e corte continuam bloqueados pelos três manifestos de release.
+O corte para clientes depende dos três manifestos de release. O
+[deploy de teste](first-test-deploy.md) tem contrato separado.
 
 Evidências do modo Prisma e seus limites:
 [rodada persistente MCP/hub](validation/2026-10-12-persistent-onboarding-chain.md) e
@@ -509,7 +510,8 @@ treinamentos experimentais; não há importação automática para outro ambient
 Executar o [roteiro humano](onboarding.md#roteiro-manual-de-treinamento-no-candidato-isolado)
 e registrar os resultados separadamente. Processo encerrado com sucesso ou
 inventário estável não aprova o treinamento, a IA ou qualquer gate de produção.
-Deploy/publicação continuam bloqueados, e HTTPS/ChatGPT permanecem manuais.
+A liberação para clientes continua bloqueada. DV2-015 dispensa validação
+manual de HTTPS/ChatGPT e aceite funcional humano, preservando os testes técnicos.
 
 ### Parcelas de venda em fixture somente leitura
 
@@ -687,9 +689,10 @@ Ao sair de Consultas, valores e modos de envio são descartados. A
 [rodada parametrizada](validation/2026-10-23-query-parameter-reset.md) também
 preserva concessões distintas e revogação pela cadeia real dos três motores.
 
-Revisar semanticamente, definir o prazo humano de revisão e publicar. Consulta
-sem casos avisa essa ausência; não criar relatório aprovado por suposição. Para
-testar casos obrigatórios, usar o runner separado e suas fixtures próprias.
+Revisar o significado e conferir a [política de casos](catalog.md#qualidade-do-treinamento-e-semântica-comercial).
+O aviso de ausência de casos só basta quando a consulta dispensa essa cobertura.
+Para casos obrigatórios, obter relatório atual pelo runner separado em suas
+próprias fixtures antes da prévia. Definir o prazo humano, revisar e publicar.
 Conceder explicitamente a fonte/skill publicada no token e usar esse Bearer
 somente no navegador para validar e consultar. O resultado inicial esperado é
 um registro com valor decimal `10.25`. Adaptar o filtro para `p.id > 999` deve

@@ -50,8 +50,10 @@ ou o aceite integral para clientes; os demais gates permanecem independentes.
 A revisão de consentimento OAuth organiza concessões em grupos recolhíveis, com seleção explícita de todos/nenhum por grupo e contagens locais. Nenhum item começa selecionado; seleção em lote não inclui fontes/dependências de outros grupos nem amplia o token. Limites opcionais preservam valores ao recolher. Aprimoramento usa script estático autorizado por hash CSP, sem rede ou persistência; sem JavaScript a seleção individual continua disponível. Cancelar não exige validar limites opcionais.
 
 Implementado na composição v2, separado do OAuth legado e habilitado explicitamente.
-Deploy/imagens permanecem bloqueados; esta entrega não comprova instalação
-privada nem conversa no cliente real. [Aceite](acceptance.md#oauth-and-console).
+O [servidor de teste](first-test-deploy.md) tem imagem própria. Verificar
+descoberta, consentimento e continuidade separadamente. A instalação de um
+pacote específico e a qualidade das respostas exigem evidências próprias.
+O [aceite para clientes](acceptance.md#oauth-and-console) continua pendente.
 
 ## Configuração e endpoints
 
@@ -145,7 +147,9 @@ vigente do responsável no hub. Treinamento/publicação e manutenção delegada
 tokens seguem o alcance do [onboarding](onboarding.md#administração-delegada-por-consumidor).
 Emissão limitada usa o setup descrito abaixo; credenciais de integrações usam o setup específico abaixo. Aprovação humana continua exclusiva
 da sessão Client do responsável; consentimento não a substitui.
-Conceder uma operação externa não implementa o adapter externo ainda pendente.
+As [integrações externas](external-integrations.md#interfaces-de-consumo) dispõem
+de transporte REST e MCP. O consentimento restringe o acesso a contratos
+publicados e concedidos e preserva as exigências de aprovação de cada efeito.
 
 | Registro                 | Prazo máximo                                    |
 | ------------------------ | ----------------------------------------------- |

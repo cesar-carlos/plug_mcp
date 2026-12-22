@@ -147,4 +147,5 @@ byte a byte que preserve toda a identidade observável. Políticas operacionais 
 restauração/reenrolamento precisam integrar a solução final. Ainda falta homologar
 o RPC novo numa instalação completa de hub/agente, incluindo permissões mínimas,
 troca real por base homônima, timeout e configuração alterada durante dispatch.
-Deploy e aceite integral permanecem bloqueados.
+Essas pendências continuam abertas para o aceite integral de clientes.
+O [deploy de teste](first-test-deploy.md) preserva as exigências de identidade.

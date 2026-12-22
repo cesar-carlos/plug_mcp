@@ -3,7 +3,8 @@
 Manutenção de operador disponível em desenvolvimento. Não é uma ferramenta MCP,
 rota administrativa, job automático ou permissão delegável por token. Não muda
 Bearer, credencial de negócio, treinamento, concessões ou resultado de operação.
-Deploy continua bloqueado. O comando legado `vault:rotate` não cobre o domínio v2.
+A rotação tem procedimento próprio e não integra o [deploy de teste](first-test-deploy.md).
+O comando legado `vault:rotate` não cobre o domínio v2.
 
 ## Escopo e proteção
 

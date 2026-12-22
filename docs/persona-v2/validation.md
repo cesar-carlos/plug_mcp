@@ -9,6 +9,20 @@ O escopo atual exige PostgreSQL, SQL Server e SQL Anywhere. Menções a Firebird
 quatro motores nos registros antigos são históricas. Não somar totais sobrepostos
 nem reutilizar evidência de uma revisão para certificar outra.
 
+## Reavaliação de produto — 22 de dezembro de 2026
+
+Na revisão `cd2e22ed`, o controle v2 do servidor de teste tinha 41 skills,
+todas de consulta. Das 39 com publicação atual sem suspensão, 12 tinham
+registro de consulta concluída nessa versão nos 30 dias anteriores, 7 apenas
+antes desse período, 8 apenas em versões anteriores e 12 em nenhuma versão
+no histórico disponível. A leitura foi agregada, sem acesso a dados de negócio.
+
+O [registro por publicação](../../src/application/persona-v2/consumer-catalog.ts)
+pode gerar vários eventos para um mesmo pedido. Essas contagens orientam a
+amostragem e não medem perguntas, adesão ou acertos. A saúde do servidor e a
+descoberta OAuth passaram na rodada. A resposta de um modelo real e a jornada
+autenticada após o deploy ficaram sem verificação nessa revisão.
+
 ## Relatórios PDF — novembro de 2026
 
 O [registro por fase](pdf-reports.md#evidências-e-pendências-por-fase) reúne

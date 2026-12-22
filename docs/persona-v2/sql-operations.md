@@ -1,18 +1,21 @@
 # Lançamentos SQL — implementação em andamento
 
-**A entrada de desenvolvimento `dev:persona-v2` publica operações treinadas
-e liga preparação/aprovação ao transporte REST real do hub. O deploy permanece
-bloqueado.** A entrada principal ainda é legada. A matriz inicial de lançamentos
-ODBC passou nos quatro motores; o aceite integral e produção não foram liberados.
-Evidências e limites em [validação](validation.md). O agente mantém opt-in desligado. Não utilizar
-`sql.executeBatch` como substituto do contrato novo.
+A entrada padrão persona-v2 permite publicar operações treinadas e usa o
+transporte REST do hub. O [deploy de teste](first-test-deploy.md) preserva
+a habilitação explícita de escrita no agente e a aprovação Client aplicável.
+O aceite integral para clientes continua pendente. A matriz ODBC de quatro
+motores é histórica. O escopo atual cobre PostgreSQL, SQL Server e SQL Anywhere.
+Consulte as [evidências](validation.md). Nunca substituir o contrato de operações
+por `sql.executeBatch`.
 
 A [tela de operações](console.md#revisão-de-operações) oferece listagem limitada
 por cursor, revisão das etapas/parâmetros e aprovação humana do conteúdo exato.
 Execução, consulta ao agente, cancelamento e conciliação usam as tools MCP pelo
 [painel do consumidor](console.md#ações-do-consumidor-em-preparações-existentes),
-com Bearer solicitante, referência exata e confirmação separada. Criar preparações
-no console ainda é pendência; aprovação não executa. O
+com Bearer solicitante, referência exata e confirmação separada. O
+[formulário de preparação SQL](console.md#preparar-operação-sql-pelo-consumidor)
+confere a publicação concedida e chama apenas `preparar_operacao`. Aprovação
+humana e execução continuam separadas. O
 [editor de skills](console.md#editor-de-skills-de-operação-sql) permite contrato,
 casos sintéticos, leitura de relatórios e revisão/publicação. Relacionamentos e
 vínculos compartilhados têm edição visual; JSON validado permanece como alternativa.

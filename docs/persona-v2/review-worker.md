@@ -1,7 +1,8 @@
 # Publicação com prazo e manutenção pelo worker persona-v2
 
-Disponível somente em desenvolvimento; não substitui o worker legado ou encerra
-os gates de produção. [Calendários e autoridade](shared-knowledge.md#feedback-e-revisão-temporal).
+O worker padrão usa persona-v2 e roda em processo separado no
+[servidor de teste](first-test-deploy.md). O aceite integral para clientes
+permanece pendente. [Calendários e autoridade](shared-knowledge.md#feedback-e-revisão-temporal).
 
 ## Prazo obrigatório na publicação
 
@@ -33,12 +34,16 @@ A limpeza temporária também reduz metadados de notificações encerradas há
 90 dias, em lotes e pelo relógio PostgreSQL. Preserva tombstones/deduplicação
 e não altera pendências ou journals. [Retenção da fila](outbox.md#retenção-dos-metadados).
 
-`npm run worker:persona-v2` inicia `src/worker-persona-v2.ts`. Exige banco MCP v2
-dedicado com migrations/checksums atuais; startup não migra ou reseta. Recusa
-`NODE_ENV=production` enquanto o runtime v2 permanece bloqueado. O servidor HTTP
-não inicia ciclos implicitamente. Intervalo: `PERSONA_V2_REVIEW_WORKER_INTERVAL_MS`,
-padrão técnico de 60 segundos, entre 1 segundo e 1 hora. Intervalo não define
-prazo de revisão de conhecimento.
+Os comandos `npm run worker` e `npm run worker:persona-v2` iniciam
+`src/worker-persona-v2.ts`. O processo confere banco v2 dedicado, migrations,
+checksums e chaves do cofre. O startup não migra nem reseta o banco.
+O destino `local` recusa `NODE_ENV=production`. O servidor de teste exige
+`PERSONA_V2_DEPLOYMENT=test-server`, `NODE_ENV=production` e a
+[configuração dedicada](first-test-deploy.md#configuração-privada).
+O servidor HTTP não inicia ciclos implicitamente. A variável
+`PERSONA_V2_REVIEW_WORKER_INTERVAL_MS` define o intervalo entre ciclos,
+de 1 segundo a 1 hora, com padrão de 60 segundos. O curador define o prazo
+de revisão de conhecimento separadamente.
 
 Migration aditiva 0020 acrescenta planos/prévias, tarefas, notificações internas,
 leitura por responsável e lease. Cada ciclo assume lease de trinta segundos com

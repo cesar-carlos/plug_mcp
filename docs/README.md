@@ -1,6 +1,7 @@
 # Documentação Se7e MCP
 
-Para preparar o servidor inicial, comece pelo [primeiro deploy de teste](persona-v2/first-test-deploy.md). A matriz de aceite integral e o histórico de rodadas têm finalidades distintas.
+Para decidir o próximo trabalho, consulte as [prioridades de qualidade das respostas](persona-v2/remaining-plan.md#qualidade-das-respostas-da-ia).
+Para instalar ou atualizar o servidor, siga o [procedimento de teste](persona-v2/first-test-deploy.md).
 
 O contrato e a entrada padrão são **persona-v2**. O deploy inicial de teste usa
 contrato próprio. Aceite integral para clientes permanece bloqueado pelo

@@ -20,7 +20,8 @@ local publicada, exclusivamente por MCP → plug_server → plug_agente. Não h�
 upload, URL pública assinada, exportação de catálogo, conversão para CSV/PDF/
 imagem ou anexo de cruzamento. PDF/imagens já armazenados na base podem ser
 baixados pelo contrato binário abaixo. A entrada legada conserva contrato separado.
-Deploy permanece bloqueado na [matriz de aceite](acceptance.md).
+O [servidor de teste](first-test-deploy.md) tem contrato próprio. A liberação
+para clientes continua bloqueada pela [matriz de aceite](acceptance.md).
 
 ## Publicação e concessão
 

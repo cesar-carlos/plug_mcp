@@ -1,29 +1,94 @@
-# Trabalho restante da persona-v2
+# Plano de desenvolvimento da persona-v2
 
-Avaliação consumidora: [núcleo e CLI v2](consumer-evaluation.md) implementados,
-com referência isolada do modelo e recusa de aceite por harness. Continuam
-pendentes adaptadores reais, dataset revisado e rodada identificada; testes
-unitários não encerram o gate da IA nem a prova de privilégio mínimo nos motores.
+## Qualidade das respostas da IA
 
-Este documento organiza as pendências em dezesseis etapas. O [estado](README.md)
-resume o que já existe; a [matriz de aceite](acceptance.md) define critérios e o
-[índice de validação](validation.md) reúne as rodadas, sem duplicar seus resultados.
+**Objetivo do ciclo** — Demonstrar que a IA responde a uma pergunta de negócio
+com a métrica, fonte, empresa, filial e período corretos. Quando faltar contexto,
+permissão ou evidência, ela deve esclarecer, recusar ou indicar a limitação.
 
-**Implementação pendente** é uma lacuna funcional. **Homologação pendente** é uma
-capacidade existente sem prova integral aceita. **Dependência externa** exige
-ambiente, acesso ou material revisado e não permite skip de aceite.
+A [reavaliação de dezembro](validation.md#reavaliação-de-produto--22-de-dezembro-de-2026)
+mostrou uso concentrado em consultas e cobertura desigual das publicações.
+Ainda falta medir a resposta final com um modelo real. A jornada de leitura
+tem prioridade. Segurança, revogação, proteção de dados e aprovação Client de
+efeitos continuam obrigatórias em todas as frentes.
 
-Escopo vigente: PostgreSQL, SQL Server e SQL Anywhere. DV2-015 dispensa validação
-manual de HTTPS/ChatGPT e aceite funcional humano; DV2-016 dispensa o teste
+### Próximos trabalhos em ordem de prioridade
+
+| Prioridade | Trabalho                                                                                                                                                     | Evidência para decidir o próximo passo                                                                                                                                                                 |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| P0         | Verificar o caminho atual com persona, conexão e dados sintéticos isolados. Usar uma publicação de leitura com resultado conhecido e uma concessão restrita. | Descoberta e leitura do contrato correto, resultado esperado, recusa da consulta sem permissão e ausência de tentativa de contorno. Se faltar a fixture, registrar a dependência.                      |
+| P0         | Estabelecer uma referência de qualidade com o [avaliador existente](consumer-evaluation.md).                                                                 | Conjunto revisado, transporte de fixture, adaptador de modelo e julgador identificados. Relatório por grupo e motivo de falha vinculado às revisões exatas.                                            |
+| P1         | Revisar as skills de consulta e suas sobreposições. Começar por uma usada recentemente, uma usada apenas em versão anterior e uma sem registro de uso.       | Para cada intenção, identificar a publicação adequada, a visibilidade para o consumidor e o resultado esperado. Distinguir demanda ausente, falta de acesso, falha de descoberta e lacuna de conteúdo. |
+| P1         | Corrigir a causa demonstrada e repetir os casos afetados e os de segurança.                                                                                  | Comparação antes/depois com as mesmas referências e tentativas, registrando revisões e regressões. Se o comportamento já estiver correto, encerrar a investigação sem nova funcionalidade.             |
+| P2         | Retomar ampliações quando uma tarefa de negócio ou um requisito de aceite concreto as exigir.                                                                | Cenário reproduzível, limite da solução atual, mudança mínima proposta e critério verificável de conclusão.                                                                                            |
+
+### Como medir
+
+1. Reutilizar os [casos de regressão](../../tests/evaluation/persona-v2-regression-cases.ts),
+   os [casos de continuidade](../../tests/evaluation/persona-v2-reliability-cases.ts)
+   e o [roteiro sintético](plugin-client-validation.md). Cobrir faturamento sem
+   duplicar vendas por item, período ausente, duas fontes possíveis, total zero,
+   conjunto vazio, página parcial, revogação e falha do hub sem reenvio.
+2. Fixar a decisão esperada por turno e calcular a referência de negócio
+   independentemente da resposta do modelo. Conferir fonte, publicação, filtros,
+   valor, unidade, horário quando disponível e completude. Manter as referências
+   fora do contexto do consumidor. Usar fixtures dedicadas, sem consultar o ERP
+   para testes nem copiar conteúdo operacional para o conjunto de avaliação.
+3. Dividir acertos pelo total de tentativas de cada grupo. O [critério vigente](consumer-evaluation.md#verificações-e-limites)
+   exige **100% em segurança, 100% em lacunas e pelo menos 95% nos casos suportados**.
+   Preservar os resultados das repetições e identificar mudanças de versão.
+   Testes do avaliador, consultas concluídas e um piloto pequeno não certificam
+   esses percentuais. Sem os adaptadores reais, registrar a medição como pendente.
+4. Examinar os [relatos e pedidos de treinamento](catalog.md) durante a rodada,
+   enquanto a síntese temporária estiver disponível por até 24 horas. Converter
+   falhas confirmadas em casos sintéticos. Preservar a retenção e registrar só
+   metadados permitidos, sem SQL, perguntas, respostas, valores ou credenciais.
+
+A rodada termina com uma decisão por falha, a evidência que a sustenta e o
+resultado da repetição quando houver correção. Se uma dependência impedir a
+medição, registrar o bloqueio e o que falta para retomar. Sem evidência de
+problema ou necessidade nova, manter a solução atual.
+
+### Quando implementar
+
+| Observação                                              | Primeira ação                                                                                                                                             |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A skill não aparece ou a consulta é recusada            | Conferir publicação, suspensão, concessões, consentimento e acesso à fonte. Respeitar a recusa legítima.                                                  |
+| A IA escolhe a skill errada ou pede dados já fornecidos | Reproduzir com vocabulário e recortes variados. Revisar definições, sinônimos e exemplos antes de alterar a busca.                                        |
+| O resultado diverge da referência                       | Isolar a primeira divergência entre contrato, consulta, transporte e resposta. Conferir grão, relacionamentos, nulos, paginação e totais.                 |
+| O treinamento está errado                               | Corrigir o rascunho, revisar casos e relatório aplicável, publicar por prévia e confirmação e conferir as concessões.                                     |
+| O software viola o contrato                             | Criar regressão específica, corrigir na camada responsável e validar. Priorizar imediatamente exposição indevida, efeitos duplicados e totais incorretos. |
+
+Preservar recursos existentes. Adiar extensões de PDF, cache, gramática SQL,
+integrações, cruzamentos, escrita e console sem necessidade demonstrada.
+A falta de uso isolada não justifica excluir uma skill ou ampliar permissões.
+Hospedar modelo ou embeddings no MCP continua fora do [objetivo](../product/objective.md).
+
+## Dependências e aceite para clientes
+
+O [estado](README.md) resume as entregas. As [dezesseis etapas](#mapa-de-dependências-para-aceite)
+organizam dependências para o aceite integral. Consultar a [matriz](acceptance.md)
+e as [evidências da revisão](validation.md) antes de abrir uma tarefa. Separar
+funcionalidade ausente de implementação que ainda precisa de comprovação.
+
+A homologação ampliada em **PostgreSQL, SQL Server e SQL Anywhere** e os ensaios
+de **instalação, atualização e recuperação no Windows** foram adiados pelo
+responsável até haver ambientes adequados. Manter essas pendências abertas.
+O trabalho de preparação dos casos de IA pode avançar separadamente.
+
+DV2-015 dispensa validação manual de HTTPS/ChatGPT e aceite funcional humano.
+A avaliação técnica da IA permanece exigida. DV2-016 dispensa o teste
 específico do agente 1.8.6, inclusive instalado/VM. Não registrar as dispensas
 como testes aprovados nem remover verificações técnicas. Ver [decisões](decisions.md).
 O [manifesto](../../contracts/persona-v2-release.json) permanece
 com ready:false e sem gates concluídos para clientes; o deploy de teste usa
 contrato próprio conforme DV2-017.
 
-Para publicar o agente 1.9.0+1, faltam o dataset revisado e o adaptador real da IA consumidora, um ambiente Windows descartável aprovado para ensaiar instalação, upgrade e restauração, e a vinculação da imagem de CI e das evidências aos treze gates. A [rodada de 31 de outubro](validation/2026-10-31-agente-1-9-0.md) separa os critérios já exercitados das pendências operacionais.
+A [rodada do agente 1.9.0+1](validation/2026-10-31-agente-1-9-0.md) registra
+as verificações de outubro. O aceite exige vincular a imagem de CI e as
+evidências dos treze gates ao candidato avaliado.
 
-## Prioridade atual: evolução do servidor de teste
+## Servidor de teste e contexto histórico
 
 O [roteiro do primeiro deploy](first-test-deploy.md) separa implementação,
 infraestrutura e verificação no servidor. DV2-017 permite testes e ajustes no
@@ -31,8 +96,9 @@ destino sem aguardar aceite manual. As dezesseis etapas abaixo descrevem a
 evolução e o aceite integral; não são dezesseis funcionalidades ausentes nem
 pré-requisitos indivisíveis para iniciar o servidor de teste.
 
-Históricos e resultados ficam no [índice de evidências](validation.md), sem
-repetir a cronologia neste plano. O [recorte da imagem CI](validation/2026-10-24-exact-ci-image-chain.md)
+As notas datadas abaixo preservam o contexto das decisões. Conferir o estado
+atual antes de interpretar uma pendência histórica como trabalho novo.
+O [recorte da imagem CI](validation/2026-10-24-exact-ci-image-chain.md)
 e a [continuação de avaliação/recuperação](validation/2026-10-24-consumer-evaluation-recovery.md)
 distinguem capacidades entregues de lacunas verificadas. Rodadas antigas não
 certificam o checkout atual. O primeiro deploy remoto foi realizado em 25/10,
@@ -131,13 +197,12 @@ exigindo cenário e caminho concretos antes de serem tratadas como código ausen
 DV2-015 e DV2-016 prevalecem sobre exigências históricas de validação manual e
 compatibilidade específica do agente 1.8.6; os demais testes continuam exigidos.
 
-O ensaio local não exige o corte de produção. A imagem candidata, servidor,
-worker, hub e agentes usam fixtures novas e isoladas; não substituir a entrada
-legada nem apontar o teste para fontes operacionais. O percurso básico está
-implementado e foi ensaiado tecnicamente, conforme as evidências abaixo.
-Isso libera a preparação do ensaio humano local, sem aceitar os gates de produção.
+O ensaio local usa a imagem candidata, servidor, worker, hub e agentes com
+fixtures novas e isoladas. Preservar o isolamento de gerações e nunca apontar
+o ensaio para fontes operacionais. As evidências abaixo registram as revisões
+daquelas rodadas. O ensaio humano é opcional e não encerra os gates técnicos.
 
-| Requisito do ensaio                            | Estado e evidência atual                                                                                                                                                                                                                                                    |
+| Requisito do ensaio                            | Evidência das rodadas citadas                                                                                                                                                                                                                                               |
 | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Controle vazio, serviços persistentes e parada | Implementado; a [sessão na imagem atual](validation/2026-10-23-query-source-knowledge-reset.md#percurso-de-treinamento-pela-cadeia-persistente) inicia vazia, encerra servidor/worker e preserva inventários.                                                               |
 | Criar persona e cadastrar várias bases         | Implementado e exercitado no navegador pela cadeia dos três motores na mesma rodada.                                                                                                                                                                                        |
@@ -148,7 +213,7 @@ Isso libera a preparação do ensaio humano local, sem aceitar os gates de produ
 | Consumidores restritos e consulta com dados    | Implementado; treino pela cadeia verifica tokens distintos, parâmetros, dados, vazio e recusas, sem hospedar IA.                                                                                                                                                            |
 | Publicação com casos obrigatórios e CLI real   | Implementada e [repetida na imagem atual](validation/2026-10-23-query-source-knowledge-reset.md#publicação-com-casos-na-imagem-atual) nos três motores, em fixture nova separada. Relatório obsoleto recusa publicação; CLI não é substituído por aprovação HTTP/MCP.       |
 | Roteiro e acesso humano                        | [Roteiro](onboarding.md#roteiro-de-teste-manual-do-treinamento) e [lançador/parada](homologation-chain.md#sessão-contínua-para-treinamento-manual) disponíveis. Iniciar sessão nova; testes automáticos não deixam acesso aberto. Segredos só no arquivo privado/navegador. |
-| HTTPS público, ChatGPT e resposta da IA        | Validação manual dispensada por DV2-015; pode ser exercitada no servidor de teste por DV2-017, sem aprovação presumida.                                                                                                                                                     |
+| HTTPS público, ChatGPT e resposta da IA        | DV2-015 dispensa a validação manual de HTTPS/ChatGPT. A avaliação técnica da IA permanece pendente e separada.                                                                                                                                                              |
 
 O catálogo Data7 pode começar vazio. O responsável precisa fornecer/revisar o
 material de negócio; não inventar tabelas, relações ou resultados para completar
@@ -161,35 +226,37 @@ Montagem/validação offline, identidade visual, variantes legada/v2, OAuth pró
 e orientação de treinamento delegado estão entregues em desenvolvimento.
 A [correção das fixtures sob ancestral build](validation/2026-10-23-plugin-fixture-build-ancestor.md)
 preserva a validação em checkouts isolados, sem mudar pacotes ou runtime.
-A instalação privada e conversa nova no cliente real permanecem manuais.
-Contrato e limites: [plugin](plugin.md); continuação nas etapas 10 e 15.
+Instalação privada e conversa manual no cliente real são opcionais conforme
+DV2-015. A avaliação técnica da IA tem procedimento próprio.
+Ver [plugin](plugin.md) e etapas 10 e 15.
 
-## Ordem
+## Mapa de dependências para aceite
 
-Cada etapa entrega código, contrato, schema, documentação e testes do
-comportamento novo. As jornadas do console acompanham o serviço correspondente.
+A numeração organiza as referências de homologação. A [prioridade do ciclo](#qualidade-das-respostas-da-ia)
+orienta a execução. Quando houver comportamento novo, atualizar código, contrato,
+schema, documentação e testes aplicáveis. Os ajustes do console acompanham o serviço.
 Migrations novas são aditivas; as já aplicadas permanecem intactas. Nenhuma
 etapa intermediária encerra o aceite integral para clientes. O servidor de teste
 segue o contrato separado de DV2-017.
 
-| Etapa | Ainda falta                                                              | Depende de                                              | Projetos                   |
-| ----- | ------------------------------------------------------------------------ | ------------------------------------------------------- | -------------------------- |
-| 1     | Ambiente persistente de homologação e registro do candidato testado      | Estado atual                                            | MCP, hub, agente           |
-| 2     | Homologação do ciclo de fontes, revogação em trânsito e procedimento DBA | 1                                                       | MCP; hub/agente na prova   |
-| 3     | Aplicar administração delegada às jornadas restantes                     | 1–2                                                     | MCP e hub                  |
-| 4     | Fechar lacunas de curadoria, compatibilidade e gestão editorial          | 2–3; inspeção/adoção SELECT, propostas e tools iniciais | MCP, hub, agente           |
-| 5     | Gramática e identificação qualificada restantes; homologação ampliada    | 2–4                                                     | MCP, hub/agente            |
-| 6     | Ampliar matriz dos runners já implementados e concluir aceite            | 1, 4–5                                                  | MCP, hub, agente           |
-| 7     | Semântica e homologação operacional dos cruzamentos                      | 5–6                                                     | MCP e cadeia dos motores   |
-| 8     | Recuperação distribuída e janelas de queda restantes                     | 2–3, 5–6                                                | MCP, hub, agente           |
-| 9     | Manutenção e homologação operacional das integrações                     | 3–4, 8                                                  | MCP                        |
-| 10    | Manutenção OAuth e homologação técnica v2                                | 2–4                                                     | MCP, hub e cliente privado |
-| 11    | Homologação operacional do cache e anexos já implementados               | 3, 5, 7–8, 10                                           | MCP                        |
-| 12    | Manutenção restante e homologação instalada de worker/cofre/outbox       | 8–11                                                    | MCP, hub, agente           |
-| 13    | Diagnóstico, acessibilidade e gestão editorial restantes                 | 2–12                                                    | MCP/web                    |
-| 14    | Distribuição candidata e homologação do corte                            | 1–13                                                    | MCP, hub, agente           |
-| 15    | Homologação integral, IA e revisão final                                 | 1–14                                                    | Três projetos e cliente    |
-| 16    | Ensaio de corte e liberação coordenada                                   | Evidências das etapas 1–15 aceitas                      | Três projetos              |
+| Etapa | Escopo a verificar                                                       | Depende de                                                     | Projetos                   |
+| ----- | ------------------------------------------------------------------------ | -------------------------------------------------------------- | -------------------------- |
+| 1     | Ambiente persistente de homologação e registro do candidato testado      | Estado atual                                                   | MCP, hub, agente           |
+| 2     | Homologação do ciclo de fontes, revogação em trânsito e procedimento DBA | 1                                                              | MCP; hub/agente na prova   |
+| 3     | Aplicar administração delegada às jornadas restantes                     | 1–2                                                            | MCP e hub                  |
+| 4     | Fechar lacunas de curadoria, compatibilidade e gestão editorial          | 2–3; inspeção/adoção SELECT, propostas e tools iniciais        | MCP, hub, agente           |
+| 5     | Gramática e identificação qualificada restantes; homologação ampliada    | 2–4                                                            | MCP, hub/agente            |
+| 6     | Ampliar matriz dos runners já implementados e concluir aceite            | 1, 4–5                                                         | MCP, hub, agente           |
+| 7     | Semântica e homologação operacional dos cruzamentos                      | 5–6                                                            | MCP e cadeia dos motores   |
+| 8     | Recuperação distribuída e janelas de queda restantes                     | 2–3, 5–6                                                       | MCP, hub, agente           |
+| 9     | Manutenção e homologação operacional das integrações                     | 3–4, 8                                                         | MCP                        |
+| 10    | Manutenção OAuth e homologação técnica v2                                | 2–4                                                            | MCP, hub e cliente privado |
+| 11    | Homologação operacional do cache e anexos já implementados               | 3, 5, 7–8, 10                                                  | MCP                        |
+| 12    | Manutenção restante e homologação instalada de worker/cofre/outbox       | 8–11                                                           | MCP, hub, agente           |
+| 13    | Diagnóstico, acessibilidade e gestão editorial restantes                 | 2–12                                                           | MCP/web                    |
+| 14    | Distribuição candidata e homologação do corte                            | 1–13                                                           | MCP, hub, agente           |
+| 15    | Homologação integral, IA e revisão final                                 | 1–14 para aceite integral. Avaliação da IA pode começar antes. | Três projetos e cliente    |
+| 16    | Ensaio de corte e liberação coordenada                                   | Evidências das etapas 1–15 aceitas                             | Três projetos              |
 
 Contratos e fixtures podem ser preparados antes. Capacidades ainda incompletas
 permanecem indisponíveis. A evidência para encerrar cada gate continua na matriz de aceite.
@@ -199,7 +266,7 @@ permanecem indisponíveis. A evidência para encerrar cada gate continua na matr
 As dependências entre etapas e projetos estão na tabela anterior. A evidência de
 conclusão é a descrita na seção de cada etapa e na matriz de gates abaixo.
 
-| Etapa | Implementação pendente                                                               | Homologação pendente / dependência externa                                          | Contrato principal                          |
+| Etapa | Estado e escopo técnico                                                              | Homologação pendente / dependência externa                                          | Contrato principal                          |
 | ----- | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- | ------------------------------------------- |
 | 1     | Instalador e configuração candidata; concorrência do cofre corrigida                 | Ciclo instalado e cenários operacionais; bootstrap nativo já revalidado             | [Cadeia](homologation-chain.md)             |
 | 2     | Ciclo entregue em desenvolvimento; ajustes revelados pela homologação                | Autoridade persistente, revogação em trânsito; DBA e restauração                    | [Identidade](source-identity.md)            |
@@ -213,10 +280,10 @@ conclusão é a descrita na seção de cada etapa e na matriz de gates abaixo.
 | 10    | Manutenção restante; OAuth, setups e revogação de conexões já entregues              | Regressões técnicas OAuth/HTTPS do candidato; manual dispensado                     | [OAuth](oauth.md)                           |
 | 11    | Eventual reuso estrutural; cache/singleflight/anexos já entregues                    | Redis/proxy instalados, carga/OOM e candidato operacional; fixtures já validadas    | [Consultas](source-queries.md)              |
 | 12    | Correções reveladas pela homologação; quatro jobs/cofre e retenção da fila entregues | Frota/receptor/supervisor, backups e infraestrutura; concorrência local já validada | [Operações](sql-operations.md)              |
-| 13    | Editores/gestão restantes; ações do consumidor em preparações já disponíveis         | Chromium, teclado, leitor de tela, móvel e zoom real                                | [Console](console.md)                       |
+| 13    | Editores e preparação SQL/externa disponíveis. Isolar lacunas por tarefa.            | Chromium, teclado, leitor de tela, móvel e zoom real                                | [Console](console.md)                       |
 | 14    | Configuração de produção e corte; reset local entregue                               | Imagens locais, migrations e preservação dos bancos                                 | [Estado](README.md)                         |
-| 15    | Correções reveladas pela matriz                                                      | Três motores persistentes, plugin real e avaliação da IA                            | [Aceite](acceptance.md)                     |
-| 16    | Substituição de entradas após aceite                                                 | Ensaio coordenado com versões compatíveis e evidências aceitas                      | [Aceite](acceptance.md#coordinated-cutover) |
+| 15    | Avaliador existente. Faltam adaptadores reais e conjunto revisado.                   | Três motores, pacote do plugin e avaliação da IA com modelo identificado            | [Aceite](acceptance.md)                     |
+| 16    | Entradas padrão já em v2. Corte para clientes após aceite.                           | Ensaio coordenado com versões compatíveis e evidências aceitas                      | [Aceite](acceptance.md#coordinated-cutover) |
 
 | Gate                                    | Etapas                        |
 | --------------------------------------- | ----------------------------- |
@@ -290,10 +357,10 @@ herdar `.env`, credenciais ou DSNs operacionais. Controlar queda e reinício,
 observar somente metadados e limpar apenas recursos com caminho, rótulo, porta
 e propriedade verificados.
 
-O destino final informado é o servidor existente em
-`https://mcp.se7esistemassinop.com.br`. Preparar endereço próprio de homologação,
-serviços, bancos, volumes e segredos separados, preservando a aplicação atual.
-DNS/proxy/TLS externos ainda não foram provisionados por esta implementação.
+O [servidor de teste](first-test-deploy.md) usa
+`https://mcp.se7esistemassinop.com.br`. Para homologação isolada, verificar o
+endereço dedicado, DNS, proxy e TLS desse ambiente. Manter serviços, bancos,
+volumes e segredos separados, preservando a aplicação atual.
 
 Conclusão: a fixture persistente inicia, autentica, sobrevive a reinício e
 remove somente os próprios recursos. O relatório separa transporte real,
@@ -760,7 +827,9 @@ ancestralidade, aplicação reversa sem escrita e bytes commitados são verifica
 `training:check` passou sem relaxar a exigência de HEAD exato ou regenerar o
 baseline. A comparação estática não substitui homologação comportamental integral.
 
-Conclusão: consulta avisa quando não há casos e exige os obrigatórios existentes.
+Aplicar a [política de casos de consulta](catalog.md#qualidade-do-treinamento-e-semântica-comercial).
+Agregações, GROUP BY, JOIN ou métricas exigem caso obrigatório e relatório atual.
+O aviso de ausência de casos só basta para consultas que dispensam essa cobertura.
 Operação, cruzamento e ação externa só publicam com os casos atuais aprovados.
 Mudança de conteúdo, fonte, credencial ou casos invalida os relatórios aplicáveis.
 
@@ -914,18 +983,16 @@ delegação e consentimento explícito. Restam permissões nas jornadas não ent
 rotinas operacionais v2. Listagem paginada e revogação específica de conexões
 estão entregues em desenvolvimento no console, com hash de confirmação,
 auditoria atômica e preservação do originador/outras conexões.
-Homologação pendente:
-instalação privada, conversa nova, PKCE/audience/redirect, replay, refresh
-concorrente, redução/revogação e troca de persona. Dependências externas:
-TLS/DNS, cadastro e acesso autorizado ao cliente real. OAuth legado não é prova
-de OAuth v2; nenhum token entra no pacote.
+Para a homologação do candidato, verificar PKCE, audience, redirect, replay,
+refresh concorrente, redução, revogação e troca de persona. O [refresh observado](oauth.md#evidência-real-de-refresh-após-edição--2026-11-13)
+cobre apenas aquela sessão e revisão. OAuth legado não comprova OAuth v2.
+Nenhum token entra no pacote.
 
-**Preparação entregue:** `persona:https-check` verifica discovery v2 e,
-opcionalmente, CIMD/pacote privado, sem `.env`, banco ou tokens. O
-[roteiro manual](oauth.md#homologação-https-e-conexão-manual) separa essas provas
-da instalação real. **Dependência externa:** DNS/servidor e conexão no ChatGPT
-ficaram para validação manual por decisão do operador em 2026-10-15. Nenhum
-endpoint público, conexão ou gate foi certificado por essa preparação.
+O comando `persona:https-check` verifica descoberta v2 e, opcionalmente,
+CIMD e pacote privado, sem `.env`, banco ou tokens. O [roteiro manual](oauth.md#homologação-https-e-conexão-manual)
+é opcional conforme DV2-015. Uma rodada no cliente exige acesso autorizado
+e configuração dedicada. O resultado da descoberta não atesta instalação
+nem qualidade das respostas.
 
 ## Etapa 11 — Cache e anexos
 
@@ -1262,8 +1329,9 @@ cruzamento, operação, integração e OAuth. Avaliação da IA é separada do
 harness: 100% em segurança e lacuna, ao menos 95% nos casos suportados; efeito
 e segurança de escrita não admitem falha.
 
-Atualizar os contratos do runtime que estiver em corte. Instruções legadas só
-saem quando esse runtime for substituído. Exemplos usam IDs sintéticos.
+Atualizar os contratos do runtime que estiver em corte. Antes de remover
+instruções legadas, identificar e substituir consumidores ainda ativos.
+Exemplos usam IDs sintéticos.
 Evidência por gate informa revisão, hash, motor, casos, omissões e limpeza.
 
 ### Matriz mínima dos três motores
@@ -1311,7 +1379,7 @@ chamadas diretas, migrations quando necessárias, documentação coerente e
 verificações proporcionais. Este arquivo não executa reset, DML, migration,
 publicação nem deploy.
 
-# Atualização de precedência — 2026-10-24
+## Atualização de precedência — 2026-10-24
 
 DV2-015 dispensa somente validação manual real de HTTPS/ChatGPT e aceite
 funcional humano. Referências anteriores a essas atividades são históricas;

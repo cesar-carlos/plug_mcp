@@ -397,11 +397,10 @@ perfil, usando a listagem paginada autorizada. Diferenças vêm do servidor; a
 comparação exige acesso vigente à base e catálogo e não adota versões. Veja o
 [contrato](shared-knowledge.md#comparação-de-versões-físicas-publicadas).
 
-O console em `/app/` pertence exclusivamente a `dev:persona-v2`. A entrada
-principal, o worker e o manifesto legados não foram substituídos. Este documento
-descreve o alcance implementado. O que ainda falta está no
-[trabalho restante](remaining-plan.md) e na [matriz de aceite](acceptance.md).
-Deploy permanece bloqueado.
+A entrada padrão persona-v2 serve o console em `/app/`. O [servidor de teste](first-test-deploy.md)
+tem distribuição própria. A [matriz de aceite](acceptance.md) mantém bloqueada
+a liberação para clientes. Consulte o [plano de desenvolvimento](remaining-plan.md)
+para as prioridades e a evidência que ainda falta.
 
 A fixture de testes Chromium é inicializada por `globalSetup` e finalizada pelo
 runner no mesmo processo. A limpeza fecha HTTP/runtime/pools e remove somente
@@ -475,6 +474,12 @@ O fluxo privado permite cadastrar várias bases com os cinco campos técnicos,
 treinar consultas e múltiplos exemplos, revisar o preview e publicar. Seletores
 de consultas e concessões usam nome e revisão do snapshot publicado. Alterar
 o nome do rascunho não renomeia a publicação ativa.
+
+Antes da prévia, confira os casos exigidos pelo [catálogo](catalog.md#qualidade-do-treinamento-e-semântica-comercial).
+Agregação, GROUP BY ou JOIN no modelo ou nos exemplos, assim como métricas
+declaradas, exigem caso obrigatório e relatório aprovado do runner isolado
+para a revisão, o pacote e os casos atuais. O console permite editar os casos
+e consultar os relatórios. A execução e a aprovação técnica cabem ao runner.
 
 O catálogo dispõe de editor estruturado de tabelas/campos, tipos nativos,
 classificação, chaves, grão, relações compostas/N:N, exemplos e variantes SQL.
@@ -1169,7 +1174,8 @@ SQL e externas possuem formulários próprios, descritos ao final deste document
 O editor de skills
 externas está descrito em [Editor de skills externas](#editor-de-skills-externas).
 A [rodada de UI](validation/2026-10-17-console-consumer-operations.md) não certifica
-efeitos reais ou a cadeia dos três motores. HTTPS/ChatGPT permanecem manuais.
+efeitos reais ou a cadeia dos três motores. A validação manual de HTTPS e
+ChatGPT é opcional conforme DV2-015.
 
 ## Editor de skills de operação SQL
 
@@ -1294,7 +1300,7 @@ Editar após publicar preserva ID, nome, revisão e conteúdo do snapshot ativo.
 Publicar não executa o cruzamento nem concede fontes/skills aos tokens. Para
 consultar, o consumidor precisa da skill de cruzamento, cada consulta/base
 dependente e suas capacidades vigentes. A [evidência de desenvolvimento](validation/2026-10-17-console-federation-editor.md)
-é parcial; HTTPS e ChatGPT são manuais, e deploy continua bloqueado.
+é parcial. O aceite integral para clientes segue pendente.
 
 ## Editor de skills externas
 
@@ -1328,7 +1334,7 @@ conflito mantém edição e foco no resumo acessível. Ações ficam bloqueadas 
 a requisição; respostas de contexto anterior são descartadas. Layout móvel mantém
 rolagem horizontal restrita aos detalhes técnicos. [Contrato](external-integrations.md#editor-de-skills-externas)
 e [evidência parcial](validation/2026-10-17-console-external-editor.md).
-HTTPS/ChatGPT manuais e deploy bloqueado.
+A evidência do editor não substitui a homologação das integrações.
 
 ### Preparar operação SQL pelo consumidor
 

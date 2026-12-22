@@ -77,8 +77,10 @@ obter_testes_skill/editar_caso_skill também aceitam rascunho externo não publi
 sob treinar e esse escopo. Contrato publicado conserva exigência de concessão
 executável exata. Nenhuma tool executa runner ou aprova relatório.
 
-Implementação de desenvolvimento da persona-v2. Produção permanece bloqueada.
-Credenciais são cadastradas pelos [setups de navegador](oauth.md#setup-de-credenciais-de-integrações).
+O [servidor de teste](first-test-deploy.md) tem liberação própria. O aceite
+para clientes segue pendente. Credenciais entram no navegador pelo
+[cadastro do responsável](#gestão-de-integrações-no-console) ou pelos
+[setups de integração](oauth.md#setup-de-credenciais-de-integrações).
 O setup não faz chamadas externas nem ativa operações. A publicação posterior
 é uma ação distinta e não concede acesso aos tokens existentes.
 

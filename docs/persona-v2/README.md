@@ -7,11 +7,17 @@ testes isolados da conferência do servidor e worker após o deploy. A
 limites históricos; publicação no servidor não comprova instalação ou conversa
 real no ChatGPT, nem aceite integral para clientes.
 
-Primeiro servidor de teste: [escopo, lacunas concretas e ordem de implementação](first-test-deploy.md). DV2-017 permite validar e ajustar no destino, sem aceite manual prévio. O caminho separado de liberação de teste está implementado com contrato e imagem próprios; o manifesto integral continua bloqueado e não representa aceite fictício.
+O [servidor de teste](first-test-deploy.md) usa contrato e imagem próprios.
+DV2-017 permite validar e ajustar o destino sem aceite manual prévio.
 
 Contrato ativo: persona central, várias fontes, conhecimento publicado e tokens
 com concessões explícitas. O percurso prioritário é **criar persona → cadastrar
 bases → treinar → publicar → conceder permissões → conectar → consultar**.
+
+A [prioridade de desenvolvimento](remaining-plan.md#qualidade-das-respostas-da-ia)
+é verificar se a IA entrega a resposta correta, com fonte, recorte e limites
+comprovados. A saúde dos serviços e a execução de consultas medem outras
+partes dessa jornada.
 
 A entrada principal e a distribuição padrão agora usam v2. O servidor de teste
 tem liberação técnica própria; **aceite integral para clientes permanece
@@ -112,9 +118,9 @@ A [matriz de aceite](acceptance.md) relaciona cada gate do manifesto ao que já
 está implementado e à evidência exigida. Todos permanecem pendentes de aceite
 integral. Os [relatórios por rodada](validation.md) registram resultados parciais.
 
-O [trabalho restante](remaining-plan.md) lista só o que falta, com dependências.
-Não altera o estado dos gates. Alterar documentação ou executar docs:check não
-aprova um gate.
+O [plano](remaining-plan.md) separa as prioridades do ciclo das dependências
+para aceite. As notas datadas registram o que se sabia em cada rodada.
+Alterar documentação ou executar docs:check não aprova um gate.
 
 ## Verificação
 

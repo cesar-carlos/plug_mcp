@@ -60,12 +60,15 @@ Leitura concorrente/tardia, vínculo ausente/duplicado, outra skill, versão ou
 fonte reprovam. Cada turno começa sem leituras reservadas. Referências antigas
 sem essa opção conservam seu escopo de avaliação; não comprovam o novo critério.
 O operador deve vincular os IDs às fixtures e publicações reais da rodada,
-revisar o dataset e executar com modelo/julgador identificados. A avaliação real
-foi adiada pelo responsável nesta implementação; nenhum gate é aprovado por isso.
+revisar o dataset e executar com modelo e julgador identificados. A avaliação
+real ficou pendente na implementação inicial. O [plano atual](remaining-plan.md#qualidade-das-respostas-da-ia)
+prioriza a medição e mantém os critérios de aceite.
 
 Para o plugin ChatGPT, há um [roteiro de cenários sintéticos](plugin-client-validation.md).
-A conexão dedicada ainda não existe (informação do responsável em 2026-10-26).
-O roteiro e os testes locais não comprovam uma rodada real no cliente.
+Em 26/10/2026 o responsável informou que faltava a conexão dedicada. Antes
+de uma rodada, verificar se já existe uma conexão sintética adequada. A
+[evidência de refresh](oauth.md#evidência-real-de-refresh-após-edição--2026-11-13)
+cobre a continuidade daquela sessão, sem medir a qualidade das respostas.
 
 O núcleo `tests/evaluation/persona-v2-evaluator.ts` e o CLI
 `scripts/evaluate-persona-consumer.ts` são separados do avaliador legado.

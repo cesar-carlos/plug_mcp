@@ -1,8 +1,10 @@
 # Criar persona, conectar bases, treinar e consultar
 
-O console `/app` da entrada `dev:persona-v2` oferece o fluxo inicial de consultas,
-após `npm run web:build`. A entrada principal ainda é legada. Deploy permanece
-bloqueado. Navegação, tokens, consulta paginada, execução de cruzamentos já
+O console `/app/` integra a entrada padrão persona-v2. Em desenvolvimento,
+execute `npm run web:build` e inicie com `npm run dev` ou `npm run dev:persona-v2`
+em ambiente v2 dedicado. O [deploy de teste](first-test-deploy.md) tem contrato
+próprio e a liberação para clientes continua bloqueada.
+Navegação, tokens, consulta paginada, execução de cruzamentos já
 publicados e revisão/aprovação de operações estão no [contrato do console](console.md).
 Cadastro e gestão de integrações, editores dos quatro tipos de skill e
 concessões SQL/externas estão disponíveis em desenvolvimento. Manutenção
@@ -50,15 +52,22 @@ Detalhes e limites: [console](console.md#conexão-e-diagnóstico-do-consumidor).
    não descobre a estrutura nem substitui a permissão técnica sobre views.
    Para N:N, identifique os elos diretos e escolha intermediárias e elos na ordem
    do percurso. A associação conceitual não permite JOIN direto entre extremidades.
-5. Salve o rascunho, revise o pacote/alterações e confirme publicação vigente.
+5. Salve o rascunho e confira a [política de casos](catalog.md#qualidade-do-treinamento-e-semântica-comercial)
+   antes de solicitar a prévia. Se o modelo ou algum exemplo usar agregação,
+   GROUP BY ou JOIN, inclusive em subconsultas, CTEs ou ramos de UNION, ou se
+   houver métricas declaradas, cadastre pelo menos um caso obrigatório. Casos
+   opcionais não satisfazem essa regra. Para qualquer consulta com casos
+   obrigatórios, obtenha o relatório aprovado do runner isolado para a revisão,
+   pacote e casos atuais. A checagem ocorre na prévia e na publicação.
    Ao importar template pela biblioteca, **Abrir treinamento criado** atualiza o
    destino e abre a revisão salva mais recente; não publica nem executa a skill.
    Se o rascunho veio de template com dataset associado, o editor de casos pode
    [carregar sementes para revisão](knowledge-library.md#preparar-sementes-de-um-caso-de-consulta),
    sem salvar casos, calcular resultado esperado ou executar o runner pela interface.
-   Defina explicitamente a data futura da revisão; ela não recebe prazo padrão.
-   Edição invalida preview; servidor verifica hash, revisão e prazo. Consultas
-   sem casos mostram aviso; casos obrigatórios exigem relatório atual.
+   Quando a cobertura obrigatória é dispensada, a ausência de casos gera aviso.
+   Defina a data futura da revisão, confira o pacote e as diferenças na prévia
+   e confirme a publicação. Editar invalida a prévia. O servidor confere hash,
+   revisão e prazo. O relatório técnico não aprova o significado de negócio.
 6. Para o primeiro teste, emita token selecionando explicitamente as fontes e
    skills de consulta publicadas, com `select`, sem administração ou escrita.
    O console também oferece outras concessões, sempre por escolha explícita.
@@ -78,9 +87,9 @@ abortadas/ignoradas. Copie o Bearer antes de sair: não fica no storage do naveg
 ## Roteiro de teste manual do treinamento
 
 A [correção de troca de base e candidato atualizado](validation/2026-10-23-query-source-knowledge-reset.md)
-identifica a imagem local mais recente, os 61 casos do console e a jornada
-persistente de treinamento nos três motores. Para iniciar uma sessão humana,
-use esse ID explícito e uma fixture nova; os ensaios automáticos foram encerrados.
+identifica a imagem local daquela rodada, os 61 casos do console e a jornada
+persistente de treinamento nos três motores. Para uma nova sessão, confira o
+ID do candidato em avaliação e use uma fixture nova.
 
 A [consolidação do candidato](validation/2026-10-23-training-candidate-consolidated.md)
 identifica a imagem local testada, revisões, resultados e limitações. Use o
@@ -94,8 +103,9 @@ uma aprovação automática não substitui a conferência humana deste roteiro.
 
 Use a [distribuição candidata isolada](candidate-distribution.md), com hub,
 agentes e bases dedicados. Confirme a revisão/ID da imagem antes de começar.
-Este roteiro não libera produção e não substitui a matriz de aceite. HTTPS e
-conexão ChatGPT têm validação manual própria no [contrato OAuth](oauth.md).
+A liberação para clientes depende da matriz de aceite. O [contrato OAuth](oauth.md)
+distingue verificações técnicas do roteiro manual opcional. Para avaliar a
+resposta final, siga o [plano da IA](remaining-plan.md#qualidade-das-respostas-da-ia).
 
 Primeiro percorra treinamento privado; catálogo Data7 é opcional e pode estar
 vazio. Use estrutura e regras fornecidas e revisadas, sem inventar entidades
@@ -438,9 +448,9 @@ Datasets de operação/cruzamento não estão habilitados por esse fluxo.
 
 Cada caso deve registrar aprovado/reprovado/não executado e uma referência de
 evidência sem conteúdo sensível. O ensaio não altera o manifesto nem autoriza
-produção. Uso da IA/ChatGPT precisa de avaliação própria de seleção de fonte e
-fidelidade aos dados, conforme [aceite](acceptance.md); HTTPS/ChatGPT continuam
-para validação manual. DML experimental permanece proibido nas fontes do usuário.
+liberação para clientes. A [avaliação da IA](consumer-evaluation.md) confere
+a seleção de fonte e a fidelidade aos dados. A validação manual de HTTPS/ChatGPT
+é opcional. DML experimental permanece proibido nas fontes do usuário.
 
 ### Suítes automatizadas
 
