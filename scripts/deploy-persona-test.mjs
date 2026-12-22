@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream, lstatSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { assertPrimary, assertInactiveBridge, switchTraffic } from "./persona-traffic.mjs";
 import { retainDeployments } from "./retain-deployments.mjs";
 import { verifyLoadedIdentity } from "./tested-image-identity.mjs";
 import {
@@ -10,7 +11,54 @@ import {
   observationFailure,
 } from "./verify-persona-deployment.mjs";
 
-export function runTestDeployment({ revision, imageId, envFile, run }) {
+function start(run, compose, ...services) {
+  run([
+    ...compose,
+    "up",
+    "--detach",
+    "--no-deps",
+    "--no-build",
+    "--pull",
+    "never",
+    "--wait",
+    "--wait-timeout",
+    "120",
+    ...services,
+  ]);
+}
+
+function inspectServices(run, compose, ...services) {
+  const ids = run([...compose, "ps", "--all", "--quiet", ...services]).trim();
+  if (!ids) return [];
+  const list = ids.split(/\s+/);
+  if (!list.every((id) => /^[a-f0-9]{12,64}$/.test(id)))
+    throw new Error("Invalid container identity.");
+  const states = JSON.parse(run(["inspect", ...list]));
+  if (!Array.isArray(states) || states.length !== list.length)
+    throw new Error("Missing container state.");
+  return states;
+}
+
+function stop(run, compose, ...services) {
+  run([...compose, "stop", "--timeout", "30", ...services]);
+  const states = inspectServices(run, compose, ...services);
+  if (
+    states.some(
+      ({ State }) =>
+        State?.Status !== "exited" || State.ExitCode !== 0 || State.OOMKilled !== false,
+    )
+  )
+    throw new Error("Services did not stop cleanly.");
+}
+
+export async function runTestDeployment({
+  revision,
+  imageId,
+  envFile,
+  run,
+  observe,
+  traffic = { assertPrimary, assertInactiveBridge, switchTraffic },
+}) {
   if (
     !/^[a-f0-9]{40}$/.test(revision) ||
     !/^sha256:[a-f0-9]{64}$/.test(imageId) ||
@@ -58,65 +106,54 @@ export function runTestDeployment({ revision, imageId, envFile, run }) {
     "never",
     "check",
   ]);
-  run([...compose, "stop", "--timeout", "30", "server", "worker"]);
-  const ids = run([...compose, "ps", "--all", "--quiet", "server", "worker"]).trim();
-  if (ids) {
-    const list = ids.split(/\s+/);
-    if (!list.every((id) => /^[a-f0-9]{12,64}$/.test(id)))
-      throw new Error("Invalid container identity.");
-    const states = JSON.parse(run(["inspect", ...list]));
+  traffic.assertInactiveBridge();
+  const current = inspectServices(run, compose, "server");
+  const online = current.some(({ State }) => State?.Status !== "exited");
+  const bridge = [...compose, "-f", "docker-compose.persona-v2.bridge.yml"];
+  bridge[2] += "-bridge";
+  const temporary = (args) => run(args, { PERSONA_V2_TEST_LOCAL_PORT: "3336" });
+  if (online) {
+    const { ports, environment } = configuration.services.server;
+    traffic.assertPrimary(ports[0].published, environment.PUBLIC_BASE_URL);
+    // Startup and /ready require an exact match of every migration checksum.
+    // Never apply DDL under a serving version or start a second worker.
+    if (pdfEnabled) start(temporary, bridge, "pdf-renderer");
+    start(temporary, bridge, "server");
+    const serving = inspectServices(temporary, bridge, "server");
     if (
-      !Array.isArray(states) ||
-      states.length !== list.length ||
-      states.some(
-        (item) =>
-          item.State?.Status !== "exited" ||
-          item.State.ExitCode !== 0 ||
-          item.State.OOMKilled !== false,
-      )
+      serving.length !== 1 ||
+      serving[0].Image !== imageId ||
+      serving[0].State?.Health?.Status !== "healthy" ||
+      serving[0].NetworkSettings?.Ports?.["3333/tcp"]?.[0]?.HostIp !== "127.0.0.1" ||
+      serving[0].NetworkSettings.Ports["3333/tcp"][0].HostPort !== "3336"
     )
-      throw new Error("Services did not stop cleanly; investigate before migration.");
+      throw Error("Unexpected MCP bridge identity.");
+    traffic.switchTraffic("bridge");
   }
-  run([
-    ...compose,
-    "--profile",
-    "maintenance",
-    "run",
-    "--rm",
-    "--no-deps",
-    "--pull",
-    "never",
-    "migrate",
-  ]);
-  if (pdfEnabled) {
+  stop(run, compose, "server", "worker");
+  if (!online) {
     run([
       ...compose,
-      "up",
-      "--detach",
+      "--profile",
+      "maintenance",
+      "run",
+      "--rm",
       "--no-deps",
-      "--no-build",
       "--pull",
       "never",
-      "--wait",
-      "--wait-timeout",
-      "120",
-      "pdf-renderer",
+      "migrate",
     ]);
   }
-  run([
-    ...compose,
-    "up",
-    "--detach",
-    "--no-deps",
-    "--no-build",
-    "--pull",
-    "never",
-    "--wait",
-    "--wait-timeout",
-    "120",
-    "server",
-    "worker",
-  ]);
+  if (pdfEnabled) start(run, compose, "pdf-renderer");
+  start(run, compose, "server", "worker");
+  const result = await observe();
+  if (online) {
+    traffic.switchTraffic("primary");
+    const services = pdfEnabled ? ["server", "pdf-renderer"] : ["server"];
+    stop(temporary, bridge, ...services);
+    temporary([...bridge, "rm", "--force", ...services]);
+  }
+  return result;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -141,9 +178,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     for await (const chunk of createReadStream(archive)) digest.update(chunk);
     if (digest.digest("hex") !== hash) throw new Error("Archive changed in transit.");
     const env = { PATH: process.env.PATH, HOME: process.env.HOME, PERSONA_V2_TEST_IMAGE: imageId };
-    const run = (args) =>
+    const run = (args, overrides) =>
       execFileSync("docker", args, {
-        env,
+        env: { ...env, ...overrides },
         encoding: "utf8",
         stdio: "pipe",
         timeout: 300000,
@@ -161,12 +198,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       }),
     );
     env.PERSONA_V2_TEST_IMAGE = loaded.Id;
-    runTestDeployment({ revision, imageId: loaded.Id, envFile, run });
-    console.log(
-      JSON.stringify(
+    const result = await runTestDeployment({
+      revision,
+      imageId: loaded.Id,
+      envFile,
+      run,
+      observe: async () =>
         await verifyPersonaDeployment({ revision, imageId: loaded.Id, run: dockerRead }),
-      ),
-    );
+    });
+    console.log(JSON.stringify(result));
     try {
       retainDeployments(revision, loaded.Id, run);
     } catch {

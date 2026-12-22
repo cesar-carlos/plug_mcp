@@ -97,6 +97,8 @@ jobs:
           ssh -T -F /dev/null -S "$RUNNER_TEMP/mcp.sock" -o ProxyCommand=false \
             -o BatchMode=yes -o StrictHostKeyChecking=yes -- "${DEPLOY_USER}@${DEPLOY_HOST}" \
             "deploy-test ${SHA} ${image_id} ${archive_hash}" < "$RUNNER_TEMP/tested-image/image.tar"
+          # Confirm the public route from outside the VPS. Never repeat the upload.
+          node --input-type=module -e 'import { checkPublicRoute } from "./scripts/persona-traffic.mjs"; checkPublicRoute()'
 
       - name: Close SSH transport
         if: always() && steps.connect.outputs.ready == 'true'

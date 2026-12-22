@@ -3,6 +3,12 @@ description: "Contrato ativo persona-v2 e limites da transição"
 alwaysApply: true
 ---
 
+No test-server com HTTP ativo, validar a ponte da imagem de CI na rede privada
+e a rota HTTPS antes de drenar e parar a instância anterior. Nunca duplicar
+worker, repetir requisições no proxy ou aplicar migrações sob tráfego. Falha de
+prontidão não autoriza parada. Ponte ativa exige inspeção antes de novo deploy.
+Ver docs/persona-v2/first-test-deploy.md.
+
 Recusas locais AGREGACAO_INSEGURA conservam no log do supportId as publicações
 autorizadas/revisões e a estrutura numérica do grão (caminho do SELECT, quantidade
 de chaves e posições da medida/fontes quando disponíveis). Contexto pertence à

@@ -38,7 +38,9 @@ verificação de configuração. Não cria banco nem usa credenciais de exemplo.
 Preparação do host, segredos privados, proxy e protocolo SSH:
 [procedimento do primeiro deploy](docs/persona-v2/first-test-deploy.md#preparar-o-servidor).
 O CI preserva a imagem testada; o deploy transfere os mesmos bytes, verifica
-hash/identidade e só então para, migra e inicia. Não há rollback ou retry automático.
+hash e identidade e mantém o HTTP disponível com uma instância temporária.
+[Mudanças de esquema](docs/persona-v2/first-test-deploy.md#troca-http-durante-a-atualização)
+exigem manutenção separada. Não há rollback ou retry automático.
 
 ### Local (Node + Postgres no Docker)
 

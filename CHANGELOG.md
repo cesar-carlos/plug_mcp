@@ -11,6 +11,10 @@ Itens novos entram em **Unreleased**. Só promove para uma versão quando houver
 
 ## [Unreleased]
 
+- **Fixed** O deploy do MCP mantém o HTTP em uma instância temporária enquanto
+  substitui o servidor e o worker. A troca verifica a rota HTTPS e aguarda
+  as conexões abertas. Mudanças de esquema exigem manutenção separada.
+
 - **Fixed** O deploy de teste pode trocar de runner quando a conexão SSH
   falha antes do envio. A publicação usa uma única sessão autenticada e o
   histórico reconhece o envio concluído mesmo após a troca de runner.

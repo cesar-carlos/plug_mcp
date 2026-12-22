@@ -1,0 +1,5 @@
+# HTTP only. Reuse the live database's private network, never its PDF socket.
+networks:
+  default:
+    external: true
+    name: se7e-persona-v2-test_default

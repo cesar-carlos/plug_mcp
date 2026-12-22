@@ -168,27 +168,133 @@ function deploy(
   exitCode = 0,
   runtime = "persona-v2-test-server",
   pdfSetting: unknown = "false",
+  online = false,
+  fault = "",
 ): { calls: string[][]; failed: boolean } {
   return JSON.parse(
     script(
       "deploy-persona-test",
       `
-    const calls=[]; let failed=false;
-    const run=(args)=>{
+    const calls=[]; let failed=false, stopped=false;
+    const run=(args,env)=>{
       calls.push(args); if(calls.length-1===f.failAt) throw Error('fixture');
+      if(args[2]?.endsWith("-bridge")&&(!args.includes("docker-compose.persona-v2.bridge.yml") ||
+        env?.PERSONA_V2_TEST_LOCAL_PORT!=="3336"))throw Error('wrong network or port');
+      if(args.includes("stop")) stopped=true;
       if(args[0]==='image') return JSON.stringify([{Id:f.imageId,Os:'linux',Architecture:'amd64',Config:{Entrypoint:['./docker-entrypoint-persona-v2.sh'],Labels:{'io.se7e.runtime':f.runtime},Env:['GIT_SHA='+f.revision]}}]);
-      if(args.includes('--format')) return JSON.stringify({services:{server:{environment:{PERSONA_V2_PDF_ENABLED:f.pdfSetting}}}});
-      if(args.includes('ps')) return 'c'.repeat(64);
+      if(args.includes('--format')) return JSON.stringify({services:{server:{ports:[{published:'3335'}],environment:{PERSONA_V2_PDF_ENABLED:f.pdfSetting}}}});
+      if(args.includes('ps')) return (stopped||f.online)?'c'.repeat(64):'';
+      if(args[0]==='inspect'&&!stopped) return JSON.stringify([{
+        State:{Status:'running', Health:{Status:f.fault==='health'?'starting':'healthy'}},
+        Image:f.fault==='identity'?'other':f.imageId,
+        NetworkSettings:{Ports:{'3333/tcp':[{HostIp:'127.0.0.1',HostPort:f.fault==='port'?'3335':'3336'}]}}
+      }]);
       if(args[0]==='inspect') return JSON.stringify([{State:{Status:f.state,ExitCode:f.exitCode,OOMKilled:false}}]);
       return '';
     };
-    try {module.runTestDeployment({...f,envFile:'/fixture/private.env',run});}catch{failed=true;}
+    const traffic={
+      assertInactiveBridge(){ if(f.fault==='active') throw Error(); },
+      assertPrimary(){ if(f.fault==='proxy') throw Error(); },
+      switchTraffic(route){calls.push(['route',route]); if(f.fault===route) throw Error();}
+    };
+    const observe=async()=>{ if(f.online) calls.push(['observe']); if(f.fault==='observe') throw Error(); };
+    try {await module.runTestDeployment({...f,envFile:'/fixture/private.env',run,traffic,observe});}catch{failed=true;}
     console.log(JSON.stringify({calls,failed}));`,
-      { revision, imageId, failAt, state, exitCode, runtime, pdfSetting },
+      { revision, imageId, failAt, state, exitCode, runtime, pdfSetting, online, fault },
     ),
   ) as { calls: string[][]; failed: boolean };
 }
 describe("test deployment sequencing", () => {
+  const live = (fault = "", pdf = "true", failAt = -1) =>
+    deploy(failAt, "exited", 0, "persona-v2-test-server", pdf, true, fault);
+  it.each(["true", "false"])(
+    "serves through both drains with one worker and no online DDL (PDF %s)",
+    (pdf) => {
+      const result = live("", pdf);
+      expect(result.failed).toBe(false);
+      const actions = result.calls
+        .filter(
+          (c) =>
+            c.includes("up") ||
+            c.includes("stop") ||
+            c.includes("rm") ||
+            c[0] === "route" ||
+            c[0] === "observe",
+        )
+        .map((c) =>
+          c[0] === "compose"
+            ? [
+                c[2]?.endsWith("-bridge") ? "bridge" : "primary",
+                c.find((a) => ["up", "stop", "rm"].includes(a)),
+                c.at(-1),
+              ].join(" ")
+            : c.join(" "),
+        );
+      expect(actions).toEqual([
+        ...(pdf === "true" ? ["bridge up pdf-renderer"] : []),
+        "bridge up server",
+        "route bridge",
+        "primary stop worker",
+        ...(pdf === "true" ? ["primary up pdf-renderer"] : []),
+        "primary up worker",
+        "observe",
+        "route primary",
+        "bridge stop " + (pdf === "true" ? "pdf-renderer" : "server"),
+        "bridge rm " + (pdf === "true" ? "pdf-renderer" : "server"),
+      ]);
+      expect(result.calls.flat()).not.toContain("migrate");
+      expect(result.calls.filter((c) => c[2]?.endsWith("-bridge")).flat()).not.toContain("worker");
+    },
+  );
+  it.each(["active", "proxy", "identity", "port", "health", "bridge"])(
+    "keeps the original server on %s failure",
+    (fault) => {
+      const result = live(fault);
+      expect(result.failed).toBe(true);
+      expect(result.calls.flat()).not.toContain("stop");
+      expect(result.calls.flat()).not.toContain("migrate");
+    },
+  );
+  it("shares the private database network and keeps the PDF socket separate", () => {
+    const overlay = readFileSync("docker-compose.persona-v2.bridge.yml", "utf8");
+    expect(overlay).toMatch(/external: true\s+name: se7e-persona-v2-test_default/);
+    expect(overlay).not.toContain("volumes:");
+    const nginx = readFileSync("scripts/mcp-traffic.conf", "utf8");
+    expect(nginx).toContain("proxy_next_upstream off;");
+    expect(nginx).toContain("if (-f /etc/nginx/snippets/mcp-bridge.active)");
+    expect(nginx).toContain("proxy_pass http://127.0.0.1:$mcp_port;");
+  });
+  it("leaves the primary serving if compose cannot start the temporary server", () => {
+    const index = live().calls.findIndex((c) => c.includes("up") && c.at(-1) === "server");
+    expect(index).toBeGreaterThan(0);
+    const result = live("", "true", index);
+    expect(result.failed).toBe(true);
+    expect(result.calls.flat()).not.toContain("route");
+    expect(result.calls.flat()).not.toContain("stop");
+  });
+  it.each(["observe", "primary"])("keeps the bridge alive on %s failure", (fault) => {
+    const result = live(fault);
+    expect(result.failed).toBe(true);
+    expect(result.calls).toContainEqual(["route", "bridge"]);
+    expect(result.calls.filter((c) => c.includes("stop"))).toHaveLength(1);
+    expect(result.calls.flat()).not.toContain("rm");
+    if (fault === "observe") expect(result.calls).not.toContainEqual(["route", "primary"]);
+  });
+  it("rejects false readiness and successful responses from the wrong route", () => {
+    script(
+      "persona-traffic",
+      `
+      const ready=JSON.stringify({ready:true,generation:'persona-v2'});
+      module.expectReady(ready+'\\n200 primary','primary');
+      module.expectReady(ready+'\\n200 ');
+      for(const data of [ready+'\\n200 bridge', ready+'\\n502 primary', '{}\\n200 primary',ready+'\\n200']) {
+        let rejected=false;
+        try{module.expectReady(data,'primary');}catch{rejected=true;}
+        if(!rejected)throw Error();
+      }`,
+      {},
+    );
+  });
   it("preserves PDF opt-in and waits for the isolated renderer before starting the server", () => {
     const f = deploy(-1, "exited", 0, "persona-v2-test-server", "true");
     expect(f.failed).toBe(false);

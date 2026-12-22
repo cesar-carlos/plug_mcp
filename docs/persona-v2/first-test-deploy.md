@@ -103,7 +103,7 @@ sozinho não comprova a versão em execução. A rodada de observabilidade tem
 | Runtime            | `PERSONA_V2_DEPLOYMENT=test-server` exige `NODE_ENV=production`, origens HTTPS, banco v2 dedicado e chave própria. Servidor, worker e CLI de migração usam a mesma guarda. Sem essa escolha, produção continua recusada.   |
 | Comandos padrão    | `src/main.ts`, dev/start, db:migrate, worker e Docker/Compose usam v2. Legado é explícito e restrito às regressões; nenhum dado ou token é transferido.                                                                    |
 | Distribuição       | CI constrói/testa o alvo padrão e preserva `persona-v2-test-server-amd64`. Deploy transfere o arquivo original por SSH, sem reconstrução/tag mutável ou publicar em registro.                                              |
-| Sequência no host  | Hash antes de carregar; ID/revisão/runtime conferidos; configuração validada antes de parar; parada limpa; migração explícita; servidor e worker com healthchecks. Sem retry/rollback automático.                          |
+| Sequência no host  | Hash, imagem e configuração verificados. Com servidor ativo, troca HTTP após prontidão e drenagem. Migração explícita apenas com serviços parados. Sem retry ou rollback automático.                                       |
 
 A matriz dos treze gates continua em [acceptance.md](acceptance.md), com o
 manifesto integral `ready: false`. A liberação de teste não encerra esses gates.
@@ -137,10 +137,16 @@ O campo HTTP `complete: false` também permanece correto.
 5. Configurar os secrets GitHub `DEPLOY_SSH_KEY`, `DEPLOY_HOST`, `DEPLOY_USER` e
    `DEPLOY_HOST_KEY`. Preservar validação da chave do host. O destino precisa
    conseguir buscar o repositório; não enviar chave GitHub no fluxo da aplicação.
-6. Escolher porta loopback livre e apontar o proxy HTTPS para ela, com
-   `TRUST_PROXY` limitado ao proxy efetivo. Se houver processo MCP legado, pará-lo
-   explicitamente antes de reutilizar sua porta. O deploy não para serviços do hub,
-   agente, PostgreSQL, Redis ou outras aplicações.
+6. Reservar as portas de loopback 3335 (principal) e 3336 (temporária). Manter
+   `TRUST_PROXY` limitado ao proxy efetivo. Para este destino, o Nginx responde
+   em `https://mcp.se7esistemassinop.com.br`, inclusive por TLS em 127.0.0.1.
+   Instalar [mcp-traffic.conf](../../scripts/mcp-traffic.conf) em
+   `/etc/nginx/snippets/` sob controle de root. Em `mcp_proxy.conf`, usado por
+   `/mcp` e `/`, substituir o `proxy_pass` fixo por
+   `include snippets/mcp-traffic.conf;`. Conservar headers, HSTS, streaming e
+   `proxy_redirect off`. Validar com `nginx -t`, recarregar uma vez e confirmar
+   `X-MCP-Route: primary` em `/ready`. Usar curl com suporte a `%header` e
+   `ss` do iproute2. O push não atualiza os arquivos instalados do Nginx.
 
 ## Configuração privada
 
@@ -271,9 +277,39 @@ identidade do runtime antes de qualquer parada/migração.
 
 Cada tentativa tem diretório privado em `/var/tmp/se7e-persona-test.*`, preservado
 para diagnóstico, e lock exclusivo por host. A imagem carregada não herda
-configuração legada. Servidor/worker precisam parar com código zero, sem OOM;
-parada incompleta impede migração. Migração falha interrompe a sequência. Arranque
-parcial não é rollback nem autorização para repetir operações.
+configuração legada.
+
+### Troca HTTP durante a atualização
+
+Com servidor ativo, o receptor exige a rota principal saudável. O projeto
+`se7e-persona-v2-test-bridge` sobe a mesma imagem recebida do CI em 127.0.0.1:3336
+com a [rede privada do banco](../../docker-compose.persona-v2.bridge.yml),
+renderizador e socket PDF próprios quando habilitados, sem outro worker.
+O startup e `/ready` exigem a lista exata das migrações aplicadas e seus hashes.
+Uma imagem incompatível falha antes da troca. Não há DDL com a versão antiga atendendo.
+
+Após conferir imagem, porta, saúde e prontidão, o receptor cria
+`/etc/nginx/snippets/mcp-bridge.active`. O Nginx passa novas requisições para
+a instância temporária sem repetir POST nem recarregar a configuração.
+O receptor confere `/ready` por HTTPS local, exige `X-MCP-Route: bridge` e aguarda
+a drenagem das conexões TCP estabelecidas à porta anterior. Só então substitui
+servidor e worker principais. Após observar a imagem, saúde, logs e ciclo do
+worker, remove o marcador, confirma a rota principal, drena a porta 3336 e
+retira apenas os containers temporários. O Actions confirma também o acesso
+HTTPS público. A retenção continua limitada às revisões verificadas.
+
+Se a drenagem ultrapassar 120 segundos, a troca parar ou a verificação falhar,
+conferir marcador, rota, containers e worker antes de intervir. Uma ponte ativa
+bloqueia outro deploy. Não apagar o marcador nem parar quem atende para tentar
+de novo. Se o principal já foi substituído, confirmar sua imagem e saúde com
+`verify-persona-deployment.mjs`, inclusive o ciclo do worker, antes de concluir
+a volta do tráfego. Falha após o envio não autoriza repetir operações.
+
+**Primeira instalação ou manutenção de esquema.** Quando o servidor estiver ausente
+ou parado, o fluxo exige parada limpa dos serviços existentes (código zero, sem
+OOM), executa a migração explícita uma vez e inicia os serviços. Para novas
+migrações, planejar essa janela separadamente com backup e parada controlada.
+A troca sem interrupção cobre atualizações com esquema compatível.
 
 O compose usa projeto `se7e-persona-v2-test`, porta do servidor em loopback,
 filesystem somente leitura, usuário sem privilégios e migrations fora do startup.
