@@ -3460,7 +3460,11 @@ for (const width of [390, 1280]) {
       page.getByRole("combobox", { name: "Editar treinamento", exact: true }),
     ).toContainText("publicação suspensa");
     // A publicação já aparece enquanto os editores ainda carregam e bloqueiam a navegação.
-    for (const name of ["Editar cruzamento", "Editar skill externa", "Editar operação SQL"]) {
+    await expect(page.getByText("Nenhuma integração disponível.", { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Recarregar skill externa", exact: true }),
+    ).toBeEnabled();
+    for (const name of ["Editar cruzamento", "Editar operação SQL"]) {
       await expect(page.getByRole("combobox", { name, exact: true })).toBeEnabled();
     }
     await go(page, "Bases");

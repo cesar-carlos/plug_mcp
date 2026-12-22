@@ -110,7 +110,16 @@ test("hierarquia, busca e guia recolhido preservam foco, diagnóstico e ausênci
   await nav.getByRole("link", { name: "Treinamentos", exact: true }).click();
   const form = page.getByRole("form", { name: "Treinar consulta", exact: true });
   const name = form.getByLabel("Nome", { exact: true });
+  // Cada editor bloqueia temporariamente o formulário durante a leitura inicial.
+  for (const label of ["Editar cruzamento", "Editar operação SQL"]) {
+    await expect(page.getByRole("combobox", { name: label, exact: true })).toBeEnabled();
+  }
+  await expect(
+    page.getByRole("button", { name: "Recarregar skill externa", exact: true }),
+  ).toBeEnabled();
+  await expect(name).toBeEditable();
   await name.fill("Exemplo local");
+  await expect(name).toHaveValue("Exemplo local");
   const jumps = form.getByRole("group", { name: "Atalhos do treinamento" });
   const buttons = jumps.getByRole("button");
   await expect(buttons).toHaveCount(7);

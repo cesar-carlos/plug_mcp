@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { AttachmentDescriptor } from "../../../src/domain/persona-v2/attachments";
-import { RouterLink } from "vue-router";
+import TokenShortcuts from "./TokenShortcuts.vue";
 import { displayCell } from "./console-display";
 import type { Publication, QueryResult, Source } from "./model";
 import type { ParameterMode } from "./query-parameters";
@@ -37,7 +37,7 @@ function sourceName(sourceId: string | undefined): string | undefined {
   <section>
     <p v-if="!bearer" class="notice">
       Para consultar, informe um token com permissão para uma skill publicada.
-      <RouterLink :to="{ name: 'tokens' }">Configurar acesso às consultas</RouterLink>.
+      <TokenShortcuts />
     </p>
     <h2>Consultar dados publicados</h2>
     <label

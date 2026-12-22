@@ -49,6 +49,9 @@ async function fixture(page: Page, secondActive = true) {
       };
     else if (path.endsWith("/fontes")) json = { fontes: [] };
     else if (path.endsWith("/skills")) json = { skills: [] };
+    else if (path.endsWith("/integracoes/gestao") || path.endsWith("/integracoes/conexoes"))
+      json = { connections: [] };
+    else if (path.endsWith("/historico")) json = { items: [], nextCursor: null };
     else if (path.endsWith("/catalogos")) json = { catalogs: [] };
     else if (path.endsWith("/progresso"))
       json = {
@@ -95,6 +98,170 @@ async function fixture(page: Page, secondActive = true) {
   ).toBeEnabled();
   return state;
 }
+
+test("atalhos de primeira base abrem o cadastro sem apagar a edição e o menu móvel fecha na mesma área", async ({
+  page,
+}) => {
+  await fixture(page);
+  await page.getByRole("link", { name: "Treinamentos", exact: true }).click();
+  await page.getByRole("link", { name: "Conectar primeira base" }).click();
+  const field = page.getByLabel("Nome da base", { exact: true });
+  await expect(field).toBeFocused();
+  await field.fill("Base temporária");
+  await page.getByText("Adicionar uma base", { exact: true }).click();
+  await expect(field).toBeHidden();
+  await page.getByRole("link", { name: "Continuar: Abrir bases" }).click();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("Base temporária");
+  await page.setViewportSize({ width: 390, height: 844 });
+  const menu = page.getByRole("button", { name: "Menu", exact: true });
+  await menu.click();
+  await page.getByRole("link", { name: "Bases", exact: true }).click();
+  await expect(menu).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator("#console-content")).toBeFocused();
+  await expect(field).toHaveValue("Base temporária");
+});
+
+test("sem conexão o editor orienta o cadastro e Integrações pede confirmação apenas com alterações", async ({
+  page,
+}) => {
+  await fixture(page);
+  await page.getByRole("link", { name: "Treinamentos", exact: true }).click();
+  const editor = page.getByRole("region", { name: "Treinamento de ação externa" });
+  await expect(editor.getByText("Nenhuma integração disponível.")).toBeVisible();
+  await expect(editor.getByRole("form", { name: "Contrato de skill externa" })).toHaveCount(0);
+  await expect(editor.getByRole("button", { name: "Recarregar skill externa" })).toBeEnabled();
+  await editor.getByRole("link", { name: "Ir para Integrações" }).click();
+  const create = page.getByRole("button", { name: "Cadastrar integração", exact: true });
+  const field = page.getByLabel("Nome da integração", { exact: true });
+  for (const width of [390, 1366]) {
+    await page.setViewportSize({ width, height: 768 });
+    await create.click();
+    await expect(field).toBeFocused();
+    await expect(field).toBeInViewport({ ratio: 1 });
+    await page.getByRole("button", { name: "Descartar mudança da integração" }).click();
+    await expect(create).toBeFocused();
+  }
+  await create.click();
+  const bases = page.getByRole("link", { name: "Bases", exact: true });
+  await bases.click();
+  await expect(page.locator("#console-content")).toHaveText("Bases");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("link", { name: "Integrações", exact: true }).click();
+  await create.click();
+  await page.getByLabel("Tipo da integração").selectOption("mcp_http");
+  await bases.click();
+  await page.getByRole("button", { name: "Continuar editando" }).click();
+  await expect(page.getByLabel("Tipo da integração")).toHaveValue("mcp_http");
+});
+
+test("histórico recusa período invertido no campo final e aceita o mesmo dia", async ({ page }) => {
+  await fixture(page);
+  const reads: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/historico?")) reads.push(request.url());
+  });
+  await page.getByRole("link", { name: "Histórico", exact: true }).click();
+  const apply = page.getByRole("button", { name: "Aplicar filtros" });
+  await expect(apply).toBeEnabled();
+  await page.getByLabel("De (UTC)", { exact: true }).fill("2026-12-21");
+  const end = page.getByLabel("Até (UTC)");
+  await end.fill("2026-01-10");
+  await apply.click();
+  await expect(end).toBeFocused();
+  await expect(end).toHaveAttribute("aria-invalid", "true");
+  await expect(end).toHaveAccessibleDescription(
+    "A data final deve ser igual ou posterior à data inicial.",
+  );
+  expect(reads).toHaveLength(1);
+  await end.fill("2026-12-21");
+  await apply.click();
+  await expect.poll(() => reads.length).toBe(2);
+  await expect(end).not.toHaveAttribute("aria-invalid", "true");
+  expect(reads[1]).toContain("to=2026-12-21");
+});
+
+test("atalhos de acesso abrem a aba e o campo certos e o catálogo distingue lista vazia de falha", async ({
+  page,
+}) => {
+  const state = await fixture(page);
+  state.oauthFails = false;
+  await page.getByRole("link", { name: "Consultas", exact: true }).click();
+  await page.getByRole("link", { name: "Usar token existente" }).click();
+  await expect(page.getByLabel("Token para conectar o cliente ou testar")).toBeFocused();
+  await page.getByRole("link", { name: "Conhecimento", exact: true }).click();
+  await page.getByRole("link", { name: "Criar novo acesso" }).click();
+  await expect(page.getByLabel("Nome do consumidor", { exact: true })).toBeFocused();
+  await page.getByRole("link", { name: "Conhecimento", exact: true }).click();
+  await page.getByRole("link", { name: "Abrir catálogo compartilhado" }).click();
+  const load = page.getByRole("button", { name: "Carregar catálogos" });
+  const empty = page.getByText("Nenhum catálogo disponível para este acesso.");
+  await expect(load).toBeVisible();
+  await expect(empty).toBeHidden();
+  await load.click();
+  await expect(empty).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Catálogo", exact: true })).toBeDisabled();
+  await page.route("**/api/admin/catalogos", (r) =>
+    r.fulfill({
+      status: 503,
+      json: { error: { code: "UNAVAILABLE", message: "Falha ao ler a lista." } },
+    }),
+  );
+  await load.click();
+  await expect(page.getByRole("alert").filter({ hasText: "Falha ao ler a lista." })).toBeVisible();
+  await expect(empty).toBeHidden();
+});
+
+test("abas de acesso mantêm contraste e contexto no celular e oferecem navegação por teclado", async ({
+  page,
+}) => {
+  const state = await fixture(page);
+  state.oauthFails = false;
+  await page.getByRole("link", { name: "Tokens e conexões", exact: true }).click();
+  const tabs = page.getByRole("tablist").getByRole("tab");
+  await expect(tabs).toHaveCount(5);
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await expect(page.locator("html")).toHaveAttribute("data-theme", colorScheme);
+    for (const tab of await tabs.all()) {
+      await tab.click();
+      await tab.hover();
+      await expect(tab).toHaveAttribute("aria-selected", "true");
+      const id = await tab.getAttribute("aria-controls");
+      expect(id).toBeTruthy();
+      await expect(page.locator(`#${id}`)).toBeVisible();
+      await expect
+        .poll(() =>
+          page.evaluate<boolean>(`(()=>{
+        const style = getComputedStyle(document.querySelector('[role="tab"][aria-selected="true"]'));
+        const luminance = rgb => rgb.match(/\\d+/g).slice(0,3).map(channel => channel/255).map(v => v <= .04045 ? v/12.92 : ((v+.055)/1.055)**2.4).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);
+        const colors = [style.color,style.backgroundColor].map(luminance);
+        return (Math.max(...colors)+.05)/(Math.min(...colors)+.05) >= 4.5;
+      })()`),
+        )
+        .toBe(true);
+    }
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await tabs.nth(1).click();
+  await expect(tabs.nth(1)).toBeInViewport({ ratio: 1 });
+  await tabs.nth(1).focus();
+  for (const [key, index] of [
+    ["End", 4],
+    ["ArrowRight", 0],
+    ["ArrowLeft", 4],
+    ["Home", 0],
+    ["ArrowRight", 1],
+  ] as const) {
+    await page.keyboard.press(key);
+    await expect(tabs.nth(index)).toBeFocused();
+    await expect(tabs.nth(index)).toBeInViewport({ ratio: 1 });
+    await expect(tabs.nth(index)).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator('[role="tab"][tabindex="0"]')).toHaveCount(1);
+  }
+  await page.keyboard.press("Tab");
+  await expect(page.locator('[role="tab"]:focus')).toHaveCount(0);
+});
 
 test("entrada permite conferir a senha e volta a ocultá-la após tentativa recusada", async ({
   page,

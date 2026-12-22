@@ -514,12 +514,21 @@ tbody tr:hover {
   padding-bottom: 16px;
   border-bottom: 1px solid var(--line);
 }
+.access-tabs button {
+  scroll-margin-block: 0.5rem;
+}
 .access-tabs button,
 .access-actions button,
 .access-card-heading button {
   margin: 0;
 }
-.access-tabs button[aria-selected="true"] {
+.search-empty {
+  display: block;
+  margin-top: 0.35rem;
+  color: var(--text);
+}
+.access-tabs button[aria-selected="true"],
+.access-tabs button[aria-selected="true"]:not(:disabled):hover {
   color: var(--accent-contrast);
   background: var(--accent);
   border-color: var(--accent);

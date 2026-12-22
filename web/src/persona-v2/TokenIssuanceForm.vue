@@ -85,7 +85,13 @@ const issuanceSkillOptions = computed(() =>
 );
 </script>
 <template>
-  <section id="access-new-token" role="tabpanel" class="access-card" tabindex="-1">
+  <section
+    id="access-new-token"
+    aria-labelledby="tab-access-new-token"
+    role="tabpanel"
+    class="access-card"
+    tabindex="-1"
+  >
     <h3>Emitir token da persona</h3>
     <button
       type="button"

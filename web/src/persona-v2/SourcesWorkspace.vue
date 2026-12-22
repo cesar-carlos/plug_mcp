@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import { lazyPanel } from "./lazy-panel";
 import UiIcon from "./UiIcon.vue";
 import ListSearch from "./ListSearch.vue";
@@ -6,12 +7,13 @@ import SourceLifecycle from "./SourceLifecycle.vue";
 import SourceRegistrationForm from "./SourceRegistrationForm.vue";
 import SourceSettings from "./SourceSettings.vue";
 import { sourceLinkStatus } from "./console-status";
-import type { Source } from "./model";
+import type { Draft, Source } from "./model";
 import type { SourceForm } from "./source-form";
 
 const SourceKnowledgeWorkspace = lazyPanel(() => import("./SourceKnowledgeWorkspace.vue"));
 
-defineProps<{
+const props = defineProps<{
+  drafts: Draft[];
   sources: Source[];
   matchingSources: Source[];
   highlightedSourceId: string;
@@ -26,6 +28,25 @@ defineProps<{
   confirmDiscard: () => Promise<boolean>;
   active: boolean;
 }>();
+const sourceNames = computed(() => {
+  const counts = new Map<string, number>();
+  for (const source of props.sources) {
+    const name = source.name.trim().toLocaleLowerCase("pt-BR");
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  return counts;
+});
+const trainings = computed(() => {
+  const bySource = new Map<string, Draft[]>();
+  for (const draft of props.drafts) {
+    if (draft.kind !== "consulta" && draft.kind !== "operacao_sql") continue;
+    const id = draft.training?.sourceId;
+    if (!id) continue;
+    if (!bySource.has(id)) bySource.set(id, []);
+    bySource.get(id)?.push(draft);
+  }
+  return bySource;
+});
 const sourceSearch = defineModel<string>("sourceSearch", { required: true });
 const sourceForm = defineModel<SourceForm>("form", { required: true });
 const replacementConfirmed = defineModel<boolean>("replacementConfirmed", { required: true });
@@ -46,7 +67,7 @@ const emit = defineEmits<{
 }>();
 </script>
 <template>
-  <section>
+  <section class="sources-workspace">
     <div class="sources-header">
       <h2>Bases conectadas</h2>
       <details
@@ -70,13 +91,19 @@ const emit = defineEmits<{
       </details>
     </div>
     <p v-if="sources.length" class="field-help">
-      Busque por nome, banco, ambiente, finalidade ou identificador. O e-mail de acesso não faz
-      parte da busca.
+      Os treinamentos de consulta e operação SQL usam o ID da base. Renomear mantém o vínculo.
+      Substituir exige novo treinamento.
     </p>
     <ListSearch
       v-if="sources.length"
       v-model="sourceSearch"
       label="Buscar bases"
+      placeholder="Nome, banco, ambiente, motor, finalidade ou ID"
+      :empty-hint="
+        sourceSearch.includes('@')
+          ? 'Nenhum resultado. O e-mail de acesso não faz parte da busca. Use o nome do banco ou o ID. Clique em Limpar busca para ver todas as bases.'
+          : undefined
+      "
       :matches="matchingSources.length"
       :total="sources.length"
     />
@@ -95,30 +122,56 @@ const emit = defineEmits<{
         tabindex="-1"
       >
         <div class="source-title">
-          <strong>{{ s.name }}</strong><span>{{ s.dialect }}</span>
+          <strong>{{ s.name }}</strong>
+          <span>{{ s.environment }}</span>
+          <span>{{ s.dialect }}</span>
+          <small :class="{ connected: s.active && !s.replacedBySourceId }">{{
+            sourceLinkStatus(s)
+          }}</small>
         </div>
-        <p>{{ s.purpose }}</p>
         <p
-          v-if="
-            sources.filter(
-              (other) =>
-                other.name.trim().toLocaleLowerCase('pt-BR') ===
-                s.name.trim().toLocaleLowerCase('pt-BR'),
-            ).length > 1
-          "
-          class="notice"
+          v-if="(sourceNames.get(s.name.trim().toLocaleLowerCase('pt-BR')) ?? 0) > 1"
+          class="duplicate"
         >
-          Há outros cadastros com este nome. Compare os dados abaixo antes de alterar o vínculo.
+          Há outros cadastros com este nome. Confira o ID e os treinamentos antes de escolher.
         </p>
-        <p>
-          {{ sourceLinkStatus(s) }}
-          · Banco: {{ s.database }}
-          <span v-if="s.identityVerifiedAt"
-            >· Identidade conferida em {{ new Date(s.identityVerifiedAt).toLocaleString() }}</span
-          >
+        <dl class="source-facts">
+          <div>
+            <dt>Banco</dt>
+            <dd>{{ s.database }}</dd>
+          </div>
+          <div>
+            <dt>Finalidade</dt>
+            <dd>{{ s.purpose }}</dd>
+          </div>
+          <div class="source-id">
+            <dt>ID da base</dt>
+            <dd>
+              <code>{{ s.id }}</code>
+            </dd>
+          </div>
+        </dl>
+        <p v-if="s.identityVerifiedAt">
+          Identidade conferida em {{ new Date(s.identityVerifiedAt).toLocaleString() }}
         </p>
-        <p>
-          Ambiente: {{ s.environment }} · Identificador: <code>{{ s.id }}</code>
+        <details v-if="trainings.has(s.id)">
+          <summary>
+            Treinamentos vinculados ({{ trainings.get(s.id)?.length }}) · Exclusão bloqueada
+          </summary>
+          <ul>
+            <li v-for="draft in trainings.get(s.id)" :key="draft.id">
+              <strong>{{ draft.name }}</strong> ·
+              {{ draft.kind === "consulta" ? "Consulta" : "Operação SQL" }} · revisão
+              {{ draft.revision }}
+            </li>
+          </ul>
+          <p>
+            Estes rascunhos usam o ID desta base. Suspender preserva o treinamento e interrompe o
+            uso das publicações dependentes.
+          </p>
+        </details>
+        <p v-else>
+          Nenhum treinamento direto nos rascunhos atuais. Outros vínculos podem impedir a exclusão.
         </p>
         <SourceSettings
           :key="`${s.id}:${sourceFormVersions[s.id] ?? 0}`"
@@ -138,6 +191,7 @@ const emit = defineEmits<{
           :busy="busy"
           :base="base"
           :api="api"
+          :training-count="trainings.get(s.id)?.length ?? 0"
           @lock="emit('lock', $event)"
           @state="(active, input) => emit('state', s.id, active, input)"
           @replace="emit('replace', s)"
@@ -151,27 +205,33 @@ const emit = defineEmits<{
       <summary>Cadastrei uma base duplicada. Como remover?</summary>
       <p>
         Compare o banco, o ambiente e o identificador dos cadastros. Nomes iguais não comprovam
-        duplicação. Você pode editar o nome para diferenciá-los.
+        duplicação. Renomear preserva o treinamento, mas suspende as publicações dependentes até
+        nova revisão e publicação.
       </p>
       <p>
-        Use “Excluir cadastro” para remover somente a configuração e sua credencial no plug_mcp. O
-        banco externo não será apagado. Cadastros com dependências não podem ser excluídos; nesse
-        caso, revise a suspensão. A auditoria é preservada.
+        Use “Excluir cadastro” apenas no registro sem dependências. A ação remove o cadastro e a
+        credencial no plug_mcp. O banco externo não será apagado. A auditoria é preservada.
+      </p>
+      <p>
+        Se houver treinamento, suspenda a base para interromper o uso e preservar os vínculos.
+        Substituir cria um cadastro com outro ID, sem transferir treinamentos ou permissões.
       </p>
     </details>
-    <SourceKnowledgeWorkspace
-      v-if="sources.length && active"
-      :key="`source-erp:${personaId}:${sourceKnowledgeKey}`"
-      :sources="sources"
-      :initial-source-id="highlightedSourceId"
-      :persona-base="base"
-      :api="api"
-      :disabled="busy"
-      :confirm-discard="confirmDiscard"
-      registration
-      @dirty="emit('knowledgeDirty', $event)"
-      @lock="emit('lock', $event)"
-    />
+    <div v-show="matchingSources.length > 0">
+      <SourceKnowledgeWorkspace
+        v-if="sources.length && active"
+        :key="`source-erp:${personaId}:${sourceKnowledgeKey}`"
+        :sources="sources"
+        :initial-source-id="highlightedSourceId"
+        :persona-base="base"
+        :api="api"
+        :disabled="busy"
+        :confirm-discard="confirmDiscard"
+        registration
+        @dirty="emit('knowledgeDirty', $event)"
+        @lock="emit('lock', $event)"
+      />
+    </div>
   </section>
 </template>
 
@@ -186,6 +246,50 @@ const emit = defineEmits<{
   padding: 1rem;
   margin-block: 1rem;
   overflow-wrap: anywhere;
+}
+.source-title small {
+  margin-left: auto;
+  font-weight: 600;
+  color: var(--muted);
+}
+.source-title small.connected {
+  color: var(--ok-text);
+}
+.source-list > li > p.duplicate {
+  color: var(--warn-text);
+  margin: 0.65rem 0;
+}
+.source-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 2fr);
+  gap: 0.75rem;
+  background: var(--panel-2);
+  border-radius: 0.6rem;
+  padding: 0.8rem;
+  margin: 0.75rem 0;
+}
+.source-facts dt {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.source-facts dd {
+  margin: 0.25rem 0 0;
+  font-weight: 600;
+}
+.source-id {
+  min-width: 0;
+}
+.source-id code {
+  user-select: all;
+  font-size: 0.9rem;
+}
+@media (max-width: 1050px) {
+  .source-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .source-id {
+    grid-column: 1 / -1;
+  }
 }
 .source-help {
   margin-block: 1rem;

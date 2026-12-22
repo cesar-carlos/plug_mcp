@@ -26,7 +26,13 @@ const emit = defineEmits<{
         O cadastro guarda a credencial cifrada. Não verifica o provedor nem habilita operações. Use
         um destino HTTPS público sem credenciais ou parâmetros na URL.
       </p>
-      <label>Nome da integração<input v-model="form.name" required maxlength="200" /></label>
+      <label
+        >Nome da integração<input
+          id="integration-name"
+          v-model="form.name"
+          required
+          maxlength="200"
+      /></label>
       <label
         >Tipo da integração<select v-model="form.kind">
           <option value="rest">REST</option>

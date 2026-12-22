@@ -1,6 +1,10 @@
 import { computed, onScopeDispose, ref, type Ref } from "vue";
 import type { PersonaProgress } from "../../../src/domain/persona-v2/console";
 
+export function progressDestination(area: string) {
+  return area === "sources" ? { name: area, query: { abrir: "cadastro" } } : { name: area };
+}
+
 export const progressStateLabels: Record<string, string> = {
   pendente: "Pendente",
   disponivel: "Disponível",

@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from "vue";
 import { RouterLink } from "vue-router";
-import { progressStateLabels, type usePersonaProgress } from "./use-persona-progress";
+import {
+  progressDestination,
+  progressStateLabels,
+  type usePersonaProgress,
+} from "./use-persona-progress";
 import UiIcon from "./UiIcon.vue";
 const props = defineProps<{ guide: ReturnType<typeof usePersonaProgress> }>();
 const { progress, loading, error, nextStep, load } = props.guide;
@@ -36,7 +40,9 @@ watch(error, async (value) => {
     <aside v-if="nextStep" class="next-step" aria-label="Próximo passo recomendado">
       <strong>{{ nextStep.label }} · {{ progressStateLabels[nextStep.state] }}</strong>
       <p>{{ nextStep.reason }}</p>
-      <RouterLink :to="{ name: nextStep.area }">Continuar: {{ nextStep.action }}</RouterLink>
+      <RouterLink :to="progressDestination(nextStep.area)"
+        >Continuar: {{ nextStep.action }}</RouterLink
+      >
     </aside>
     <ol v-if="progress" class="onboarding">
       <li v-for="(step, index) in progress.steps" :key="step.id" :data-state="step.state">
@@ -48,7 +54,7 @@ watch(error, async (value) => {
         <div>
           <strong>{{ step.label }} · {{ progressStateLabels[step.state] }}</strong>
           <p>{{ step.reason }}</p>
-          <RouterLink :to="{ name: step.area }">{{ step.action }}</RouterLink>
+          <RouterLink :to="progressDestination(step.area)">{{ step.action }}</RouterLink>
         </div>
       </li>
     </ol>

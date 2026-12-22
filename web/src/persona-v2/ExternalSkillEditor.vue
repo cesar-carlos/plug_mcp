@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed } from "vue";
+import { RouterLink } from "vue-router";
 import ListSearch from "./ListSearch.vue";
 import ExternalContractFields from "./ExternalContractFields.vue";
 import ExternalTestsPanel from "./ExternalTestsPanel.vue";
@@ -59,6 +61,18 @@ const {
   publish,
   applyAdvanced,
 } = useExternalSkillEditor(props, emit);
+const showEditor = computed(
+  () =>
+    !!(
+      connections.value.length ||
+      drafts.value.length ||
+      selected.value ||
+      draftDirty.value ||
+      pendingFields.value ||
+      advancedOpen.value ||
+      importDirty.value
+    ),
+);
 </script>
 <template>
   <section ref="editorRoot" aria-label="Treinamento de ação externa">
@@ -78,7 +92,13 @@ const {
       {{ error }}
     </p>
     <p v-if="message" role="status" class="success">{{ message }}</p>
+    <div v-if="!showEditor && !busy && !disabled && !error" class="empty-context">
+      <strong>Nenhuma integração disponível.</strong>
+      <p>Cadastre uma integração para começar o treinamento de uma skill externa.</p>
+      <RouterLink :to="{ name: 'integrations' }">Ir para Integrações</RouterLink>
+    </div>
     <ExternalImportPanel
+      v-if="showEditor"
       ref="importPanel"
       :api="api"
       :base="base"
@@ -90,7 +110,7 @@ const {
       @apply="applyImport"
     />
     <fieldset :disabled="busy || disabled || caseBusy || caseDirty">
-      <label
+      <label v-if="showEditor"
         >Editar skill externa<select :value="selected" @change="select">
           <option value="">Nova skill externa</option>
           <option
@@ -117,11 +137,11 @@ const {
       <button v-if="selected" type="button" @click="copy">
         Preparar nova skill com este contrato
       </button>
-      <p v-if="!connections.length">
+      <p v-if="showEditor && !connections.length">
         Cadastre uma integração e sua credencial pelo setup temporário do navegador. Este editor não
         solicita segredos.
       </p>
-      <form aria-label="Contrato de skill externa" @submit.prevent="save">
+      <form v-if="showEditor" aria-label="Contrato de skill externa" @submit.prevent="save">
         <fieldset :disabled="published || advancedOpen">
           <label
             >Nome da skill externa<input
@@ -165,7 +185,7 @@ const {
         </fieldset>
       </form>
       <SkillAdvancedJson
-        v-if="!published"
+        v-if="showEditor && !published"
         v-model:json="advanced"
         v-model:open="advancedOpen"
         :value="contract"

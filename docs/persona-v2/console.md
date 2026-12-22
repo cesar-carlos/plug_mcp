@@ -19,6 +19,18 @@ métricas, SQL ou exemplos. **Outros treinamentos** leva diretamente aos editore
 cruzamentos, skills externas e operações SQL. Os atalhos preservam a edição e
 não enviam o formulário.
 
+Sem bases, os atalhos do guia e de Treinamentos abrem o cadastro e focalizam
+**Nome da base**, preservando o texto já digitado. No celular, escolher a área
+atual recolhe o menu e focaliza o título. O Histórico valida a ordem das datas
+antes da consulta e associa a orientação ao campo final.
+
+Sem conexões nem rascunhos externos, Treinamentos oferece **Ir para Integrações**
+e permite recarregar a lista. O cadastro de integração focaliza o nome e devolve
+o foco ao botão ao descartar. Apenas abrir o cadastro vazio permite sair sem
+aviso. Editar campos ou mudar o tipo da integração ou da credencial exige
+confirmar o descarte. O atalho de Conhecimento abre o catálogo expandido.
+Ao carregar a lista, o console distingue espera, ausência de catálogos e falha.
+
 O editor de tabelas de consulta permite marcar “Somente verificar existência
 (EXISTS), sem grão conhecido”. A escolha limpa o grão e publica a restrição
 `existenceOnly`; desmarcar exige preencher a identidade real novamente.
@@ -56,6 +68,22 @@ A tela Bases permite buscar por nome, dialeto, banco, ambiente, finalidade e ID;
 o e-mail da credencial não integra a busca. Os cartões mostram ambiente e ID,
 e o seletor de conhecimento inclui banco, ambiente e ID para distinguir nomes
 iguais. O aviso de nomes repetidos não comprova duplicação da identidade física.
+Se a busca não encontrar registros, **Limpar busca** volta a exibir todos.
+O seletor de ERP serve à comparação estrutural e fica oculto quando o filtro
+não encontra bases. A seleção temporária é preservada ao limpar o filtro.
+
+Cada cartão lista os rascunhos de consulta e operação SQL que usam diretamente
+aquele ID, com nome e revisão. O mesmo nome de banco em dois cadastros não
+compartilha treinamento. Renomear preserva o vínculo. Suspender preserva os
+treinamentos e suspende as publicações dependentes. Substituir requer novo
+treinamento, publicação e concessões.
+
+Quando há treinamento direto, **Por que não posso excluir?** explica o bloqueio.
+Ao revisar uma exclusão, o console oculta a confirmação se já identifica um
+rascunho vinculado ou se a consulta de impacto retorna publicações, inclusive
+históricas e dependentes. A lista de rascunhos reflete a última leitura.
+**Recarregar vínculo** atualiza os dados. Uma prévia vazia não garante que
+a exclusão seja permitida. O servidor confere os demais vínculos na transação.
 
 **Excluir cadastro** abre revisão com nome, banco, ambiente e ID. Confirmar remove
 somente o cadastro e sua credencial do plug_mcp, nunca o banco externo. Exige sessão
@@ -68,7 +96,8 @@ de tokens (inclusive revogados), concessões OAuth e substituições. Enquanto a
 cifrada não tiver índice de dependências por fonte, qualquer memória salva na persona
 bloqueia a exclusão preventivamente. Não apaga dependências em cascata. Use suspensão
 quando precisar conservar vínculos. A identidade física compartilhada permanece.
-Renomear não transfere treinamento nem permissões. Migração explícita `0054` preserva
+Renomear preserva o treinamento. Salvar a edição suspende publicações, inclusive
+cruzamentos dependentes, até nova revisão e publicação. Migração explícita `0054` preserva
 as referências históricas da auditoria; servidor/worker não a aplicam no startup.
 
 ## Diagnóstico HTTP seguro
@@ -705,6 +734,10 @@ consentimento exatos, sem atingir outras conexões.
 Tokens e conexões organiza a jornada em cadastros, emissão, uso/teste do token,
 conexão ChatGPT, revisão de consentimentos e delegação administrativa. Atalhos
 levam o foco ao bloco escolhido sem trocar a persona ou descartar edições.
+Em Consultas e Conhecimento, **Usar token existente** abre o campo do token
+e **Criar novo acesso** abre o cadastro. A URL indica apenas a aba solicitada.
+Use as setas horizontais para mudar de aba, Home e End para ir aos extremos.
+Tab sai da barra. Recolher o cadastro retorna à lista e conserva o rascunho.
 Tokens têm cartões com situação, validade, permissões e ações; filtros sem
 resultado oferecem limpeza explícita. Editar destaca o cadastro e leva o foco
 ao formulário. Instruções ChatGPT são apresentadas em passos, com detalhes

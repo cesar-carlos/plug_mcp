@@ -85,15 +85,22 @@ async function reload(): Promise<void> {
   <section :aria-label="sectionLabel">
     <h2 v-if="!draftTraining">{{ title }}</h2>
     <h3 v-else>{{ title }}</h3>
-    <p>
+    <template v-if="registration">
+      <p class="field-help">
+        Opcional. Escolha uma base para comparar sua estrutura com uma versão publicada do ERP. Para
+        editar, suspender ou excluir um cadastro, use a lista acima.
+      </p>
+      <details>
+        <summary>Como funciona a comparação?</summary>
+        <p>
+          A inspeção usa somente metadados pelo plug_server e agente. A comparação não publica
+          consultas nem concede permissões.
+        </p>
+      </details>
+    </template>
+    <p v-else>
       Escolha uma versão publicada, inspecione a base e confira a compatibilidade. Nenhum padrão ou
       perfil é adotado automaticamente.
-    </p>
-    <p v-if="registration" class="notice">
-      Etapa opcional após conectar a base. Reutilize um ERP do catálogo autorizado, como Data7,
-      selecionando sua versão publicada. A inspeção usa somente metadados pelo plug_server e agente.
-      A seleção fica em memória; o vínculo executável será salvo no treinamento da skill após adoção
-      explícita. Compatibilidade não publica consultas nem concede permissões.
     </p>
     <p v-if="error" ref="errorSummary" role="alert" tabindex="-1" class="error">{{ error }}</p>
     <p v-if="message" role="status">{{ message }}</p>
@@ -175,6 +182,10 @@ async function reload(): Promise<void> {
         @dirty="inspectionDirty = $event"
         @lock="emit('lock', $event)"
       />
+      <p v-if="registration && selection" class="field-help">
+        A seleção é temporária e o vínculo executável será salvo somente após a adoção explícita no
+        treinamento da skill e o salvamento do rascunho.
+      </p>
       <SourceKnowledgeCompatibility
         v-if="selection"
         :selection="selection"

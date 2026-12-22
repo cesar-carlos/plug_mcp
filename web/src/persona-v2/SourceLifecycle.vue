@@ -6,6 +6,7 @@ import type { SourcePublicationImpact } from "../../../src/domain/persona-v2/mod
 const props = defineProps<{
   source: Source;
   busy: boolean;
+  trainingCount: number;
   base: string;
   api: <T>(url: string, body?: unknown) => Promise<T>;
 }>();
@@ -18,10 +19,19 @@ const emit = defineEmits<{
   lock: [value: boolean];
 }>();
 type Action = "suspender" | "recuperar" | "substituir" | "excluir";
+const titles: Record<Action, string> = {
+  suspender: "Suspensão da base",
+  recuperar: "Recuperação da base",
+  substituir: "Substituição da base",
+  excluir: "Exclusão do cadastro",
+};
 const expectedVersion = props.source.authorizationVersion;
 const pending = ref<Action>();
 const reviewing = ref(false);
 const impact = ref<SourcePublicationImpact>();
+const deletionBlocked = computed(
+  () => pending.value === "excluir" && (props.trainingCount > 0 || (impact.value?.total ?? 0) > 0),
+);
 const confirmed = ref(false),
   error = ref("");
 const updateCredential = ref(false);
@@ -32,7 +42,9 @@ onBeforeUnmount(() => {
   live = false;
   emit("lock", false);
 });
-const dirty = computed(() => !!pending.value || Object.values(credentials).some(Boolean));
+const dirty = computed(
+  () => (!!pending.value && !deletionBlocked.value) || Object.values(credentials).some(Boolean),
+);
 watch(dirty, (value) => emit("dirty", value), { immediate: true });
 watch(
   () => JSON.stringify({ credentials, update: updateCredential.value }),
@@ -76,7 +88,8 @@ async function review(action: Action) {
   }
 }
 function confirm() {
-  if (props.busy || !confirmed.value || !impact.value || !pending.value) return;
+  if (props.busy || !confirmed.value || !impact.value || !pending.value || deletionBlocked.value)
+    return;
   const action = pending.value;
   const input = {
     expectedVersion,
@@ -95,7 +108,11 @@ function confirm() {
 </script>
 
 <template>
-  <section :aria-label="`Ciclo da base ${source.name}`" :aria-busy="reviewing || busy">
+  <section
+    class="source-lifecycle"
+    :aria-label="`Ciclo da base ${source.name}`"
+    :aria-busy="reviewing || busy"
+  >
     <p v-if="reviewing" role="status">Conferindo o impacto sobre os acessos…</p>
     <p v-if="source.replacedBySourceId" class="notice">
       Vínculo substituído e mantido no histórico. A base substituta tem cadastro, treinamento e
@@ -133,24 +150,38 @@ function confirm() {
         </button>
         <button
           type="button"
-          class="secondary destructive"
+          class="secondary removal"
+          :class="{ destructive: !trainingCount }"
           :disabled="busy"
           @click="review('excluir')"
         >
-          Excluir cadastro
+          {{ trainingCount ? "Por que não posso excluir?" : "Excluir cadastro" }}
         </button>
       </div>
-      <div v-if="pending || error" ref="summary" tabindex="-1">
+      <div v-if="pending || error" ref="summary" class="impact-review" tabindex="-1">
         <p v-if="error" class="error" role="alert">{{ error }}</p>
         <form
           v-if="pending && impact"
           :aria-label="`Confirmar ${pending} base ${source.name}`"
           @submit.prevent="confirm"
         >
-          <h3>Revisar {{ pending }} base</h3>
-          <p v-if="pending === 'suspender'">
-            Suspender bloqueia esta fonte e suspende suas publicações e cruzamentos dependentes.
-            Efeitos já executados não são desfeitos.
+          <h3>{{ titles[pending] }}</h3>
+          <p>
+            <strong>{{ source.name }}</strong> · Banco: {{ source.database }} · Ambiente:
+            {{ source.environment }} · ID: {{ source.id }}
+          </p>
+          <div v-if="deletionBlocked" role="status" class="notice">
+            <strong>Exclusão bloqueada.</strong>
+            <span v-if="trainingCount"> Há treinamentos vinculados a este ID.</span>
+            <span v-if="impact.total">
+              Há publicações vinculadas, inclusive versões anteriores ou dependências.</span
+            >
+            O cadastro e os treinamentos serão preservados.
+            <span v-if="source.active"> Para interromper o uso, escolha “Revisar suspensão”.</span>
+          </div>
+          <p v-else-if="pending === 'suspender'">
+            Suspender bloqueia esta fonte e suspende suas publicações e cruzamentos dependentes. Os
+            treinamentos são preservados. Efeitos já executados não são desfeitos.
           </p>
           <p v-else-if="pending === 'recuperar'">
             Recuperar exige confirmação da mesma base pelo plug_server e plug_agente. Publicações
@@ -158,77 +189,92 @@ function confirm() {
             reenviadas.
           </p>
           <p v-else-if="pending === 'excluir'">
-            Remove somente o cadastro e sua credencial no plug_mcp. Não apaga o banco externo. A
-            exclusão é definitiva e será recusada se houver dependências; o histórico de auditoria é
-            preservado. Cadastro: {{ source.name }} · Banco: {{ source.database }} · Ambiente:
-            {{ source.environment }} · ID: {{ source.id }}.
+            A exclusão é definitiva. Remove somente o cadastro e sua credencial no plug_mcp. Não
+            apaga o banco externo nem a auditoria. O servidor também verifica vínculos como tokens e
+            histórico antes de excluir. Se houver dependências, o cadastro será mantido.
           </p>
           <p v-else>
             Substituir cria um novo vínculo após verificar a nova base. O vínculo anterior fica no
             histórico e não poderá ser recuperado. Treinamento, tokens e permissões não serão
             transferidos.
           </p>
-          <p>
-            {{ impact.total }} publicação(ões) vinculada(s), incluindo versões anteriores e
-            dependências.
+          <p v-if="impact.total">
+            {{ impact.total }}
+            {{ impact.total === 1 ? "publicação vinculada" : "publicações vinculadas" }}, incluindo
+            versões anteriores e dependências.
           </p>
-          <ul>
+          <p v-else>Nenhuma publicação vinculada.</p>
+          <ul v-if="impact.publications.length">
             <li v-for="p in impact.publications" :key="p.publicationId">
               {{ p.name }} · revisão {{ p.revision }} ·
-              {{ p.suspended ? "Já suspensa" : p.active ? "Será suspensa" : "Versão anterior" }}
+              {{
+                p.suspended
+                  ? "Já suspensa"
+                  : !p.active
+                    ? "Versão anterior"
+                    : pending === "excluir"
+                      ? "Ativa"
+                      : "Será suspensa"
+              }}
             </li>
           </ul>
           <p v-if="impact.total > impact.publications.length">
             A lista mostra somente as primeiras dependências; a ação protege todas as afetadas.
           </p>
           <fieldset :disabled="busy">
-            <template v-if="pending === 'recuperar'">
-              <label
-                ><input v-model="updateCredential" type="checkbox" />Informar novas credenciais para
-                a mesma base</label
-              >
-              <template v-if="updateCredential">
+            <template v-if="!deletionBlocked">
+              <template v-if="pending === 'recuperar'">
                 <label
-                  >E-mail da base<input
-                    v-model="credentials.email"
-                    type="email"
-                    autocomplete="off"
-                    required
-                    maxlength="320"
-                /></label>
-                <label
-                  >Senha da base<input
-                    v-model="credentials.password"
-                    type="password"
-                    autocomplete="new-password"
-                    required
-                    maxlength="1024"
-                /></label>
-                <label
-                  >Token técnico da base<input
-                    v-model="credentials.clientToken"
-                    type="password"
-                    autocomplete="off"
-                    required
-                    maxlength="8192"
-                /></label>
+                  ><input v-model="updateCredential" type="checkbox" />Informar novas credenciais
+                  para a mesma base</label
+                >
+                <template v-if="updateCredential">
+                  <label
+                    >E-mail da base<input
+                      v-model="credentials.email"
+                      type="email"
+                      autocomplete="off"
+                      required
+                      maxlength="320"
+                  /></label>
+                  <label
+                    >Senha da base<input
+                      v-model="credentials.password"
+                      type="password"
+                      autocomplete="new-password"
+                      required
+                      maxlength="1024"
+                  /></label>
+                  <label
+                    >Token técnico da base<input
+                      v-model="credentials.clientToken"
+                      type="password"
+                      autocomplete="off"
+                      required
+                      maxlength="8192"
+                  /></label>
+                </template>
               </template>
+              <label
+                ><input v-model="confirmed" type="checkbox" />Revisei os efeitos desta ação sobre a
+                base e suas publicações.</label
+              >
+              <button
+                type="submit"
+                :class="{ danger: pending === 'excluir' }"
+                :disabled="!confirmed"
+              >
+                {{
+                  pending === "excluir"
+                    ? "Excluir definitivamente este cadastro"
+                    : pending === "substituir"
+                      ? "Preencher nova base substituta"
+                      : pending === "recuperar"
+                        ? "Confirmar recuperação"
+                        : "Confirmar suspensão"
+                }}
+              </button>
             </template>
-            <label
-              ><input v-model="confirmed" type="checkbox" />Revisei os efeitos desta ação sobre a
-              base e suas publicações.</label
-            >
-            <button type="submit" :class="{ danger: pending === 'excluir' }" :disabled="!confirmed">
-              {{
-                pending === "excluir"
-                  ? "Excluir definitivamente este cadastro"
-                  : pending === "substituir"
-                    ? "Preencher nova base substituta"
-                    : pending === "recuperar"
-                      ? "Confirmar recuperação"
-                      : "Confirmar suspensão"
-              }}
-            </button>
             <button
               type="button"
               class="secondary"
@@ -246,3 +292,34 @@ function confirm() {
     </template>
   </section>
 </template>
+
+<style scoped>
+.source-lifecycle {
+  margin: 0.5rem 0 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+.source-lifecycle .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.source-lifecycle .actions button {
+  margin: 0;
+}
+.impact-review {
+  margin-top: 1rem;
+  padding: 1rem;
+  background: var(--panel-2);
+  border-radius: 0.6rem;
+}
+.source-lifecycle .actions .removal {
+  margin-left: auto;
+}
+@media (max-width: 760px) {
+  .source-lifecycle .actions button {
+    flex: 1 1 7rem;
+  }
+}
+</style>

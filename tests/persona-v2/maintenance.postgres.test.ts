@@ -260,6 +260,35 @@ it("exclui somente cadastro sem vínculos e credencial, preservando auditoria e 
   expect(verify).not.toHaveBeenCalled();
 });
 
+it("preserva o treinamento ainda sem publicação ao recusar a exclusão da fonte", async () => {
+  const p = await persona();
+  const s = await source(p);
+  const base = `/api/admin/personas/${p.id}`;
+  const saved = await api("post", `${base}/skills`).send({
+    kind: "consulta",
+    slug: "em-treinamento",
+    name: "Em treinamento",
+    training: queryTraining(s.id),
+  });
+  expect(saved.status).toBe(201);
+  const removed = await api("post", `${base}/fontes/${s.id}/excluir`).send({
+    expectedVersion: s.authorizationVersion,
+    confirmedSourceId: s.id,
+  });
+  expect(removed.status).toBe(409);
+  const list = await api("get", `${base}/skills`);
+  expect(list.body.skills).toContainEqual(
+    expect.objectContaining({
+      id: saved.body.skill.id,
+      revision: saved.body.skill.revision,
+      training: saved.body.skill.training,
+    }),
+  );
+  expect((await api("get", `${base}/fontes`)).body.fontes).toContainEqual(
+    expect.objectContaining({ id: s.id }),
+  );
+});
+
 it("exclusão recusa dependências JSON e relacionais sem remover credenciais ou auditoria", async () => {
   const p = await persona(),
     s = await source(p);

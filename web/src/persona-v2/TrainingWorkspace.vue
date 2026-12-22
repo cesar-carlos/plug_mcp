@@ -204,8 +204,9 @@ const editors = [
   </section>
   <p v-else-if="!busy" class="notice">
     Para treinar consultas SQL, conecte primeiro uma base.
-    <RouterLink :to="{ name: 'sources' }">Conectar primeira base</RouterLink>. Skills externas usam
-    uma integração e têm cadastro próprio abaixo.
+    <RouterLink :to="{ name: 'sources', query: { abrir: 'cadastro' } }"
+      >Conectar primeira base</RouterLink
+    >. Skills externas usam uma integração e têm cadastro próprio abaixo.
   </p>
   <div v-if="sources.length" id="training-federation" tabindex="-1">
     <FederationSkillEditor

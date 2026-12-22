@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { nextTick, ref } from "vue";
 import IntegrationManagementForm from "./IntegrationManagementForm.vue";
 import IntegrationManagementList from "./IntegrationManagementList.vue";
 import IntegrationManagementReview from "./IntegrationManagementReview.vue";
@@ -30,6 +31,20 @@ const {
   clear,
   clearSecrets,
 } = useIntegrationManagement(props, emit);
+const register = ref<HTMLButtonElement>();
+async function startRegistration() {
+  await begin("criar");
+  await nextTick();
+  const input = document.getElementById("integration-name");
+  input?.focus({ preventScroll: true });
+  input?.scrollIntoView({ block: "center" });
+}
+async function discard() {
+  const creating = mode.value === "criar";
+  clear();
+  await nextTick();
+  if (creating) register.value?.focus();
+}
 </script>
 <template>
   <section aria-label="Gestão das integrações">
@@ -41,7 +56,7 @@ const {
     <p v-if="error" ref="errorSummary" role="alert" tabindex="-1" class="error">{{ error }}</p>
     <p v-if="message" role="status">{{ message }}</p>
     <fieldset :disabled="busy || disabled">
-      <button type="button" :disabled="needsReview" @click="begin('criar')">
+      <button ref="register" type="button" :disabled="needsReview" @click="startRegistration">
         Cadastrar integração
       </button>
       <IntegrationManagementList
@@ -62,7 +77,7 @@ const {
         :mode="mode"
         :needs-review="needsReview"
         @submit="save"
-        @discard="clear()"
+        @discard="discard"
         @clear-secrets="clearSecrets"
       />
     </fieldset>

@@ -41,6 +41,7 @@ export interface CatalogPanelEmit {
 
 export interface CatalogPanelState {
   catalogs: Ref<Catalog[]>;
+  catalogsLoaded: Ref<boolean>;
   catalogId: Ref<string>;
   catalogName: Ref<string>;
   patterns: Ref<CatalogPattern[]>;
@@ -97,6 +98,7 @@ export function useCatalogPanel(
   emit: CatalogPanelEmit,
 ): CatalogPanelState {
   const catalogs = ref<Catalog[]>([]);
+  const catalogsLoaded = ref(false);
   const catalogId = ref("");
   const catalogName = ref("");
   const patterns = ref<CatalogPattern[]>([]);
@@ -188,6 +190,7 @@ export function useCatalogPanel(
       return;
     }
     catalogs.value = result.catalogs;
+    catalogsLoaded.value = true;
     if (catalogId.value && !catalog.value) {
       catalogId.value = "";
       patterns.value = [];
@@ -286,6 +289,7 @@ export function useCatalogPanel(
   }
   return {
     catalogs,
+    catalogsLoaded,
     catalogId,
     catalogName,
     patterns,

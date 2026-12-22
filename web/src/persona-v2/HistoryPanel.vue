@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, reactive, onBeforeUnmount } from "vue";
+import { computed, nextTick, onMounted, ref, reactive, onBeforeUnmount } from "vue";
 import type { HistoryItem, HistoryPage } from "../../../src/domain/persona-v2/console";
 import { historyLabels } from "./history-labels";
 import { useErrorSummary } from "./useErrorSummary";
@@ -10,14 +10,26 @@ const rows = ref<HistoryItem[]>([]),
   loaded = ref(false);
 const { error, errorSummary } = useErrorSummary();
 const filter = reactive({ from: "", to: "", event: "", resourceId: "" });
+const endDate = ref<HTMLInputElement>();
+const validateDates = ref(false);
+const invalidRange = computed(() => validateDates.value && !!filter.to && filter.from > filter.to);
 let generation = 0;
 onBeforeUnmount(() => generation++);
 let applied: Record<string, string> = {};
 const events = Object.keys(historyLabels);
 async function load(more = false) {
   if (busy.value) return;
-  busy.value = true;
   error.value = "";
+  if (!more) {
+    validateDates.value = true;
+    if (invalidRange.value) {
+      await nextTick();
+      endDate.value?.focus();
+      return;
+    }
+    validateDates.value = false;
+  }
+  busy.value = true;
   const version = ++generation;
   try {
     if (!more) {
@@ -63,8 +75,18 @@ onMounted(() => load());
       <fieldset :disabled="busy">
         <div class="row">
           <label>De (UTC)<input v-model="filter.from" type="date" /></label
-          ><label>Até (UTC)<input v-model="filter.to" type="date" /></label>
+          ><label
+            >Até (UTC)<input
+              ref="endDate"
+              v-model="filter.to"
+              type="date"
+              :aria-invalid="invalidRange || undefined"
+              :aria-describedby="invalidRange ? 'history-range-error' : undefined"
+          /></label>
         </div>
+        <p v-if="invalidRange" id="history-range-error" class="error" role="alert">
+          A data final deve ser igual ou posterior à data inicial.
+        </p>
         <label
           >Evento<select v-model="filter.event">
             <option value="">Todos</option>

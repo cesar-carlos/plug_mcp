@@ -3,7 +3,7 @@ import { RouterLink } from "vue-router";
 import UiIcon from "./UiIcon.vue";
 import { useId } from "vue";
 import type { PersonaProgress, ProgressStep } from "../../../src/domain/persona-v2/console";
-import { progressStateLabels } from "./use-persona-progress";
+import { progressDestination, progressStateLabels } from "./use-persona-progress";
 const props = defineProps<{
   open: boolean;
   loading: boolean;
@@ -12,7 +12,7 @@ const props = defineProps<{
   nextStep?: ProgressStep;
   pendingCount: number;
 }>();
-const emit = defineEmits<{ "update:open": [value: boolean]; reload: [] }>();
+const emit = defineEmits<{ "update:open": [value: boolean]; reload: []; sources: [] }>();
 const contentId = useId();
 function toggle(): void {
   emit("update:open", !props.open);
@@ -65,7 +65,11 @@ function toggle(): void {
         <aside class="next-step" aria-label="Próximo passo recomendado">
           <strong>{{ nextStep.label }} · {{ progressStateLabels[nextStep.state] }}</strong>
           <p>{{ nextStep.reason }}</p>
-          <RouterLink :to="{ name: nextStep.area }">Continuar: {{ nextStep.action }}</RouterLink>
+          <RouterLink
+            :to="progressDestination(nextStep.area)"
+            @click.exact="nextStep.area === 'sources' && emit('sources')"
+            >Continuar: {{ nextStep.action }}</RouterLink
+          >
         </aside>
       </template>
       <p v-else-if="!error && progress">

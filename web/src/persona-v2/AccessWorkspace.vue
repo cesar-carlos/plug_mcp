@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { useRoute } from "vue-router";
 import AccessBearerSession from "./AccessBearerSession.vue";
 import AccessTokenTabs from "./AccessTokenTabs.vue";
 import { ACCESS_TOKEN_TAB_SECTIONS, type AccessTokenTab } from "./access-workspace";
@@ -103,19 +104,69 @@ onBeforeUnmount(() => {
   emit("dirty", false);
 });
 
-async function selectTokenTab(tab: AccessTokenTab): Promise<void> {
+const route = useRoute();
+const pendingInput = ref<AccessTokenTab>();
+watch(
+  [pendingInput, disabled],
+  async ([tab, locked]) => {
+    if (!tab || locked) return;
+    await nextTick();
+    if (!props.active || pendingInput.value !== tab || props.disabled) return;
+    pendingInput.value = undefined;
+    const panel = document.getElementById(ACCESS_TOKEN_TAB_SECTIONS[tab]);
+    (panel?.querySelector<HTMLInputElement>("input:enabled") ?? panel)?.focus();
+  },
+  { flush: "post" },
+);
+watch(
+  [() => props.active, () => route.query.aba],
+  ([active, shortcut]) => {
+    pendingInput.value = undefined;
+    if (!active) return;
+    if (shortcut === "usar") void selectTokenTab("connect", "input");
+    if (shortcut === "novo") void selectTokenTab("new", "input");
+  },
+  { immediate: true, flush: "post" },
+);
+
+async function selectTokenTab(
+  tab: AccessTokenTab,
+  focus: "tab" | "panel" | "input" = "panel",
+): Promise<void> {
+  pendingInput.value = focus === "input" ? tab : undefined;
   tokenTab.value = tab;
   if (tab === "new") {
     tokenCreationOpen.value = true;
   }
   await nextTick();
+  if (focus === "input" || !props.active || tokenTab.value !== tab) return;
+  const id = ACCESS_TOKEN_TAB_SECTIONS[tab];
+  const panel = document.getElementById(id);
+  const button = document.getElementById(`tab-${id}`);
+  if (focus === "tab") {
+    button?.focus();
+    button?.scrollIntoView({ block: "nearest" });
+    return;
+  }
+
   const alert =
     tab === "connections"
       ? document.querySelector<HTMLElement>(
           'section[aria-label="Delegação administrativa"] [role="alert"]',
         )
       : null;
-  (alert ?? document.getElementById(ACCESS_TOKEN_TAB_SECTIONS[tab]))?.focus();
+  if (alert) {
+    alert.focus();
+    return;
+  }
+  panel?.focus({ preventScroll: true });
+  const top = button?.getBoundingClientRect().top;
+  if (
+    top !== undefined &&
+    (top < 0 || (panel?.getBoundingClientRect().top ?? 0) > window.innerHeight - 140)
+  ) {
+    button?.scrollIntoView({ block: "start" });
+  }
 }
 </script>
 <template>
@@ -164,7 +215,10 @@ async function selectTokenTab(tab: AccessTokenTab): Promise<void> {
       :sources="sources"
       :permissions="newTokenPermissions"
       :issuance-recovery="issuanceRecovery"
-      @collapse="tokenCreationOpen = false"
+      @collapse="
+        tokenCreationOpen = false;
+        selectTokenTab('list');
+      "
       @inspect="inspectUncertainIssuance"
       @start-new="startNewIssuance"
       @issue="issueToken"
@@ -174,6 +228,7 @@ async function selectTokenTab(tab: AccessTokenTab): Promise<void> {
     <section
       v-show="tokenTab === 'connect'"
       id="access-connect"
+      aria-labelledby="tab-access-connect"
       role="tabpanel"
       class="access-card"
       tabindex="-1"

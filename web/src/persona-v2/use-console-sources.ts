@@ -110,6 +110,7 @@ export function useConsoleSources(
         await load();
         resetSourceForm();
         sourceOpen.value = false;
+        sourceSearch.value = "";
         highlightedSourceId.value = response.fonte.id;
         message.value = replacement
           ? "Nova base verificada. O vínculo anterior ficou no histórico; treine, publique e conceda acesso explicitamente à substituta."

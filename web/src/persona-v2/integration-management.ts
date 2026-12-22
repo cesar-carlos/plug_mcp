@@ -64,7 +64,8 @@ export function isIntegrationManagementDirty(
   form: IntegrationManagementForm,
 ): boolean {
   return (
-    !!mode ||
+    (mode !== "" && mode !== "criar") ||
+    (mode === "criar" && (form.kind !== "rest" || form.type !== "bearer")) ||
     confirmed ||
     Object.entries(form).some(([key, value]) => key !== "type" && key !== "kind" && !!value)
   );

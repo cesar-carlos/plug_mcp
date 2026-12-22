@@ -7,6 +7,7 @@ defineProps<{
   matches: number;
   total: number;
   placeholder?: string;
+  emptyHint?: string;
 }>();
 const emit = defineEmits<{ "update:modelValue": [value: string] }>();
 const hint = useId();
@@ -30,6 +31,8 @@ function clear(): void {
         :value="modelValue"
         :aria-describedby="hint"
         autocomplete="off"
+        data-1p-ignore
+        data-lpignore="true"
         @input="emit('update:modelValue', ($event.target as HTMLInputElement).value)"
       />
       <button
@@ -49,9 +52,9 @@ function clear(): void {
       <template v-else
         >{{ total }} {{ total === 1 ? "registro disponível" : "registros disponíveis" }}.</template
       >
-      <span v-if="modelValue.trim() && !matches"
-        >Nenhum resultado. Limpe a busca ou use outro nome.</span
-      >
+      <span v-if="modelValue.trim() && !matches" class="search-empty">{{
+        emptyHint || "Nenhum resultado. Limpe a busca ou use outro nome."
+      }}</span>
     </p>
   </div>
 </template>

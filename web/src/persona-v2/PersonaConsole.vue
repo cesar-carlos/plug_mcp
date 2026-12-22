@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch, onBeforeUnmount } from "vue";
+import { computed, nextTick, ref, watch, onBeforeUnmount } from "vue";
 import AccessWorkspace from "./AccessWorkspace.vue";
 import CatalogWorkspace from "./CatalogWorkspace.vue";
 import { vFormFeedback } from "./form-feedback";
@@ -319,6 +319,25 @@ const {
   confirmed.value = false;
   result.value = undefined;
 });
+async function openFirstSource() {
+  if (area.value !== "sources" || busy.value || !persona.value?.active) return;
+  if (sources.value.length) {
+    document.querySelector<HTMLInputElement>(".sources-workspace input[type=search]")?.focus();
+    return;
+  }
+  sourceOpen.value = true;
+  await nextTick();
+  document
+    .querySelector<HTMLInputElement>('#source-registration [data-error-field="sources:name"]')
+    ?.focus();
+}
+watch(
+  area,
+  () => {
+    if (route.query.abrir === "cadastro") void openFirstSource();
+  },
+  { flush: "post" },
+);
 useImportedDraftFocus({
   importedDraftFocus,
   busy,
@@ -483,6 +502,7 @@ onBeforeUnmount(() => {
           :next-step="guidedSetup.nextStep.value"
           :pending-count="guidedSetup.pendingCount.value"
           @reload="guidedSetup.load()"
+          @sources="openFirstSource"
         />
         <PersonasWorkspace
           v-model:open="personaOpen"
@@ -541,6 +561,7 @@ onBeforeUnmount(() => {
             v-model:source-open="sourceOpen"
             :sources="sources"
             :matching-sources="matchingSources"
+            :drafts="drafts"
             :highlighted-source-id="highlightedSourceId"
             :busy="busy"
             :invalid-field="invalidField"

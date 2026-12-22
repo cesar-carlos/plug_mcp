@@ -11,6 +11,13 @@ Itens novos entram em **Unreleased**. Só promove para uma versão quando houver
 
 ## [Unreleased]
 
+- **Changed** A tela de Bases mostra treinamentos por ID, distingue cadastros homônimos
+  e bloqueia a confirmação de exclusão diante de rascunhos ou publicações
+  vinculados. A busca orienta quem digitou um e-mail de acesso.
+- **Fixed** O console corrige o foco de atalhos, o contraste e a navegação por teclado nas abas, o menu
+  móvel, o aviso de descarte em Integrações e os períodos inválidos no Histórico.
+  Treinamentos e Catálogo orientam o usuário quando faltam registros.
+
 - Changed: O console persona-v2 organiza as personas em cartões, destaca o próximo
   passo na visão geral e oferece atalhos para navegar pelo treinamento.
   Entrada, menus, formulários e diálogos usam o mesmo tema em telas grandes e pequenas.

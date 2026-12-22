@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useRoute } from "vue-router";
+
 import CatalogMembersForm from "./CatalogMembersForm.vue";
 import CatalogPatternEditor from "./CatalogPatternEditor.vue";
 import CatalogVersionHistory from "./CatalogVersionHistory.vue";
@@ -8,6 +10,7 @@ import { catalogRoleLabels } from "./catalog-labels";
 import { useCatalogPanel } from "./use-catalog-panel";
 import type { ImportedDraftReference } from "./model";
 
+const fromKnowledge = useRoute().query.abrir === "catalogo";
 const props = defineProps<{
   api: <T>(url: string, body?: unknown) => Promise<T>;
   disabled: boolean;
@@ -20,6 +23,7 @@ const emit = defineEmits<{
 }>();
 const {
   catalogs,
+  catalogsLoaded,
   catalogId,
   catalogName,
   patterns,
@@ -73,7 +77,7 @@ const {
 </script>
 
 <template>
-  <details>
+  <details :open="fromKnowledge">
     <summary>Conhecimento compartilhado</summary>
     <section aria-label="Conhecimento compartilhado">
       <h2>Catálogos de estrutura</h2>
@@ -86,11 +90,15 @@ const {
       <fieldset :disabled="busy || disabled">
         <button type="button" @click="run(refresh)">Carregar catálogos</button>
         <label
-          >Catálogo<select :value="catalogId" @change="chooseCatalog">
+          >Catálogo<select :value="catalogId" :disabled="!catalogs.length" @change="chooseCatalog">
             <option value="">Selecione</option>
             <option v-for="c in catalogs" :key="c.id" :value="c.id">{{ c.name }}</option>
           </select></label
         >
+        <p v-if="busy && !catalogs.length" role="status">Carregando…</p>
+        <p v-else-if="catalogsLoaded && !catalogs.length && !error" role="status">
+          Nenhum catálogo disponível para este acesso.
+        </p>
         <form aria-label="Criar catálogo" @submit.prevent="createCatalog">
           <label>Nome do catálogo<input v-model="catalogName" maxlength="200" required /></label>
           <button>Criar catálogo privado</button>

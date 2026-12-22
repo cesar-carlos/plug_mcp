@@ -15,7 +15,10 @@ describe("gestão de integrações no console", () => {
   it("não marca rascunho vazio; tipo e natureza sozinhos não sujam", () => {
     const form = emptyIntegrationManagementForm();
     expect(isIntegrationManagementDirty("", false, form)).toBe(false);
+    expect(isIntegrationManagementDirty("criar", false, form)).toBe(false);
+    expect(isIntegrationManagementDirty("rotacionar", false, form)).toBe(true);
     form.kind = "mcp_http";
+    expect(isIntegrationManagementDirty("criar", false, form)).toBe(true);
     form.type = "basic";
     expect(isIntegrationManagementDirty("", false, form)).toBe(false);
     expect(isIntegrationManagementDirty("criar", false, form)).toBe(true);

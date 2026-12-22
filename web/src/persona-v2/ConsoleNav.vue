@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { RouterLink } from "vue-router";
-import { ref } from "vue";
+import { nextTick, ref } from "vue";
 import UiIcon from "./UiIcon.vue";
 import BrandLogo from "./BrandLogo.vue";
 import { consoleAreas, consoleGroups, type ConsoleArea } from "./navigation";
@@ -13,6 +13,12 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ toggle: []; logout: [] }>();
 const menuButton = ref<HTMLButtonElement>();
+async function closeCurrentArea(id: ConsoleArea) {
+  if (!props.expanded || id !== props.area) return;
+  emit("toggle");
+  await nextTick();
+  document.getElementById("console-content")?.focus();
+}
 function closeWithEscape(event: KeyboardEvent): void {
   if (!props.expanded || !menuButton.value?.getClientRects().length) return;
   event.preventDefault();
@@ -45,6 +51,7 @@ function closeWithEscape(event: KeyboardEvent): void {
           :to="{ name: id }"
           :aria-current="area === id ? 'page' : undefined"
           :class="{ 'nav-next-step': nextStepArea === id }"
+          @click.exact="closeCurrentArea(id)"
           ><UiIcon :name="id" />{{ consoleAreas.find((item) => item.id === id)?.label
           }}<span
             v-if="nextStepArea === id"

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TokenShortcuts from "./TokenShortcuts.vue";
 import { onBeforeUnmount, ref, watch } from "vue";
 import KnowledgeFeedbackForm from "./KnowledgeFeedbackForm.vue";
 import KnowledgeGraphPanel from "./KnowledgeGraphPanel.vue";
@@ -94,7 +95,9 @@ async function chooseFeedback(
       Use o token informado em Tokens e conexões. Busca e grafo mostram publicações concedidas; não
       executam SQL nem ampliam permissões.
     </p>
-    <p v-if="!bearer" class="notice">Informe um token da persona em Tokens e conexões.</p>
+    <p v-if="!bearer" class="notice">
+      Informe um token da persona em Tokens e conexões.<TokenShortcuts />
+    </p>
     <p v-if="error" ref="errorSummary" class="error" role="alert" tabindex="-1">{{ error }}</p>
     <p v-if="message" role="status">{{ message }}</p>
     <fieldset :disabled="disabled || busy || !bearer">

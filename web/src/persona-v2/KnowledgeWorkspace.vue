@@ -64,6 +64,8 @@ const emit = defineEmits<{
       @dirty="emit('knowledgeDirty', $event)"
       @lock="emit('lock', $event)"
     />
-    <RouterLink :to="{ name: 'catalog' }">Abrir catálogo compartilhado</RouterLink>
+    <RouterLink :to="{ name: 'catalog', query: { abrir: 'catalogo' } }"
+      >Abrir catálogo compartilhado</RouterLink
+    >
   </section>
 </template>
