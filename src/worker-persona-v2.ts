@@ -21,7 +21,7 @@ const cipher = new NodeCryptoAdapter(
   config.MCP_ENCRYPTION_LEGACY_KEY,
 );
 try {
-  await verifyPersonaMigrations(pool);
+  await verifyPersonaMigrations(pool, config.PERSONA_V2_DEPLOYMENT === "test-server");
   await assertPersonaVaultKeyring(pool, cipher, config.MCP_ENCRYPTION_KEY_ID);
 } catch {
   await pool.end();

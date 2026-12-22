@@ -39,8 +39,9 @@ Preparação do host, segredos privados, proxy e protocolo SSH:
 [procedimento do primeiro deploy](docs/persona-v2/first-test-deploy.md#preparar-o-servidor).
 O CI preserva a imagem testada; o deploy transfere os mesmos bytes, verifica
 hash e identidade e mantém o HTTP disponível com uma instância temporária.
-[Mudanças de esquema](docs/persona-v2/first-test-deploy.md#troca-http-durante-a-atualização)
-exigem manutenção separada. Não há rollback ou retry automático.
+[Expansões compatíveis](docs/persona-v2/first-test-deploy.md#expansão-online-em-duas-versões)
+podem ser aplicadas com tráfego após preparação na versão anterior. Mudanças
+incompatíveis exigem manutenção separada. Não há rollback ou retry automático.
 
 ### Local (Node + Postgres no Docker)
 

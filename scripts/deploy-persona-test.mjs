@@ -51,6 +51,61 @@ function stop(run, compose, ...services) {
     throw new Error("Services did not stop cleanly.");
 }
 
+function expandIfApproved(run, compose, current, environment) {
+  const server = current[0];
+  // Releases predating this protocol have no permit. The new server will
+  // still refuse to start if the database is missing a migration.
+  if (server?.Config?.Labels?.["io.se7e.online-schema"] !== "1") return;
+  if (
+    current.length !== 1 ||
+    server.Name !== "/se7e-persona-v2-test-server-1" ||
+    server.State?.Health?.Status !== "healthy" ||
+    !/^[a-f0-9]{64}$/.test(server.Id)
+  )
+    throw Error("Active server not confirmed.");
+  const permit = run([
+    "exec",
+    server.Id,
+    "node",
+    "dist/infrastructure/persistence/persona-v2/online-migration.js",
+    "plan",
+  ]).trim();
+  if (permit === "none") return;
+  if (!/^[a-f0-9]{64}$/.test(permit)) throw Error("Invalid expansion permit.");
+  const workers = inspectServices(run, compose, "worker");
+  const worker = workers[0];
+  if (
+    workers.length !== 1 ||
+    worker.Image !== server.Image ||
+    worker.State?.Health?.Status !== "healthy" ||
+    !environment.DATABASE_URL ||
+    ![server, worker].every(
+      (item) =>
+        item.Config?.Env?.includes("DATABASE_URL=" + environment.DATABASE_URL) &&
+        item.Config.Env.includes("PERSONA_V2_DEPLOYMENT=test-server"),
+    )
+  )
+    throw Error("The running release must match the expansion target.");
+  console.log("Checking the active release's approved database expansion.");
+  const outcome = run([
+    ...compose,
+    "--profile",
+    "maintenance",
+    "run",
+    "--rm",
+    "--no-deps",
+    "--pull",
+    "never",
+    "--env",
+    "PERSONA_V2_EXPANSION=" + permit,
+    "migrate",
+    "expand",
+  ]).trim();
+  if (!["unchanged", "ddl", "index", "copy"].includes(outcome))
+    throw Error("Expansion status unknown.");
+  console.log("Database expansion: " + outcome);
+}
+
 export async function runTestDeployment({
   revision,
   imageId,
@@ -115,8 +170,8 @@ export async function runTestDeployment({
   if (online) {
     const { ports, environment } = configuration.services.server;
     traffic.assertPrimary(ports[0].published, environment.PUBLIC_BASE_URL);
-    // Startup and /ready require an exact match of every migration checksum.
-    // Never apply DDL under a serving version or start a second worker.
+    expandIfApproved(run, compose, current, environment);
+    traffic.assertPrimary(ports[0].published, environment.PUBLIC_BASE_URL);
     if (pdfEnabled) start(temporary, bridge, "pdf-renderer");
     start(temporary, bridge, "server");
     const serving = inspectServices(temporary, bridge, "server");

@@ -11,6 +11,10 @@ Itens novos entram em **Unreleased**. Só promove para uma versão quando houver
 
 ## [Unreleased]
 
+- **Added** O deploy do test-server aceita uma expansão de banco preparada
+  na versão anterior e validada por hash. A versão de transição pode voltar
+  a atender após a expansão. Alterações incompatíveis ficam para manutenção.
+
 - **Fixed** O deploy do MCP mantém o HTTP em uma instância temporária enquanto
   substitui o servidor e o worker. A troca verifica a rota HTTPS e aguarda
   as conexões abertas. Mudanças de esquema exigem manutenção separada.

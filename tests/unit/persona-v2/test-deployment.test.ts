@@ -176,15 +176,21 @@ function deploy(
       "deploy-persona-test",
       `
     const calls=[]; let failed=false, stopped=false;
+    console.log=()=>{};
+    const expansion=f.fault.startsWith('schema');
     const run=(args,env)=>{
       calls.push(args); if(calls.length-1===f.failAt) throw Error('fixture');
       if(args[2]?.endsWith("-bridge")&&(!args.includes("docker-compose.persona-v2.bridge.yml") ||
         env?.PERSONA_V2_TEST_LOCAL_PORT!=="3336"))throw Error('wrong network or port');
       if(args.includes("stop")) stopped=true;
       if(args[0]==='image') return JSON.stringify([{Id:f.imageId,Os:'linux',Architecture:'amd64',Config:{Entrypoint:['./docker-entrypoint-persona-v2.sh'],Labels:{'io.se7e.runtime':f.runtime},Env:['GIT_SHA='+f.revision]}}]);
-      if(args.includes('--format')) return JSON.stringify({services:{server:{ports:[{published:'3335'}],environment:{PERSONA_V2_PDF_ENABLED:f.pdfSetting}}}});
+      if(args.includes('--format')) return JSON.stringify({services:{server:{ports:[{published:'3335'}],environment:{PERSONA_V2_PDF_ENABLED:f.pdfSetting,DATABASE_URL:'test-db'}}}});
       if(args.includes('ps')) return (stopped||f.online)?'c'.repeat(64):'';
+      if(args[0]==='exec') return f.fault==='schema-none'?'none':f.fault==='schema-invalid'?'bad':'d'.repeat(64);
+      if(args.at(-1)==='expand') return f.fault==='schema-failed'?'unknown':'ddl';
       if(args[0]==='inspect'&&!stopped) return JSON.stringify([{
+        Id:'c'.repeat(64),Name:'/se7e-persona-v2-test-server-1',
+        Config:{Labels:{'io.se7e.online-schema':expansion?'1':'0'},Env:['PERSONA_V2_DEPLOYMENT=test-server','DATABASE_URL='+(f.fault==='schema-db'?'wrong':'test-db')]},
         State:{Status:'running', Health:{Status:f.fault==='health'?'starting':'healthy'}},
         Image:f.fault==='identity'?'other':f.imageId,
         NetworkSettings:{Ports:{'3333/tcp':[{HostIp:'127.0.0.1',HostPort:f.fault==='port'?'3335':'3336'}]}}
@@ -199,7 +205,7 @@ function deploy(
     };
     const observe=async()=>{ if(f.online) calls.push(['observe']); if(f.fault==='observe') throw Error(); };
     try {await module.runTestDeployment({...f,envFile:'/fixture/private.env',run,traffic,observe});}catch{failed=true;}
-    console.log(JSON.stringify({calls,failed}));`,
+    process.stdout.write(JSON.stringify({calls,failed}));`,
       { revision, imageId, failAt, state, exitCode, runtime, pdfSetting, online, fault },
     ),
   ) as { calls: string[][]; failed: boolean };
@@ -207,6 +213,33 @@ function deploy(
 describe("test deployment sequencing", () => {
   const live = (fault = "", pdf = "true", failAt = -1) =>
     deploy(failAt, "exited", 0, "persona-v2-test-server", pdf, true, fault);
+  it("applies only the active image permit before the bridge and never reruns the offline migrator", () => {
+    const result = live("schema");
+    expect(result.failed).toBe(false);
+    const calls = result.calls;
+    const migration = calls.findIndex((c) => c.at(-1) === "expand");
+    expect(migration).toBeGreaterThan(calls.findIndex((c) => c.at(-1) === "plan"));
+    expect(calls[migration]).toContain("PERSONA_V2_EXPANSION=" + "d".repeat(64));
+    expect(migration).toBeLessThan(calls.findIndex((c) => c.includes("up")));
+    expect(calls.filter((c) => c.includes("migrate"))).toHaveLength(1);
+    const failure = live("schema", "true", migration);
+    expect(failure.failed).toBe(true);
+    expect(failure.calls).toHaveLength(migration + 1);
+    const ordinary = live("schema-none");
+    expect(ordinary.failed).toBe(false);
+    expect(ordinary.calls.flat()).not.toContain("migrate");
+  });
+  it.each(["schema-invalid", "schema-db", "schema-failed"])(
+    "refuses %s without changing traffic or stopping services",
+    (fault) => {
+      const f = live(fault);
+      expect(f.failed).toBe(true);
+      expect(f.calls.flat()).not.toContain("stop");
+      expect(f.calls.flat()).not.toContain("route");
+      expect(f.calls.flat()).not.toContain("up");
+      if (fault !== "schema-failed") expect(f.calls.flat()).not.toContain("expand");
+    },
+  );
   it.each(["true", "false"])(
     "serves through both drains with one worker and no online DDL (PDF %s)",
     (pdf) => {

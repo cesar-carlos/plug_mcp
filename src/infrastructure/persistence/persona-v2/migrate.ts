@@ -1,16 +1,15 @@
 import { assertPersonaDeployment } from "../../../config/persona-deployment.js";
-import { createHash } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
+import {
+  checkLedger,
+  readMigrations,
+  stagedExpansion,
+  type MigrationIdentity,
+} from "./migration-package.js";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { PERSONA_SCHEMA_GENERATION } from "../../../domain/persona-v2/model.js";
 import { loadConfig } from "../../../config/env.js";
-
-const directory = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  "../../../../migrations/persona-v2",
-);
 
 /** Read-only classification precedes all DDL, including the migration ledger. */
 export const assertPersonaDatabase = async (
@@ -55,17 +54,13 @@ export const applyPersonaMigrations = async (databaseUrl: string): Promise<void>
       const applied = await client.query<{ filename: string; checksum: string }>(
         "SELECT filename,checksum FROM _persona_v2_migrations",
       );
-      const files = readdirSync(directory)
-        .filter((file) => /^\d{4}_.+\.sql$/.test(file))
-        .sort();
+      const files = readMigrations();
       for (const previous of applied.rows) {
-        if (!files.includes(previous.filename)) {
+        if (!files.some((file) => file.filename === previous.filename)) {
           throw new Error("Migração aplicada ausente no pacote; execução recusada.");
         }
       }
-      for (const filename of files) {
-        const sql = readFileSync(path.join(directory, filename), "utf8");
-        const checksum = createHash("sha256").update(sql).digest("hex");
+      for (const { filename, sql, checksum } of files) {
         const previous = applied.rows.find((row) => row.filename === filename);
         if (previous && previous.checksum !== checksum) {
           throw new Error("Migração aplicada foi alterada; execução recusada.");
@@ -89,34 +84,23 @@ export const applyPersonaMigrations = async (databaseUrl: string): Promise<void>
 };
 
 /** Startup/readiness only verify the packaged generation; they never perform DDL. */
-export const verifyPersonaMigrations = async (client: Pick<pg.Client, "query">): Promise<void> => {
+export const verifyPersonaMigrations = async (
+  client: Pick<pg.Client, "query">,
+  allowExpansion = false,
+  directory?: string,
+): Promise<void> => {
   if ((await assertPersonaDatabase(client)) !== "persona-v2") {
     throw new Error("Aplique as migrações persona-v2 antes de iniciar.");
   }
-  const applied = await client.query<{ filename: string; checksum: string }>(
+  const applied = await client.query<MigrationIdentity>(
     "SELECT filename,checksum FROM _persona_v2_migrations",
   );
-  const files = readdirSync(directory)
-    .filter((file) => /^\d{4}_.+\.sql$/.test(file))
-    .sort();
-  if (
-    applied.rows.length !== files.length ||
-    applied.rows.some((row) => !files.includes(row.filename))
-  ) {
-    throw new Error(
-      "Migrações persona-v2 incompletas ou incompatíveis; inicialização recusada sem alteração.",
-    );
-  }
-  for (const filename of files) {
-    const checksum = createHash("sha256")
-      .update(readFileSync(path.join(directory, filename), "utf8"))
-      .digest("hex");
-    if (applied.rows.find((r) => r.filename === filename)?.checksum !== checksum) {
-      throw new Error(
-        "Checksum de migração persona-v2 incompatível; inicialização recusada sem alteração.",
-      );
-    }
-  }
+  const files = readMigrations(directory);
+  const staged = allowExpansion ? stagedExpansion(files, directory) : undefined;
+  checkLedger(
+    applied.rows,
+    staged && applied.rows.length > files.length ? [...files, staged] : files,
+  );
 };
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

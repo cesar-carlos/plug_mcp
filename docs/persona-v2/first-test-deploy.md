@@ -103,7 +103,7 @@ sozinho não comprova a versão em execução. A rodada de observabilidade tem
 | Runtime            | `PERSONA_V2_DEPLOYMENT=test-server` exige `NODE_ENV=production`, origens HTTPS, banco v2 dedicado e chave própria. Servidor, worker e CLI de migração usam a mesma guarda. Sem essa escolha, produção continua recusada.   |
 | Comandos padrão    | `src/main.ts`, dev/start, db:migrate, worker e Docker/Compose usam v2. Legado é explícito e restrito às regressões; nenhum dado ou token é transferido.                                                                    |
 | Distribuição       | CI constrói/testa o alvo padrão e preserva `persona-v2-test-server-amd64`. Deploy transfere o arquivo original por SSH, sem reconstrução/tag mutável ou publicar em registro.                                              |
-| Sequência no host  | Hash, imagem e configuração verificados. Com servidor ativo, troca HTTP após prontidão e drenagem. Migração explícita apenas com serviços parados. Sem retry ou rollback automático.                                       |
+| Sequência no host  | Hash, imagem e configuração verificados. Com servidor ativo, troca HTTP após prontidão e drenagem. Expansão preparada ou migração em manutenção. Sem retry ou rollback automático.                                         |
 
 A matriz dos treze gates continua em [acceptance.md](acceptance.md), com o
 manifesto integral `ready: false`. A liberação de teste não encerra esses gates.
@@ -285,8 +285,10 @@ Com servidor ativo, o receptor exige a rota principal saudável. O projeto
 `se7e-persona-v2-test-bridge` sobe a mesma imagem recebida do CI em 127.0.0.1:3336
 com a [rede privada do banco](../../docker-compose.persona-v2.bridge.yml),
 renderizador e socket PDF próprios quando habilitados, sem outro worker.
-O startup e `/ready` exigem a lista exata das migrações aplicadas e seus hashes.
-Uma imagem incompatível falha antes da troca. Não há DDL com a versão antiga atendendo.
+Servidor e worker exigem o histórico exato das migrações aplicadas e seus hashes.
+O servidor reconfere em `/ready`. Só a versão de transição do test-server admite
+também o histórico seguinte previamente empacotado. Uma imagem incompatível
+falha antes da troca.
 
 Após conferir imagem, porta, saúde e prontidão, o receptor cria
 `/etc/nginx/snippets/mcp-bridge.active`. O Nginx passa novas requisições para
@@ -307,9 +309,8 @@ a volta do tráfego. Falha após o envio não autoriza repetir operações.
 
 **Primeira instalação ou manutenção de esquema.** Quando o servidor estiver ausente
 ou parado, o fluxo exige parada limpa dos serviços existentes (código zero, sem
-OOM), executa a migração explícita uma vez e inicia os serviços. Para novas
-migrações, planejar essa janela separadamente com backup e parada controlada.
-A troca sem interrupção cobre atualizações com esquema compatível.
+OOM), executa a migração explícita uma vez e inicia os serviços. Para mudanças
+fora do protocolo abaixo, planejar a janela com backup e parada controlada.
 
 O compose usa projeto `se7e-persona-v2-test`, porta do servidor em loopback,
 filesystem somente leitura, usuário sem privilégios e migrations fora do startup.
@@ -322,6 +323,61 @@ e aguarda a saúde de `pdf-renderer` após a migração, antes de iniciar servid
 worker. A verificação pós-deploy confere também a imagem e o isolamento do
 renderer. A [habilitação experimental](pdf-reports.md#habilitação-experimental)
 preserva as concessões e exige verificação separada do download no cliente.
+
+### Expansão online em duas versões
+
+Exclusiva do banco de controle do test-server. O primeiro deploy do protocolo
+não altera o esquema. Cada mudança compatível exige duas publicações separadas
+na ordem abaixo. Preservar backup e testar ambas em banco descartável.
+
+1. **Preparar.** Colocar o próximo arquivo numerado, por exemplo
+   `0058_exemplo.sql`, em `migrations/persona-v2/expand/`. Um único arquivo
+   com nome em minúsculas, na sequência imediata. Revisar a compatibilidade
+   de leituras, escritas e jobs com os dois esquemas. Publicar a versão que
+   funciona antes e depois da migração, sem depender da nova estrutura.
+   Confirmar sua ativação no servidor e worker. A pasta não entra no migrador
+   de instalação. O comando de leitura `plan` da imagem ativa calcula SHA-256
+   sobre a lista ordenada de nomes e checksums, incluindo essa expansão.
+2. **Aplicar.** Mover o arquivo sem alterar nome ou bytes para
+   `migrations/persona-v2/`, removendo o diretório vazio do pacote. Publicar
+   a versão que utiliza a mudança. O receptor exige a mesma imagem ativa para
+   servidor e worker saudáveis e a mesma configuração de banco. Antes de subir
+   a ponte, chama `expand` da imagem nova, uma vez, com o resumo da anterior.
+   Se não houver expansão preparada, segue sem executar SQL de migração.
+   O comando confere geração e histórico completo sob o lock do migrador,
+   aceita apenas o pacote previsto e registra o checksum do arquivo original.
+   Histórico já exato dispensa execução. Volta a conferir a prontidão anterior
+   antes de prosseguir. Em falha, não para o servidor nem tenta `migrate`.
+3. **Concluir.** Conferir HTTPS, worker e retenção. O rollback usa a imagem
+   preparada com o banco expandido. Não desfazer DDL nem editar migrações
+   aplicadas. Remoções, renomeações e restrições incompatíveis vêm depois,
+   em manutenção, quando nenhuma versão necessária depender da forma antiga.
+
+A [gramática de expansão](../../src/infrastructure/persistence/persona-v2/migration-package.ts)
+aceita uma instrução terminada em ponto e vírgula, palavras-chave em maiúsculas,
+identificadores simples minúsculos, sem comentários. Exemplos independentes
+
+| Arquivo revisado                                                                        | Comportamento online                                                                                         |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `CREATE TABLE exemplo (id uuid PRIMARY KEY, descricao text);`                           | Cria tabela independente sem referências externas.                                                           |
+| `ALTER TABLE exemplo ADD COLUMN resumo text;`                                           | Adiciona coluna anulável sem valor padrão.                                                                   |
+| `CREATE INDEX exemplo_idx ON exemplo (resumo);`                                         | Usa `CONCURRENTLY` fora da transação. A instalação normal usa o arquivo original.                            |
+| `UPDATE exemplo SET resumo = descricao WHERE resumo IS NULL AND descricao IS NOT NULL;` | Copia até 250 registros por transação para coluna adicionada em migração anterior, sem sobrescrever valores. |
+
+A cópia exige escrita simultânea nos dois campos pela versão em uso, tipos
+iguais e tabela simples sem gatilhos de usuário, regras, herança ou RLS. Não
+usar para converter dados entre gerações. Revisar também efeitos no tempo
+de resposta. A sessão espera até 250 ms por bloqueio e limita instruções a
+5 s, com até 120 s para o índice e orçamento de 120 s para os lotes.
+
+DDL de tabela ou coluna e registro da migração são atômicos. Índices concorrentes
+e lotes já confirmados podem permanecer após falha. Inspecionar o histórico,
+o estado do índice (inclusive validade), os registros restantes e ambas as versões
+antes de qualquer retomada. O receptor não apaga nem adota índices existentes
+sem registro e não repete automaticamente a operação. A prontidão não comprova
+compatibilidade funcional nem ausência de latência sob carga.
+
+### Verificação do destino
 
 Após arranque: conferir `/health`, `/ready` e saúde local do worker, HTTPS/proxy,
 login, cadastro de fonte de teste, treinamento, publicação, token e consulta.

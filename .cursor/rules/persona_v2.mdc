@@ -5,8 +5,13 @@ alwaysApply: true
 
 No test-server com HTTP ativo, validar a ponte da imagem de CI na rede privada
 e a rota HTTPS antes de drenar e parar a instância anterior. Nunca duplicar
-worker, repetir requisições no proxy ou aplicar migrações sob tráfego. Falha de
-prontidão não autoriza parada. Ponte ativa exige inspeção antes de novo deploy.
+worker ou repetir requisições no proxy. Com tráfego, somente o comando expand
+do test-server pode aplicar uma expansão explícita, prevista na imagem ativa
+em migrations/persona-v2/expand e promovida sem alterações na seguinte.
+Conferir o histórico e os hashes exatos, banco, servidor, worker e limites de
+bloqueio. Preservar rollback da versão preparada. Não aceitar sufixos genéricos,
+DDL no startup ou fallback para migrate. Falha de prontidão não autoriza parada.
+Ponte ativa exige inspeção antes de novo deploy.
 Ver docs/persona-v2/first-test-deploy.md.
 
 Recusas locais AGREGACAO_INSEGURA conservam no log do supportId as publicações

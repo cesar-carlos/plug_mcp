@@ -86,3 +86,4 @@ FROM persona-v2-candidate AS runtime
 ENV NODE_ENV=production
 RUN touch /app/.test-server-only
 LABEL io.se7e.runtime="persona-v2-test-server"
+LABEL io.se7e.online-schema="1"

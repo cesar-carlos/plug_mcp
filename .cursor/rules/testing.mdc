@@ -159,7 +159,9 @@ Contrato: `docs/persona-v2/operator-publication.md`.
 - Casos obrigatórios precisam de relatório atual do runner separado; IA não
   aprova relatório. Ambiente obrigatório ausente falha, não vira skip.
 - Não alterar migrations aplicadas. Validar banco novo e upgrades legados em CI
-  efêmero; v2 recusa banco legado antes de DDL, sem reset/backfill automático.
+  efêmero. A v2 recusa banco legado antes de DDL. Testar expansão explícita
+  no PostgreSQL descartável com as duas versões, checksum, bloqueio, índice
+  concorrente e cópia em lotes sem sobrescrita. Nunca migrar dados legados.
 - Executar checks proporcionais ao código: lint, typecheck, testes afetados e build;
   antes de entrega de produção, `release:check` quando o ambiente permitir.
   Gate exige Node 26 LTS e TypeScript 7 real; não reduzir requisitos.

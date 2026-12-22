@@ -24,5 +24,6 @@ case "$1" in
   server) exec node dist/main-persona-v2.js ;;
   worker) exec node dist/worker-persona-v2.js ;;
   migrate) exec node dist/infrastructure/persistence/persona-v2/migrate.js ;;
+  expand) exec node dist/infrastructure/persistence/persona-v2/online-migration.js apply ;;
   *) echo "Comando de candidato recusado." >&2; exit 1 ;;
 esac

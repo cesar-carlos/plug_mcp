@@ -115,7 +115,7 @@ export const composePersonaV2 = async (
   try {
     const client = await pool.connect();
     try {
-      await verifyPersonaMigrations(client);
+      await verifyPersonaMigrations(client, config.PERSONA_V2_DEPLOYMENT === "test-server");
     } finally {
       client.release();
     }
@@ -380,7 +380,7 @@ export const composePersonaV2 = async (
         readPersonaIcon: (personaId) => services.repository.readPersonaIcon(personaId),
         publicBaseUrl: config.PUBLIC_BASE_URL,
         ready: async () => {
-          await verifyPersonaMigrations(pool);
+          await verifyPersonaMigrations(pool, config.PERSONA_V2_DEPLOYMENT === "test-server");
           return true;
         },
       }),

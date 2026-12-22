@@ -128,6 +128,12 @@ try {
     $null = Invoke-Compose -Arguments @('run', '--rm', '--no-deps', 'migrate', 'migrate')
     $backupDigest = Invoke-BackupFixture -Mode 'seed'
     $null = Invoke-Compose -Arguments @('up', '-d', '--no-build', '--wait', 'server', 'worker')
+    if ($TestServer) {
+        if ($candidate.Config.Labels.'io.se7e.online-schema' -ne '1') { throw 'Missing expansion protocol.' }
+        $plan = Invoke-Compose -Arguments @('exec', '-T', 'server', 'node', 'dist/infrastructure/persistence/persona-v2/online-migration.js', 'plan')
+        if ($plan.Trim() -cnotmatch '^(none|[a-f0-9]{64})$') { throw 'Invalid expansion plan.' }
+        Refuse-Compose -Arguments @('run', '--rm', '--no-deps', 'migrate', 'expand') -Expected 'Expansão interrompida'
+    }
     Assert-Ready
     Assert-WorkerHealth
     foreach ($asset in @('app/', 'app/favicon.ico', 'app/apple-touch-icon.png', 'app/persona-v2.webmanifest', 'app/icon-192.png')) {
