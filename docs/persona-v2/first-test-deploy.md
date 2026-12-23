@@ -185,8 +185,11 @@ autenticado. A perda do socket impede uma conexão nova durante o envio.
 Se a porta 22 expirar, recusar a conexão ou ficar inacessível por falta de rota,
 o workflow passa ao próximo runner. Há no máximo três jobs sequenciais. Cada
 substituto repete as verificações de origem e imagem. A troca de runner não
-garante uma rota de rede distinta. Os logs distinguem falha de rede antes do
-envio de erro de configuração ou autenticação, sem exibir diagnósticos SSH brutos.
+garante uma rota de rede distinta. A troca exige um único diagnóstico de conexão
+do OpenSSH para o host configurado na porta 22. O script aceita finais de linha
+LF e CRLF, inclusive no Linux. Diagnósticos mistos ou de outro destino bloqueiam
+a troca. Os logs indicam indisponibilidade da porta, falha de verificação da
+chave do host, recusa de autenticação ou falha genérica sem expor o texto bruto.
 
 Chave de host divergente, credencial recusada e falhas após iniciar o envio
 interrompem o fluxo. Em caso de dúvida, confira a revisão e a saúde do servidor

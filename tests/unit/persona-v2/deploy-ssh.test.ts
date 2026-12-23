@@ -62,7 +62,7 @@ ssh() {
     echo 'connection lost after send' >&2
     return 255
   fi
-  if [[ -n $FAILURE ]]; then echo "$FAILURE" >&2; return 255; fi
+  if [[ -n $FAILURE ]]; then printf '%s\\n' "$FAILURE" >&2; return 255; fi
   return 0
 }
 ${body}`;
@@ -86,6 +86,7 @@ ${body}`;
     expect(readdirSync(dir).filter((name) => name.startsWith("mcp-ssh."))).toEqual([]);
     return {
       status: result.status,
+      log: result.stdout,
       output: read("output").trim(),
       calls: read("calls").trim(),
       sent: read("upload"),
@@ -111,17 +112,41 @@ it("autentica sem comando, com destino fixado e limites de conexão", () => {
   expect(result.calls).not.toContain("deploy-test");
 });
 it("limita o failover a duas trocas de runner antes do envio", () => {
-  const error = "ssh: connect to host host.fixture port 22: Connection timed out";
+  const error = "ssh: connect to host host.fixture port 22: Connection timed out\r";
   for (const job of ["publish", "publish_retry"]) {
     expect(attempt(job, error)).toMatchObject({ status: 0, output: "retry=true", sent: "" });
   }
   expect(attempt("publish_last", error)).toMatchObject({ status: 1, output: "", sent: "" });
 });
 it.each([
-  "Host key verification failed.",
-  "Permission denied (publickey).",
+  "Connection timed out",
+  "Connection refused\r",
+  "Network is unreachable\r",
+  "No route to host\r",
+])("reconhece o diagnóstico isolado do OpenSSH com LF ou CRLF (%j)", (reason) => {
+  expect(attempt("publish", `ssh: connect to host host.fixture port 22: ${reason}`)).toMatchObject({
+    status: 0,
+    output: "retry=true",
+    sent: "",
+  });
+});
+it.each([
+  ["Host key verification failed.\r", "SSH host key verification failed"],
+  ["service@host.fixture: Permission denied (publickey).\r", "SSH authentication denied"],
+])("interrompe com diagnóstico sanitizado em %j", (failure, message) => {
+  expect(attempt("publish", failure)).toMatchObject({
+    status: 1,
+    output: "",
+    sent: "",
+    log: expect.stringContaining(message),
+  });
+});
+it.each([
+  "ssh: connect to host host.fixture port 22: Connection timed out\nPermission denied (publickey).",
+  "ssh: connect to host host.fixture port 2222: Connection timed out\r",
+  "ssh: connect to host other.fixture port 22: Connection timed out\r",
   "Connection reset by peer",
-])("não deduz timeout do status 255 em %s", (failure) => {
+])("não deduz timeout do status 255 em %j", (failure) => {
   expect(attempt("publish", failure)).toMatchObject({ status: 1, output: "", sent: "" });
 });
 it("uma queda durante o envio não reconecta nem repete o comando", () => {

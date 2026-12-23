@@ -22,14 +22,28 @@ fi
 
 # Only a connection failure before authentication can select another runner.
 # Never infer a safe retry from exit 255, host key errors or a lost upload.
-if grep -Eq '^ssh: connect to host .+ port 22: (Connection timed out|No route to host|Network is unreachable|Connection refused)$' "$dir/error"; then
-  if [[ $GITHUB_JOB == publish || $GITHUB_JOB == publish_retry ]]; then
-    echo "::warning::SSH port 22 unreachable before upload. Trying a fresh runner."
-    echo "retry=true" >> "$GITHUB_OUTPUT"
-    exit 0
-  fi
-  echo "::error::SSH port 22 unreachable on all deployment runners. No upload started."
-else
-  echo "::error::SSH setup failed. Check pinned host key, authorization and configuration. No upload started."
-fi
+# OpenSSH can end stderr with CRLF even on Linux. Match the whole diagnostic
+# for this destination, so a second line cannot hide an authentication error.
+diagnostic=$(<"$dir/error")
+prefix="ssh: connect to host $DEPLOY_HOST port 22: "
+case "${diagnostic%$'\r'}" in
+  "${prefix}Connection timed out"|"${prefix}No route to host"|\
+  "${prefix}Network is unreachable"|"${prefix}Connection refused")
+    if [[ $GITHUB_JOB == publish || $GITHUB_JOB == publish_retry ]]; then
+      echo "::warning::SSH port 22 unreachable before upload. Trying a fresh runner."
+      echo "retry=true" >> "$GITHUB_OUTPUT"
+      exit 0
+    fi
+    echo "::error::SSH port 22 unreachable on all deployment runners. No upload started."
+    ;;
+  *"Host key verification failed.")
+    echo "::error::SSH host key verification failed. No upload started."
+    ;;
+  *"Permission denied ("*").")
+    echo "::error::SSH authentication denied. No upload started."
+    ;;
+  *)
+    echo "::error::SSH setup failed. Check transport and configuration. No upload started."
+    ;;
+esac
 exit 1

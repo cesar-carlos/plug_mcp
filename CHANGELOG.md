@@ -11,6 +11,10 @@ Itens novos entram em **Unreleased**. Só promove para uma versão quando houver
 
 ## [Unreleased]
 
+- **Fixed** O deploy de teste reconhece falhas de conexão do OpenSSH com final
+  de linha CRLF no Linux. Só troca de runner antes do envio quando o diagnóstico
+  identifica a porta 22 do destino configurado e não há erro adicional.
+
 - **Fixed** A listagem de casos de consulta continua disponível quando o SQL do
   rascunho falha na validação local. O console indica a ausência de pacote
   validado. No SQL Server, o analisador reconhece a busca literal por trecho
