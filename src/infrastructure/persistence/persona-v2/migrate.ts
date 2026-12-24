@@ -2,7 +2,7 @@ import { assertPersonaDeployment } from "../../../config/persona-deployment.js";
 import {
   checkLedger,
   readMigrations,
-  stagedExpansion,
+  approvedExpansion,
   type MigrationIdentity,
 } from "./migration-package.js";
 import path from "node:path";
@@ -96,11 +96,8 @@ export const verifyPersonaMigrations = async (
     "SELECT filename,checksum FROM _persona_v2_migrations",
   );
   const files = readMigrations(directory);
-  const staged = allowExpansion ? stagedExpansion(files, directory) : undefined;
-  checkLedger(
-    applied.rows,
-    staged && applied.rows.length > files.length ? [...files, staged] : files,
-  );
+  const staged = allowExpansion ? approvedExpansion(files, directory) : [];
+  checkLedger(applied.rows, applied.rows.length > files.length ? [...files, ...staged] : files);
 };
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

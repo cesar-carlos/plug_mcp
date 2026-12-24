@@ -110,3 +110,38 @@ export function stagedExpansion(
   classifyExpansion(file.sql, base);
   return file;
 }
+
+// This is one reviewed transaction over a specific baseline, never a generic
+// multi-statement escape hatch. Digests bind every preceding name and SQL byte.
+const beforeManagement = "0563a6adad9e31d73f353d2af71579654fc9ef2de4f9f2d56a37a10899b76893";
+const afterManagement = "cd9d6fc14aa83a030ff8e96d1983150962b374539c88f75511039b986fbbb3f0";
+
+export function isManagementExpansion(files: Migration[]): boolean {
+  return (
+    (files.length === 59 ||
+      (files.length === 60 &&
+        schemaDigest(files) ===
+          "ec2d5cbb73c2fc5559d62872d390db4617896e6d76bf45baba1918c53b567cc7")) &&
+    schemaDigest(files.slice(0, 59)) === afterManagement &&
+    schemaDigest(files.slice(0, 57)) === beforeManagement
+  );
+}
+
+export function approvedExpansion(base: Migration[], directory = migrationDirectory): Migration[] {
+  const stage = path.join(directory, "expand");
+  if (existsSync(stage)) {
+    const items = readdirSync(stage, { withFileTypes: true });
+    if (
+      base.length === 57 &&
+      (items.length === 2 || items.length === 3) &&
+      items.every((item) => item.isFile())
+    ) {
+      const pair = readMigrations(stage);
+      if (pair.length !== items.length || !isManagementExpansion([...base, ...pair]))
+        throw Error("Expansão de gestão incompatível.");
+      return pair;
+    }
+  }
+  const single = stagedExpansion(base, directory);
+  return single ? [single] : [];
+}

@@ -6,7 +6,8 @@ import { assertPersonaDatabase } from "./migrate.js";
 import {
   readMigrations,
   migrationDirectory,
-  stagedExpansion,
+  approvedExpansion,
+  isManagementExpansion,
   classifyExpansion,
   checkLedger,
   schemaDigest,
@@ -16,8 +17,8 @@ import {
 
 export function expansionPermit(directory = migrationDirectory): string {
   const base = readMigrations(directory);
-  const staged = stagedExpansion(base, directory);
-  return staged ? schemaDigest([...base, staged]) : "none";
+  const staged = approvedExpansion(base, directory);
+  return staged.length ? schemaDigest([...base, ...staged]) : "none";
 }
 
 // Identifiers come exclusively from the closed grammar in classifyExpansion.
@@ -84,6 +85,38 @@ export async function applyOnlineMigration(
     const last = files.at(-1);
     if (!last || schemaDigest(files) !== permit)
       throw Error("Expansão não corresponde à versão ativa.");
+    if (applied.length === 57 && isManagementExpansion(files)) {
+      const baseline = files.slice(0, 57);
+      checkLedger(applied, baseline);
+      await client.query("BEGIN");
+      try {
+        // Refuse immediately if a vault operator or a writer already owns a
+        // conflicting lock. All new indexes are built on empty, private tables.
+        const rotation = await client.query<{ locked: boolean }>(
+          "SELECT pg_try_advisory_xact_lock(19370003) AS locked",
+        );
+        if (!rotation.rows[0]?.locked) throw Error("Cofre ocupado.");
+        await client.query(
+          "SET LOCAL lock_timeout='50ms'; SET LOCAL statement_timeout='1s'; SET LOCAL idle_in_transaction_session_timeout='3s'",
+        );
+        await client.query("LOCK TABLE persona_vault_rotation_v2 IN ACCESS EXCLUSIVE MODE NOWAIT");
+        await client.query("LOCK TABLE persona,persona_token IN SHARE ROW EXCLUSIVE MODE NOWAIT");
+        checkLedger(await ledger(), baseline);
+        for (const file of files.slice(57)) {
+          await client.query(file.sql);
+          await client.query(
+            "INSERT INTO _persona_v2_migrations(filename,checksum) VALUES ($1,$2)",
+            [file.filename, file.checksum],
+          );
+        }
+        checkLedger(await ledger(), files);
+        await client.query("COMMIT");
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      }
+      return "ddl";
+    }
     const base = files.slice(0, -1);
     checkLedger(applied, base);
     const step = classifyExpansion(last.sql, base);

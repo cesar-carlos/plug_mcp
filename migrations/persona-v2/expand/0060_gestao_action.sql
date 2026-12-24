@@ -1,0 +1,1 @@
+CREATE TABLE gestao_action_v2 (id uuid PRIMARY KEY, scope_hash text NOT NULL, credential_hash text NOT NULL, definition_hash text NOT NULL, session_hash text NOT NULL, created_at timestamptz NOT NULL, claimed_at timestamptz, execution_id text, cancel_at timestamptz);
