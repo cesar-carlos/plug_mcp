@@ -67,7 +67,7 @@ try {
     if ($DriverDirectories.Count) {
         $env:PATH = (($DriverDirectories | ForEach-Object { (Resolve-Path -LiteralPath $_).Path }) -join ';') + ";$($previous['PATH'])"
     }
-    $configuration = if ($Suite -ne 'chain') { 'vitest.persona-manual.config.ts' } else { 'vitest.persona-chain.config.ts' }
+    $configuration = if ($Suite -ne 'chain') { 'tests/config/vitest.persona-manual.config.ts' } else { 'tests/config/vitest.persona-chain.config.ts' }
     $testArguments = @('node', 'node_modules/vitest/vitest.mjs', 'run', '--config', $configuration)
     if ($TestNamePattern) { $testArguments += @('--testNamePattern', $TestNamePattern) }
     $testExit = 1

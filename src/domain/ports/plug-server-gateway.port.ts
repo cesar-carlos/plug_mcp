@@ -1,5 +1,25 @@
 import type { ExpectedSource } from "../persona-v2/source-discovery.js";
 import type { SchemaInspection, ExpectedStructure } from "../persona-v2/source-schema.js";
+export class PublishedReadStructureMismatch extends Error {
+  constructor(readonly indices: readonly number[]) {
+    super("Estrutura divergente em item do lote.");
+  }
+}
+export interface PublishedReadCommand {
+  sql: string;
+  params: Record<string, unknown>;
+  expectedStructure?: ExpectedStructure;
+  maxRows: number;
+}
+export interface PublishedReadEnvelope {
+  accessToken: string;
+  agentId: string;
+  clientToken: string;
+  database: string;
+  expectedSource: ExpectedSource;
+  timeoutMs: number;
+  reads: readonly PublishedReadCommand[];
+}
 export interface PlugHubTokens {
   readonly accessToken: string;
   readonly refreshToken: string;
@@ -22,6 +42,7 @@ export interface AgentAccessStatus {
   readonly sqlOperations?: {
     readonly version: 1;
     readonly structureGuard?: 1;
+    readonly protectedBatch?: 1;
     readonly maxSteps: number;
     readonly maxAffectedRows: number;
     readonly timeoutMs: number;
@@ -101,6 +122,7 @@ export interface PlugServerGatewayPort {
     database: string;
   }): Promise<unknown>;
   login(email: string, password: string): Promise<PlugHubTokens>;
+  getClientProfile(accessToken: string): Promise<{ clientId: string; active: boolean }>;
   refresh(refreshToken: string): Promise<PlugHubTokens>;
   requestAgentAccess(accessToken: string, agentId: string): Promise<RequestAgentAccessResult>;
   getAgentAccessStatus(accessToken: string, agentId: string): Promise<AgentAccessStatus>;
@@ -110,7 +132,16 @@ export interface PlugServerGatewayPort {
     agentId: string;
     clientToken: string;
   }): Promise<ClientTokenPolicy>;
+  cancelSql?(input: {
+    accessToken: string;
+    clientToken: string;
+    agentId: string;
+    requestId: string;
+    beforeSend: () => Promise<void>;
+  }): Promise<boolean>;
+  executePublishedReads?(input: PublishedReadEnvelope): Promise<SqlExecuteResult[]>;
   executeSql(input: {
+    queryRequestId?: string;
     accessToken: string;
     agentId: string;
     clientToken: string;

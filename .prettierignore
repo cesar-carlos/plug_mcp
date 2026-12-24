@@ -1,6 +1,8 @@
 dist
 node_modules
 coverage
+test-results
+playwright-report
 drizzle/*.sql
 package-lock.json
 .nvmrc
@@ -9,3 +11,6 @@ package-lock.json
 
 contracts/plug-mcp-rest-v1.json
 plug_server_contract
+
+# Cópia byte a byte do contrato de gestão do hub
+contracts/gestao/hub-management-projection.json

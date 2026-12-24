@@ -1,6 +1,16 @@
 ---
 description: "Precedência, evidências e verificação da entrega"
-globs: ["src/**/*.ts", "tests/**/*.ts", "docs/**/*.md", "AGENTS.md", ".cursor/rules/*.mdc"]
+globs:
+  [
+    ".github/workflows/*.yml",
+    "contracts/persona-v2-*.json",
+    "Dockerfile",
+    "docker-compose*.yml",
+    "scripts/*deploy*",
+    "scripts/*release*",
+    "docs/persona-v2/*distribution.md",
+    "docs/persona-v2/acceptance.md",
+  ]
 alwaysApply: false
 ---
 
@@ -35,7 +45,7 @@ funcional humano, por decisão explícita do responsável. Não marcar como pass
 Preservar testes técnicos, segurança, três motores, identidade do candidato e
 todos os outros gates; aprovação Client de operações não é dispensada. Registro
 técnico `technically_verified` não é aceite humano. Ver decisions.md e
-docs/persona-v2/release-evidence.md. Deploy permanece bloqueado sem evidência.
+docs/persona-v2/release-evidence.md. A liberação para clientes permanece bloqueada sem evidência.
 
 A ordem canônica está em `AGENTS.md`: persona-v2 prevalece sobre invariantes
 de produto legados incompatíveis. Não criar outra ordem neste arquivo.

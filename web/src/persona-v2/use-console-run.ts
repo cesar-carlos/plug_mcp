@@ -41,7 +41,12 @@ export function useConsoleRun(
     try {
       await action();
     } catch (cause) {
-      if (cause instanceof ConsoleRequestError && cause.code === "ADMIN_SESSION_EXPIRED") {
+      if (
+        cause instanceof ConsoleRequestError &&
+        (cause.code === "ADMIN_SESSION_EXPIRED" ||
+          cause.code === "GESTAO_SESSION_EXPIRED" ||
+          cause.code === "REFRESH_CONSUMED")
+      ) {
         onSessionExpired();
       }
       error.value = cause instanceof Error ? cause.message : "Não foi possível concluir.";

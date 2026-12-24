@@ -1,0 +1,12 @@
+{
+  "id": "capability-limit-exceeded",
+  "description": "Limite de corpo ou lote excedido antes do efeito.",
+  "perfil": "cliente",
+  "fields": ["limitBytes"],
+  "error": {
+    "code": "GESTAO_LIMIT_EXCEEDED",
+    "httpStatus": 413,
+    "supportId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb8",
+    "retry": false
+  }
+}

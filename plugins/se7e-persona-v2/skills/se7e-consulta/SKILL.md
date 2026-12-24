@@ -6,6 +6,9 @@ metadata:
   tools:
     [
       obter_contexto_persona,
+      consultar_publicacoes_em_lote,
+      reservar_consulta,
+      cancelar_consulta,
       obter_treinamento_base,
       diagnosticar_permissoes,
       reportar_erro_interacao,
@@ -33,6 +36,10 @@ Ao conectar, confira `obter_contexto_persona`, leia `obter_treinamento_base` e d
 No ChatGPT, a conexão OAuth usa somente as bases, skills e operações selecionadas no consentimento do navegador. Ampliações do token originador não são herdadas pela conexão. Em access_expired, o cliente usa o refresh automático. Em permission_denied, confira as permissões vigentes. Em falha temporária, informe o supportId disponível. Solicite nova autorização no navegador quando a concessão estiver revogada ou vencida. Perfil e revogação estão no catálogo OAuth descoberto: encerre a conexão somente mediante solicitação humana expressa e não repita após comprovante terminal. A variante portátil mantém Bearer manual em endpoint separado.
 
 Use `listar_fontes`, `listar_skills` e `buscar_contexto` para localizar as publicações concedidas. Chame buscar_contexto com pergunta. Em matches, use slug em `obter_skill({slug})` e skillId em skillIds de consultar_dados ou validar_consulta. Em listar_skills({}), use id. publicationId identifica a versão. Selecione as skills necessárias da mesma fonte. Reutilize o modelo com novos params quando mudar um filtro declarado, como o período. Para filial, confira primeiro se ela é um parâmetro público ou um recorte imposto pelo servidor. Se a filial estiver fora do recorte, explique a restrição. Nunca envie __scope_*. A persona pode ter várias bases e dialetos diferentes. Escolha a fonte solicitada e use seu guia; peça esclarecimento se a origem for ambígua. Estrutura, exemplos e significados vêm do treinamento publicado; não invente tabelas, métricas ou relacionamentos.
+
+Para agrupar de duas a quatro leituras independentes da mesma base, use `consultar_publicacoes_em_lote` com `fonteId` e `itens`. Cada item usa `skillId`, `publicationId` e filtros `params` do modelo concedido. A ordem da resposta segue os itens. Os limites são compartilhados e os instantes podem variar. Confira a completude individual. Não decomponha nem repita uma tentativa incerta.
+
+Para interromper uma consulta individual, reserve primeiro com `reservar_consulta` e passe a referência em `consultar_dados`. Somente com confirmação explícita do usuário solicite `cancelar_consulta` enquanto a consulta estiver em andamento. Não afirme cancelamento com resultado incerto.
 
 Use `validar_consulta` para validação técnica e `consultar_dados` para executar SELECT dentro da publicação e dos recortes. Envie fonteId quando houver ambiguidade; envie page e pageSize juntos dentro de options. Continue apenas com pagination.hasNextPage verdadeiro, mantendo pagination.pageSize efetivo e a mesma ordenação com desempate. Em leitura sem pagination, confira completeness.complete: true confirma o resultado do recorte executado; false exige informar a limitação. Só use hasNextPage quando houver pagination. Parâmetros são separados do SQL, com datas ISO, booleanos JSON e decimais em texto com ponto conforme o tipo publicado. Contexto, grafo e exemplos não concedem acesso por si.
 

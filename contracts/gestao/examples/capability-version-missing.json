@@ -1,0 +1,12 @@
+{
+  "id": "capability-version-missing",
+  "description": "Versão de contrato de gestão ausente; não usar o pin de execução.",
+  "perfil": "gestao",
+  "fields": ["contractVersion"],
+  "error": {
+    "code": "GESTAO_CONTRACT_VERSION_MISSING",
+    "httpStatus": 409,
+    "supportId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb7",
+    "retry": false
+  }
+}

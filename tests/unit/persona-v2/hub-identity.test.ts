@@ -53,6 +53,7 @@ describe("identidade e portões de fontes no hub", () => {
     const getPolicy = vi.fn(async () => policy);
     const verifier = new PersonaSourceVerifier({
       login,
+      getClientProfile: async () => ({ clientId: "client-b", active: true }),
       getAgentAccessStatus: async () => ({
         agentId: "agent",
         state: approved ? "approved" : "revoked",
@@ -68,6 +69,8 @@ describe("identidade e portões de fontes no hub", () => {
       dialect: "postgres",
       identityHash: "f".repeat(64),
       verifiedAt: "2026-10-11T00:00:00.000Z",
+      clientId: "client-b",
+      active: true,
     };
     await expect(verifier.verify(input)).resolves.toEqual(expected);
     await expect(verifier.verify({ ...input, database: undefined })).resolves.toEqual(expected);
@@ -94,5 +97,49 @@ describe("identidade e portões de fontes no hub", () => {
     });
     policy = { allTables: true, tables: [] };
     await expect(verifier.verify(input)).rejects.toMatchObject({ code: "CAPABILITY_UNAVAILABLE" });
+  });
+  it("compara hubOrigin+clientId com o solicitante e nunca preenche Client pelo e-mail", async () => {
+    let clientId = "filial-sul";
+    const verifier = new PersonaSourceVerifier({
+      login: async (email) => {
+        expect(email).toBe("matriz@fixture.test");
+        return { accessToken: "jwt-matriz", refreshToken: "refresh" };
+      },
+      getClientProfile: async () => ({ clientId, active: true }),
+      getAgentAccessStatus: async () => ({
+        agentId: "agent",
+        state: "approved",
+        sourceIdentity: 1,
+        hasClientToken: true,
+        isHubConnected: true,
+      }),
+      getClientTokenPolicy: async () => ({
+        allTables: true,
+        tables: [],
+        fullPolicy: {
+          allViews: false,
+          allPermissions: false,
+          revoked: false,
+          database: "erp",
+          globalPermissions: { read: true, update: false, delete: false, ddl: false },
+          rules: [],
+        },
+      }),
+      describeSource: async () => sourceProof({ database: "erp", dialect: "postgres" }),
+    });
+    const input = {
+      agentId: "agent",
+      dialect: "postgres" as const,
+      email: "matriz@fixture.test",
+      password: "password",
+      clientToken: "token",
+      expectedClientId: "filial-sul",
+    };
+    await expect(verifier.verify(input)).resolves.toMatchObject({ clientId: "filial-sul" });
+    clientId = "matriz";
+    await expect(verifier.verify(input)).rejects.toMatchObject({
+      code: "AUTHORIZATION_DENIED",
+      hint: "SOURCE_ACCOUNT_MISMATCH",
+    });
   });
 });

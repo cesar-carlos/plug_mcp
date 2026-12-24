@@ -19,6 +19,10 @@ export function useConsoleQuery(
   publications: Ref<Record<string, Publication>>,
   message: Ref<string>,
 ): {
+  allowCancellation: Ref<boolean>;
+  canCancel: ComputedRef<boolean>;
+  cancellationStatus: Ref<string>;
+  cancelQuery: () => Promise<void>;
   queryPage: Ref<number>;
   queryPageSize: Ref<number>;
   submittedFilters: Ref<Record<string, unknown>>;
@@ -74,6 +78,65 @@ export function useConsoleQuery(
   );
   const active = computed(() => publications.value[querySkill.value]);
 
+  // A troca de token e a edição seguida de reversão também invalidam uma espera.
+  let revision = 0;
+  const allowCancellation = ref(false);
+  const cancellationStatus = ref("");
+  const pending = ref("");
+  const canCancel = computed(() => !!pending.value);
+  function clearCancellation() {
+    pending.value = "";
+    cancellationStatus.value = "";
+  }
+  async function cancelQuery(): Promise<void> {
+    const consultaId = pending.value;
+    if (!consultaId) return;
+    pending.value = "";
+    const current = revision;
+    cancellationStatus.value = "Solicitando cancelamento…";
+    try {
+      const answer = await mcp<{ estado: string }>("cancelar_consulta", {
+        consultaId,
+        confirmar: true,
+      });
+      if (current !== revision) return;
+      cancellationStatus.value =
+        answer.estado === "confirmado_pelo_agente"
+          ? "O agente confirmou o pedido de cancelamento."
+          : "Resultado incerto. A consulta pode continuar no agente. Não repita a solicitação.";
+    } catch {
+      if (current === revision)
+        cancellationStatus.value =
+          "Cancelamento sem confirmação. A consulta pode ter terminado ou ainda estar no agente.";
+    }
+  }
+  watch(
+    [
+      bearer,
+      personaId,
+      logged,
+      querySkill,
+      querySql,
+      queryValues,
+      queryModes,
+      queryPageSize,
+      active,
+    ],
+    () => {
+      revision++;
+      clearCancellation();
+      result.value = undefined;
+    },
+    { deep: true, flush: "sync" },
+  );
+  watch(
+    [bearer, personaId, logged],
+    () => {
+      grantedQueries.value = undefined;
+    },
+    { flush: "sync" },
+  );
+
   async function mcp<T>(tool: string, args: unknown): Promise<T> {
     const response = await requests.json<{
       result?: { isError?: boolean; content: { text?: string }[] };
@@ -125,6 +188,9 @@ export function useConsoleQuery(
   }
 
   function clearQuerySession(): void {
+    clearCancellation();
+    allowCancellation.value = false;
+    revision++;
     clearAttachment();
     result.value = undefined;
     querySql.value = "";
@@ -141,12 +207,13 @@ export function useConsoleQuery(
     await run(async () => {
       grantedQueries.value = undefined;
       result.value = undefined;
+      const current = ++revision;
       const context = await mcp<Persona>("obter_contexto_persona", {});
+      if (current !== revision) return;
       assertTokenPersona(context, personaId.value);
-      grantedQueries.value = await mcp<NonNullable<typeof grantedQueries.value>>(
-        "listar_skills",
-        {},
-      );
+      const grants = await mcp<NonNullable<typeof grantedQueries.value>>("listar_skills", {});
+      if (current !== revision) return;
+      grantedQueries.value = grants;
       if (!queryPublications.value[querySkill.value]) {
         querySkill.value = "";
       }
@@ -159,19 +226,35 @@ export function useConsoleQuery(
     await run(async () => {
       clearAttachment();
       result.value = undefined;
+      clearCancellation();
       const selected = active.value;
       if (!selected || !bearer.value) {
         throw new Error("Escolha uma consulta e informe o token.");
       }
+      const current = ++revision;
       const context = await mcp<Persona>("obter_contexto_persona", {});
+      if (current !== revision) return;
       assertTokenPersona(context, personaId.value);
       const permitted = await mcp<{ id: string; publicationId: string; hash: string }[]>(
         "listar_skills",
         {},
       );
+      if (current !== revision) return;
       assertGrantedPublication(permitted, querySkill.value, selected);
       const params = queryParameters(selected.package.training.parameters, queryValues, queryModes);
+      const reservation =
+        !validation && allowCancellation.value
+          ? await mcp<{ consultaId: string }>("reservar_consulta", {
+              fonteId: selected.package.sourceId,
+              skillIds: [querySkill.value],
+            })
+          : undefined;
+      if (current !== revision) return;
+      if (!validation && allowCancellation.value && !reservation?.consultaId)
+        throw new Error("Não foi possível habilitar o cancelamento.");
+      pending.value = reservation?.consultaId ?? "";
       const response = await mcp<QueryResult>(validation ? "validar_consulta" : "consultar_dados", {
+        ...(reservation ? { consultaId: reservation.consultaId } : {}),
         fonteId: selected.package.sourceId,
         skillIds: [querySkill.value],
         ...(querySql.value.trim() ? { sql: querySql.value } : {}),
@@ -181,7 +264,10 @@ export function useConsoleQuery(
           timeoutMs: 30000,
           ...(validation ? {} : { page, pageSize: queryPageSize.value }),
         },
+      }).finally(() => {
+        if (current === revision) pending.value = "";
       });
+      if (current !== revision) return;
       if (validation) {
         message.value =
           "SQL validado tecnicamente. Essa validação não retorna dados nem aprova o significado da consulta.";
@@ -210,9 +296,7 @@ export function useConsoleQuery(
     },
     { deep: true },
   );
-  watch(bearer, () => {
-    grantedQueries.value = undefined;
-  });
+
   watch(
     [querySkill, querySql, bearer, queryValues, queryModes, queryPageSize],
     () => {
@@ -225,6 +309,10 @@ export function useConsoleQuery(
   );
 
   return {
+    allowCancellation,
+    canCancel,
+    cancellationStatus,
+    cancelQuery,
     queryPage,
     queryPageSize,
     submittedFilters,

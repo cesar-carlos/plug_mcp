@@ -1,5 +1,9 @@
 import { onBeforeUnmount, ref, type Ref } from "vue";
+import { profileSwitchRequiresLogout } from "./console-navigation";
 import { sessionExpirationDelayMs, sessionWarningDelayMs } from "./console-session-timing";
+import { createHttpGestaoPort } from "./gestao/adapter";
+import { sessionFromLoginResponse } from "./gestao/login-session";
+import type { GestaoSession, LoginProfile } from "./gestao/types";
 import { ConsoleRequestError, type ContextRequests, type Persona } from "./model";
 import type { UncertainIssuance } from "./token-permissions";
 
@@ -36,13 +40,18 @@ export function useConsoleSession(
   knowledgeApi: <T>(url: string, body?: unknown) => Promise<T>;
   login: () => Promise<void>;
   logout: () => Promise<void>;
+  switchProfile: (next: LoginProfile) => Promise<void>;
   clearSession: () => void;
+  profile: Ref<LoginProfile>;
+  gestaoSession: Ref<GestaoSession | null>;
 } {
   const logged = ref(false);
   const csrf = ref("");
   const email = ref("");
   const password = ref("");
   const expiresSoon = ref(false);
+  const profile = ref<LoginProfile>("client");
+  const gestaoSession = ref<GestaoSession | null>(null);
   let expiration: number | undefined;
   let warningTimer: number | undefined;
 
@@ -50,7 +59,10 @@ export function useConsoleSession(
     try {
       return await request;
     } catch (cause) {
-      if (cause instanceof ConsoleRequestError && cause.code === "ADMIN_SESSION_EXPIRED") {
+      if (
+        cause instanceof ConsoleRequestError &&
+        (cause.code === "ADMIN_SESSION_EXPIRED" || cause.code === "GESTAO_SESSION_EXPIRED")
+      ) {
         clearSession();
         message.value = sessionEndedMessage;
       }
@@ -85,6 +97,7 @@ export function useConsoleSession(
     logged.value = false;
     csrf.value = "";
     password.value = "";
+    gestaoSession.value = null;
     workspace.loadedPersonaId.value = "";
     workspace.personas.value = [];
     workspace.personaId.value = "";
@@ -92,36 +105,54 @@ export function useConsoleSession(
     Object.assign(workspace.personaForm, { name: "", specialty: "", instructions: "" });
   }
 
+  function armExpiration(expiresAt: string): void {
+    const now = Date.now();
+    warningTimer = window.setTimeout(
+      () => {
+        expiresSoon.value = true;
+      },
+      sessionWarningDelayMs(expiresAt, now),
+    );
+    expiration = window.setTimeout(
+      () => {
+        clearSession();
+        message.value = sessionEndedMessage;
+      },
+      sessionExpirationDelayMs(expiresAt, now),
+    );
+  }
+
   async function login(): Promise<void> {
     await run(async () => {
       try {
-        const session = await api<{ csrfToken: string; expiresAt: string }>("/api/admin/login", {
-          email: email.value,
-          password: password.value,
-        });
+        const gestao = createHttpGestaoPort(api);
+        const session = await gestao.login(profile.value, email.value, password.value);
         csrf.value = session.csrfToken;
-        workspace.personas.value = (
-          await api<{ personas: Persona[] }>("/api/admin/personas")
-        ).personas;
+        gestaoSession.value = sessionFromLoginResponse(session, profile.value);
+        if (profile.value === "client") {
+          workspace.personas.value = (
+            await api<{ personas: Persona[] }>("/api/admin/personas")
+          ).personas;
+        } else {
+          workspace.personas.value = [];
+        }
         logged.value = true;
-        const now = Date.now();
-        warningTimer = window.setTimeout(
-          () => {
-            expiresSoon.value = true;
-          },
-          sessionWarningDelayMs(session.expiresAt, now),
-        );
-        expiration = window.setTimeout(
-          () => {
-            clearSession();
-            message.value = sessionEndedMessage;
-          },
-          sessionExpirationDelayMs(session.expiresAt, now),
-        );
+        armExpiration(session.expiresAt);
       } finally {
         password.value = "";
       }
     });
+  }
+
+  async function endSessionQuietly(): Promise<void> {
+    const current = profile.value;
+    try {
+      await createHttpGestaoPort(api).logout(current);
+    } catch {
+      // A sessão local termina mesmo se a revogação remota não confirmar.
+    } finally {
+      clearSession();
+    }
   }
 
   async function logout(): Promise<void> {
@@ -129,12 +160,33 @@ export function useConsoleSession(
       return;
     }
     await run(async () => {
+      const gestao = createHttpGestaoPort(api);
       try {
-        await api("/api/admin/logout", {});
+        const result = await gestao.logout(profile.value);
+        if (!result.remoteRevoked) {
+          message.value =
+            "Saída local concluída, revogação remota não confirmada. Entre novamente se precisar continuar.";
+        }
+      } catch {
+        message.value =
+          "Saída local concluída, revogação remota não confirmada. Entre novamente se precisar continuar.";
       } finally {
         clearSession();
       }
     });
+  }
+
+  async function switchProfile(next: LoginProfile): Promise<void> {
+    password.value = "";
+    const hasSession = logged.value || csrf.value !== "" || gestaoSession.value !== null;
+    if (!profileSwitchRequiresLogout(profile.value, next, hasSession)) {
+      profile.value = next;
+      return;
+    }
+    await run(async () => {
+      await endSessionQuietly();
+    });
+    profile.value = next;
   }
 
   onBeforeUnmount(() => {
@@ -152,6 +204,9 @@ export function useConsoleSession(
     knowledgeApi,
     login,
     logout,
+    switchProfile,
     clearSession,
+    profile,
+    gestaoSession,
   };
 }

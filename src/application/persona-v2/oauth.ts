@@ -24,6 +24,13 @@ import {
   type QueryLimits,
   type OperationLimits,
 } from "../../domain/persona-v2/execution-limits.js";
+import type { GestaoVinculoAuthorization } from "../../domain/persona-v2/gestao-authorization.js";
+import type { GestaoPersonaAuthorization } from "./gestao-persona-authorization.js";
+import type { PersonaManagement, PersonaManagementOfferItem } from "./gestao/persona-management.js";
+import {
+  personaOAuthSelection,
+  type PersonaManagementSelection,
+} from "./gestao/persona-oauth-selection.js";
 
 export const PERSONA_OAUTH_SCOPE = "se7e:persona";
 const MINUTE = 60_000;
@@ -54,6 +61,8 @@ export class PersonaOAuth {
     private readonly administrative?: (
       identity: ConsumerIdentity,
     ) => Promise<readonly AdministrativePermission[]>,
+    private readonly management?: GestaoPersonaAuthorization,
+    private readonly clientManagement?: Pick<PersonaManagement, "offer">,
   ) {}
 
   private allowed(row: PersonaOAuthRecord): void {
@@ -156,6 +165,8 @@ export class PersonaOAuth {
     permissions: Permissions;
     identity: ConsumerIdentity;
     redirectUri: string;
+    management: readonly GestaoVinculoAuthorization[];
+    clientManagement: readonly PersonaManagementOfferItem[];
   }> {
     const state = await this.repository.authentication(this.crypto.sha256Hex(bearer));
     if (!state) {
@@ -192,14 +203,31 @@ export class PersonaOAuth {
           administrative.includes(p),
         ),
       };
-      await tx.put({ ...row, identity, permissions, csrfHash: this.crypto.sha256Hex(nextCsrf) });
+      const clientManagement =
+        this.clientManagement && tx.gestaoVinculos
+          ? await this.clientManagement.offer(identity, tx.gestaoVinculos)
+          : [];
+      await tx.put({
+        ...row,
+        identity,
+        permissions,
+        csrfHash: this.crypto.sha256Hex(nextCsrf),
+        ...(clientManagement.length
+          ? { clientGrantIds: clientManagement.map((item) => item.grantId) }
+          : {}),
+      });
       await this.state(tx, identity);
+      const management = this.management
+        ? await this.management.offerForIdentity(identity, new Date(this.now()))
+        : [];
       return {
         csrf: nextCsrf,
         persona: current.persona.name,
         permissions,
         identity,
         redirectUri: row.binding.redirectUri,
+        management,
+        clientManagement,
       };
     });
   }
@@ -216,6 +244,9 @@ export class PersonaOAuth {
       administrative?: readonly AdministrativePermission[];
       queryLimits?: Partial<QueryLimits>;
       operationLimits?: Partial<OperationLimits>;
+      /** Omitted or unchecked = zero management. Never copied from permissions. */
+      management?: unknown;
+      clientManagement?: readonly PersonaManagementSelection[];
     } | null,
   ): Promise<string> {
     const existing = await this.store.record(this.crypto.sha256Hex(id));
@@ -288,11 +319,49 @@ export class PersonaOAuth {
         if (!permissionsContainedBy(permissions, state.token.permissions)) {
           throw new OAuthError("access_denied");
         }
+        if (this.management) {
+          try {
+            await this.management.confirmForIdentity(
+              row.identity,
+              selected.management,
+              new Date(this.now()),
+            );
+          } catch (error) {
+            if (error instanceof PersonaV2Error) {
+              throw new OAuthError("access_denied");
+            }
+            throw error;
+          }
+        }
         const grantId = this.crypto.randomId();
         const expiresAt = Math.min(
           this.now() + 30 * 86_400_000,
           state.token.expiresAt?.getTime() ?? Infinity,
         );
+        if (
+          selected.clientManagement !== undefined &&
+          (!Array.isArray(selected.clientManagement) || selected.clientManagement.length > 0)
+        ) {
+          if (!tx.gestaoVinculos || !this.clientManagement || !row.clientGrantIds)
+            throw new OAuthError("access_denied");
+          const current = await this.clientManagement.offer(row.identity, tx.gestaoVinculos);
+          const selection = personaOAuthSelection(
+            selected.clientManagement,
+            row.clientGrantIds,
+            current,
+            expiresAt,
+            this.now(),
+          );
+          await tx.gestaoVinculos.saveConsent({
+            id: grantId,
+            profile: "persona",
+            originatorKind: "persona_token",
+            originatorId: row.identity.tokenId,
+            originatorVersion: row.identity.tokenVersion,
+            selection,
+            expiresAt: new Date(expiresAt),
+          });
+        }
         await tx.grant(
           {
             id: grantId,
@@ -317,7 +386,9 @@ export class PersonaOAuth {
       } else {
         redirect.searchParams.set("error", "access_denied");
       }
-      await tx.put({ ...row, consumedAt: this.now() });
+      const consumed = { ...row, consumedAt: this.now() };
+      delete consumed.clientGrantIds;
+      await tx.put(consumed);
       await this.state(tx, row.identity);
       return redirect.href;
     });

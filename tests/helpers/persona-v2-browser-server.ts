@@ -85,6 +85,7 @@ export default async function startBrowserFixture(): Promise<() => Promise<void>
               : "fixture-b";
         return { accessToken: token, refreshToken: token };
       },
+      getClientProfile: async () => ({ clientId: "fixture-client", active: true }),
       refresh: async () => {
         throw new Error("Refresh não utilizado no harness.");
       },
@@ -191,6 +192,16 @@ export default async function startBrowserFixture(): Promise<() => Promise<void>
           },
         };
       },
+      executePublishedReads: async (input) =>
+        Promise.all(
+          input.reads.map((item) =>
+            hub.executeSql({
+              ...input,
+              ...item,
+              options: { maxRows: item.maxRows, timeoutMs: input.timeoutMs },
+            }),
+          ),
+        ),
       executeSql: async (input) => {
         const index = account(input.clientToken ?? "");
         if (input.database !== names[index + 1] || input.accessToken !== input.clientToken) {

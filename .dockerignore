@@ -8,4 +8,7 @@ coverage
 .cursor
 .vscode
 tests
+test-results
+playwright-report
+.local
 drizzle/meta

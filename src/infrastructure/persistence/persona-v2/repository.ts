@@ -2,6 +2,9 @@ import { randomUUID } from "node:crypto";
 import type { PhysicalQueryFence } from "../../../domain/ports/persona-query-reuse.port.js";
 import type { CryptoPort } from "../../../domain/ports/crypto.port.js";
 import { PostgresPersonaSecurity } from "./security.js";
+import { PostgresGestaoFonteStore } from "./gestao-fonte.js";
+import { PostgresGestaoVinculoStore } from "./gestao-vinculos.js";
+import { PostgresGestaoUserStore } from "./gestao-user.js";
 import { PostgresPersonaNotifications } from "./notifications.js";
 import { PostgresPersonaOAuthConnections } from "./oauth-connections.js";
 import { PostgresPersonaExternal } from "./external.js";
@@ -202,6 +205,9 @@ export class PostgresPersonaTransaction implements PersonaTransaction {
     );
   }
   readonly security: PostgresPersonaSecurity;
+  readonly gestaoFonte: PostgresGestaoFonteStore;
+  readonly gestaoVinculos: PostgresGestaoVinculoStore;
+  readonly gestaoUser: PostgresGestaoUserStore;
   readonly notifications: PostgresPersonaNotifications;
   readonly oauthConnections: PostgresPersonaOAuthConnections;
   readonly external: PostgresPersonaExternal;
@@ -214,6 +220,9 @@ export class PostgresPersonaTransaction implements PersonaTransaction {
     crypto?: CryptoPort,
   ) {
     this.security = new PostgresPersonaSecurity(client, crypto);
+    this.gestaoFonte = new PostgresGestaoFonteStore(client, this, crypto);
+    this.gestaoVinculos = new PostgresGestaoVinculoStore(client, crypto);
+    this.gestaoUser = new PostgresGestaoUserStore(client, crypto);
     this.notifications = new PostgresPersonaNotifications(client);
     this.oauthConnections = new PostgresPersonaOAuthConnections(client, crypto);
     this.external = new PostgresPersonaExternal(client, crypto);
@@ -381,6 +390,15 @@ export class PostgresPersonaTransaction implements PersonaTransaction {
           }
         : {}),
     };
+  }
+
+  async findOwnerById(id: string): Promise<Owner | null> {
+    const result = await this.client.query<{ hub_origin: string; hub_client_id: string }>(
+      "SELECT hub_origin,hub_client_id FROM responsavel WHERE id=$1",
+      [id],
+    );
+    const owner = result.rows[0];
+    return owner ? { id, hubOrigin: owner.hub_origin, hubClientId: owner.hub_client_id } : null;
   }
 
   async owner(hubOrigin: string, hubClientId: string): Promise<Owner> {
@@ -714,6 +732,7 @@ export class PostgresPersonaTransaction implements PersonaTransaction {
     );
     if (dependencies.rows[0]?.blocked || s.replacedBySourceId) throw conflict();
     try {
+      await this.gestaoFonte.deleteSourceClient(s.personaId, s.id);
       // All relational dependencies remain RESTRICT; no cascade and no external connection.
       const deleted = await this.client.query(
         `DELETE FROM fonte WHERE persona_id=$1 AND id=$2 AND authorization_version=$3 RETURNING id`,
@@ -837,6 +856,7 @@ export class PostgresPersonaTransaction implements PersonaTransaction {
         "OPERATION_CONFLICT",
         "Token mudou ou foi revogado. Recarregue antes de editar.",
       );
+    await this.security.invalidateManagementOriginator("persona_token", t.id, new Date());
     await this.client.query(
       "UPDATE oauth_concessao_v2 SET revoked_at=coalesce(revoked_at,now()) WHERE persona_id=$1 AND token_id=$2",
       [t.personaId, t.id],
@@ -915,6 +935,7 @@ export class PostgresPersonaTransaction implements PersonaTransaction {
     if (result.rowCount !== 1) {
       throw new PersonaV2Error("AUTHORIZATION_DENIED", "Token indisponível nesta persona.");
     }
+    await this.security.invalidateManagementOriginator("persona_token", tokenId, now);
     await this.client.query(
       "UPDATE oauth_concessao_v2 SET revoked_at=coalesce(revoked_at,$3) WHERE persona_id=$1 AND token_id=$2",
       [personaId, tokenId, now],

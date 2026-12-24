@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import AccessBearerSession from "./AccessBearerSession.vue";
 import AccessTokenTabs from "./AccessTokenTabs.vue";
+import GestaoPermissionsWorkspace from "./GestaoPermissionsWorkspace.vue";
 import { ACCESS_TOKEN_TAB_SECTIONS, type AccessTokenTab } from "./access-workspace";
 import ConfirmationDialog from "./ConfirmationDialog.vue";
 import ConnectionPanel from "./ConnectionPanel.vue";
@@ -14,6 +15,7 @@ import TokenManager from "./TokenManager.vue";
 import type { GrantPublication, Persona, Source } from "./model";
 import type { UncertainIssuance } from "./token-permissions";
 import { useTokenIssuance } from "./use-token-issuance";
+import type { GestaoPermissionClient } from "./use-gestao-permissions";
 
 const props = defineProps<{
   active: boolean;
@@ -26,6 +28,7 @@ const props = defineProps<{
   confirmDiscard: () => Promise<boolean>;
   run: (action: () => Promise<void>, form?: string) => Promise<void>;
   call: <T>(tool: string, args: unknown) => Promise<T>;
+  gestaoClient?: GestaoPermissionClient;
 }>();
 const bearer = defineModel<string>("bearer", { required: true });
 const uncertainIssuance = defineModel<Record<string, UncertainIssuance>>("uncertainIssuance", {
@@ -77,12 +80,36 @@ const {
 });
 const tokenTab = ref<AccessTokenTab>("list");
 const tokenGenerated = ref(false);
+const gestaoSecret = ref("");
+const gestaoSecretGenerated = ref(false);
 async function presentToken(value: string): Promise<void> {
   bearer.value = value;
   if (!value) return;
   tokenGenerated.value = true;
   await selectTokenTab("connect");
 }
+async function presentGestaoSecret(value: string): Promise<void> {
+  gestaoSecret.value = value;
+  if (!value) return;
+  gestaoSecretGenerated.value = true;
+  await selectTokenTab("connect");
+}
+const connectBearer = computed({
+  get: (): string => gestaoSecret.value || bearer.value,
+  set: (value: string): void => {
+    if (gestaoSecretGenerated.value || gestaoSecret.value) {
+      gestaoSecret.value = value;
+      if (!value) {
+        gestaoSecretGenerated.value = false;
+      }
+      return;
+    }
+    bearer.value = value;
+    if (!value) {
+      tokenGenerated.value = false;
+    }
+  },
+});
 watch(bearer, (value) => {
   if (!value) tokenGenerated.value = false;
 });
@@ -92,12 +119,14 @@ const oauthConnectionsDirty = ref(false);
 const oauthConnectionsKey = ref(0);
 const delegationDirty = ref(false);
 const delegationKey = ref(0);
+const gestaoPermissionsDirty = ref(false);
 const dirty = computed(
   () =>
     oauthConnectionsDirty.value ||
     issuanceDirty.value ||
     delegationDirty.value ||
-    tokenManagerDirty.value,
+    tokenManagerDirty.value ||
+    gestaoPermissionsDirty.value,
 );
 watch(dirty, (value) => emit("dirty", value), { immediate: true });
 onBeforeUnmount(() => {
@@ -173,8 +202,9 @@ async function selectTokenTab(
   <section class="access-page">
     <ConfirmationDialog v-if="confirmation" v-bind="confirmation" @answer="answer" />
     <p>
-      Controle os acessos desta persona. Cada token tem suas próprias permissões; conexões do
-      ChatGPT usam o consentimento autorizado.
+      Controle os acessos desta persona. Autorizar uma conta, emitir um token e conceder acesso a
+      fontes são decisões distintas. Cada token tem suas próprias permissões; conexões do ChatGPT
+      usam o consentimento autorizado.
     </p>
     <AccessTokenTabs :selected="tokenTab" @select="selectTokenTab" />
 
@@ -234,10 +264,9 @@ async function selectTokenTab(
       tabindex="-1"
     >
       <AccessBearerSession
-        v-model:bearer="bearer"
+        v-model:bearer="connectBearer"
         :disabled="disabled"
-        :generated="tokenGenerated"
-        @update:bearer="tokenGenerated = false"
+        :generated="gestaoSecretGenerated || tokenGenerated"
         @manage="selectTokenTab('list')"
         @create="selectTokenTab('new')"
         @status="emit('status', $event)"
@@ -254,6 +283,21 @@ async function selectTokenTab(
         />
       </details>
     </section>
+    <GestaoPermissionsWorkspace
+      v-if="active && gestaoClient"
+      v-show="tokenTab === 'new' || tokenTab === 'connections'"
+      :key="persona.id"
+      profile="cliente"
+      role="client"
+      :session-key="persona.id"
+      :busy="disabled"
+      :run="run"
+      :client="gestaoClient"
+      @dirty="gestaoPermissionsDirty = $event"
+      @lock="emit('lock', $event)"
+      @issued="presentGestaoSecret"
+    />
+
     <OAuthConnectionInfo
       v-if="active"
       v-show="tokenTab === 'chatgpt'"

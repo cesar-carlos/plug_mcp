@@ -804,6 +804,7 @@ const hubFixture = () => {
   };
   const hub: PlugServerGatewayPort = {
     login: vi.fn(async () => ({ accessToken: "jwt-b", refreshToken: "refresh-b" })),
+    getClientProfile: vi.fn(async () => ({ clientId: "client-b", active: true })),
     refresh: vi.fn(),
     requestAgentAccess: vi.fn(),
     putClientToken: vi.fn(),
@@ -839,6 +840,38 @@ const hubFixture = () => {
     },
   };
 };
+it("R017 recusa a rotação da fonte antes de enviar o cancelamento ao agente", async () => {
+  const f = hubFixture();
+  const lease = await f.gateway.authorize(trainingSource, [{ name: "orders", type: "table" }]);
+  const effect = vi.fn();
+  f.hub.cancelSql = async ({ beforeSend }) => {
+    f.rotate();
+    await beforeSend();
+    effect();
+    return true;
+  };
+  let cancel!: () => Promise<boolean>;
+  let resolve!: () => void;
+  const pending = new Promise<void>((done) => {
+    resolve = done;
+  });
+  vi.mocked(f.hub.executeSql).mockImplementationOnce(async () => {
+    await pending;
+    return { columns: ["id"], rows: [] };
+  });
+  const run = lease.execute("SELECT id FROM orders", {}, { maxRows: 5 }, undefined, (dispatch) => {
+    cancel = () => dispatch(async () => undefined);
+    return () => undefined;
+  });
+  try {
+    await vi.waitFor(() => expect(f.hub.executeSql).toHaveBeenCalledOnce());
+    await expect(cancel()).rejects.toMatchObject({ code: "STALE_AUTHORIZATION" });
+    expect(effect).not.toHaveBeenCalled();
+  } finally {
+    resolve();
+    await run;
+  }
+});
 it.each(["SELECT\n  ", "select\r\n", "SELECT\t"])(
   "envia ranking multilinha com separador aceito pelo agente (%j)",
   async (prefix) => {

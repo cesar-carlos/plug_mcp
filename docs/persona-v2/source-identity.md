@@ -16,6 +16,11 @@ confere token vigente, vínculo ao agentId e banco obrigatório da policy; reval
 token e configuração após a descoberta. Não há SQL fornecido pelo consumidor,
 consulta de dados de negócio, DML, DDL ou concessão implícita de leitura.
 
+A prévia de cadastro de gestão compara o Client observado ao esperado antes de
+gravar. Tipos e exemplos estão em
+[interfaces P00](../features/gestao-plug-server/interfaces.md). Identidade física
+igual não autoriza trocar a conta. M04 implementa a verificação.
+
 Saída estrita: `contractVersion`, `database`, `dialect`, `identityHash`,
 `identityKind`, `engineVersion`, `verifiedAt`. O motor vem dos metadados DBMS da
 conexão, não do nome do driver configurado. Dialeto desconhecido é recusado.

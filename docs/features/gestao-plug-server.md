@@ -2,21 +2,27 @@
 
 O usuário deve conseguir administrar todos os recursos da API do `plug_server` pelo `plug_mcp`, sem abrir um segundo painel de administração. A primeira entrega conecta uma base de ponta a ponta. A entrega completa exige evidência de **cada operação HTTP e de cada método RPC**. Um item sem suporte ainda é uma pendência, mesmo que o botão já exista.
 
-**Referência para os agentes de implementação.** As etapas são propostas. Os nomes de rotas, ferramentas e estruturas internas podem mudar no acordo de interfaces. Antes de começar, conferir as revisões dos projetos e o contrato da instalação quando a tarefa envolver o agente. Este documento não altera capacidades ativas nem autoriza publicação.
+Para dar continuidade ao trabalho, use o [índice de implementação por tarefa](gestao-plug-server/README.md).
+Antes de distribuir trabalho, confirme a [integração local e as lacunas de validação](gestao-plug-server/progresso.md#consolidação-local-de-24-de-dezembro-de-2026).
+Este plano descreve o escopo desejado. Os contratos e pontos de entrada das fichas identificam o que já foi implementado. Nenhum deles autoriza publicação.
 
 ## Onde começar
 
-| Documento                                                       | Uso                                                                                                             |
-| --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| [Tarefas e dependências](gestao-plug-server/tarefas.md)         | Distribuir trabalho em paralelo, coordenar arquivos comuns e integrar os resultados. Começar por `P00`.         |
-| [Mapa da API e dos comandos](gestao-plug-server/api.md)         | Localizar a operação, a tela, a participação da IA, o responsável e o resultado a provar.                       |
-| [Contratos e fluxos](gestao-plug-server/contratos.md)           | Conferir identidade, autorizações, estados, gravações, armazenamento e compatibilidade.                         |
-| [Validação e ativação](gestao-plug-server/validacao.md)         | Planejar testes isolados, conferir cobertura e preparar a reversão.                                             |
-| [Simulação local da conexão](gestao-plug-server/simulacao.html) | Explorar aprovação, espera, conta errada, revogação, perda de resposta e cadastro existente, sem acesso à rede. |
+| Documento                                                       | Uso                                                                                                                                   |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| [Tarefas e dependências](gestao-plug-server/tarefas.md)         | Distribuir trabalho em paralelo, coordenar arquivos comuns e integrar os resultados. Conferir o acordo de `P00` se a interface mudar. |
+| [Progresso da orquestração](gestao-plug-server/progresso.md)    | Quadro único de estado, evidências e revisões. Só o coordenador atualiza.                                                             |
+| [Mapa da API e dos comandos](gestao-plug-server/api.md)         | Localizar a operação, a tela, a participação da IA, o responsável e o resultado a provar.                                             |
+| [Contratos e fluxos](gestao-plug-server/contratos.md)           | Conferir identidade, autorizações, estados, gravações, armazenamento e compatibilidade.                                               |
+| [Validação e ativação](gestao-plug-server/validacao.md)         | Planejar testes isolados, conferir cobertura e preparar a reversão.                                                                   |
+| [Interfaces P00](gestao-plug-server/interfaces.md)              | Tipos, exemplos, inventário gerado e pontos de registro das frentes da onda 1.                                                        |
+| [Simulação local da conexão](gestao-plug-server/simulacao.html) | Explorar aprovação, espera, conta errada, revogação, perda de resposta e cadastro existente, sem acesso à rede.                       |
 
-Leia primeiro as [orientações do projeto](../../AGENTS.md), as regras do repositório em que for trabalhar e os contratos de [console](../persona-v2/console.md), [fontes](../persona-v2/onboarding.md), [identidade](../persona-v2/source-identity.md) e [OAuth](../persona-v2/oauth.md). Registre qualquer divergência entre a proposta e os contratos ativos antes de habilitar uma capacidade.
+Confira as [orientações globais](../../AGENTS.md) e as regras do repositório afetado.
+Use apenas as linhas do inventário, os contratos e os cenários aplicáveis à mudança.
+Se o comportamento divergir do contrato, registre a diferença antes de habilitar a capacidade.
 
-**Ordem de trabalho.** Fixar as interfaces em `P00`. Em seguida, distribuir `H01`, `M01`, `M02`, `W01`, `W02` e `Q01` entre os agentes disponíveis. Demonstrar o fluxo real no navegador em `I01` e a continuidade pela IA em `I02`. A [tabela de dependências](gestao-plug-server/tarefas.md#dependências-obrigatórias) separa essas entregas do fechamento completo em `I03`.
+As interfaces iniciais de `P00` já foram definidas. Confira a [dependência da tarefa](gestao-plug-server/tarefas.md#dependências-obrigatórias) antes de retomar uma pendência. A validação de navegador em `I01`, a continuidade pela IA em `I02` e o fechamento de cobertura em `I03` exigem evidências distintas.
 
 ## Decisões de produto
 

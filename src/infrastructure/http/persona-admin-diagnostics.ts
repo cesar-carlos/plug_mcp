@@ -3,8 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { OutgoingHttpHeaders, OutgoingHttpHeader } from "node:http";
 import type { LoggerPort } from "../../domain/ports/logger.port.js";
 import {
-  ADMIN_JSON_BYTES,
-  TOKEN_JSON_BYTES,
+  adminBodyLimitBytes,
   isTokenWritePath,
 } from "../../domain/persona-v2/admin-request-limits.js";
 
@@ -19,6 +18,8 @@ function routeLabel(req: Request): string {
   )
     return "admin.skill.publication";
   if (/^\/api\/admin\/personas(?:\/|$)/i.test(req.path)) return "admin.personas";
+  if (/^\/api\/admin\/contas(?:\/|$)/i.test(req.path)) return "admin.accounts";
+  if (/^\/api\/gestao(?:\/|$)/i.test(req.path)) return "gestao.session";
   if (/^\/api\/admin(?:\/|$)/i.test(req.path)) return "admin.other";
   if (/^\/mcp(?:\/|$)/i.test(req.path)) return "mcp";
   if (/^\/(?:oauth|\.well-known)(?:\/|$)/i.test(req.path)) return "oauth";
@@ -58,8 +59,8 @@ export function adminRequestDiagnostics(
     const requestId = randomUUID();
     const route = routeLabel(req);
     const oauth = route === "oauth" ? oauthEndpoint(req.path) : undefined;
-    const administrative = /^\/api\/admin(?:\/|$)/i.test(req.path);
-    const limitBytes = isTokenWritePath(req.path, req.method) ? TOKEN_JSON_BYTES : ADMIN_JSON_BYTES;
+    const administrative = /^\/api\/(?:admin|gestao)(?:\/|$)/i.test(req.path);
+    const limitBytes = adminBodyLimitBytes(req.path, req.method);
     res.setHeader("X-Request-ID", requestId);
     res.setHeader("Cache-Control", "no-store");
     // Ignore caller IDs. Preserve an ID already assigned by the failing subsystem.

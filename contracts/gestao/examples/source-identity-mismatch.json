@@ -1,0 +1,30 @@
+{
+  "id": "source-identity-mismatch",
+  "description": "Identidade física distinta da esperada; hash igual não autoriza trocar a conta.",
+  "previa": {
+    "attemptId": "99999999-9999-4999-8999-999999999903",
+    "personaId": "55555555-5555-4555-8555-555555555555",
+    "expectedClientId": "22222222-2222-4222-8222-222222222222",
+    "observedClientId": "22222222-2222-4222-8222-222222222222",
+    "agentId": "44444444-4444-4444-8444-444444444444",
+    "database": "VENDAS",
+    "dialect": "mssql",
+    "identityHash": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+    "revision": 2,
+    "estado": "identity_mismatch",
+    "existingSourceId": null
+  },
+  "resultado": {
+    "attemptId": "99999999-9999-4999-8999-999999999903",
+    "sourceId": null,
+    "committed": false,
+    "responseLost": false,
+    "nextAction": "nenhuma"
+  },
+  "error": {
+    "code": "GESTAO_VALIDATION",
+    "httpStatus": 409,
+    "supportId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2",
+    "retry": false
+  }
+}

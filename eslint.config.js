@@ -13,7 +13,16 @@ import prettierConfig from "eslint-config-prettier";
  */
 export default tseslint.config(
   {
-    ignores: ["dist/**", "node_modules/**", "coverage/**", "drizzle/**", "web/**"],
+    ignores: [
+      "dist/**",
+      "node_modules/**",
+      "coverage/**",
+      "drizzle/**",
+      "web/**",
+      "test-results/**",
+      "playwright-report/**",
+      ".local/**",
+    ],
   },
   eslint.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,
@@ -25,10 +34,7 @@ export default tseslint.config(
           allowDefaultProject: [
             "eslint.config.js",
             "vitest.config.ts",
-            "vitest.live.config.ts",
-            "vitest.persona-v2.config.ts",
-            "playwright.persona-v2.config.ts",
-            "playwright.persona-ui.config.ts",
+            "playwright.config.ts",
             "drizzle.config.ts",
           ],
         },

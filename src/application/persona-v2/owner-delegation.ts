@@ -9,6 +9,7 @@ import { assertConsumer } from "../../domain/persona-v2/authorization.js";
 import type { PersonaAdministration } from "./administration.js";
 import { canonicalJson } from "../../domain/persona-v2/catalog.js";
 import { delegatedPermissionsSchema } from "../../domain/persona-v2/administrative-permissions.js";
+import { assertNoAccountManagementInAdministrative } from "../../domain/persona-v2/gestao-authorization.js";
 export interface DelegationStatus {
   administrative: readonly AdministrativePermission[];
   version: number;
@@ -45,6 +46,7 @@ export class PersonaOwnerDelegation {
     administrative: readonly AdministrativePermission[] = ["gerenciar_fontes"],
   ): Promise<DelegationStatus> {
     const selected = delegatedPermissionsSchema.parse(administrative).sort();
+    assertNoAccountManagementInAdministrative(selected);
     const session = await this.admin.validateSession(sessionId);
     const before = await this.status(sessionId, personaId);
     if (before.version !== expectedVersion)

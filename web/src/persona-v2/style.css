@@ -1739,6 +1739,121 @@ progress::-webkit-progress-value {
     justify-content: center;
   }
 }
+.login-profile {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  margin: 0 0 18px;
+  display: grid;
+  gap: 8px;
+}
+.login-profile legend {
+  padding: 0 4px;
+  font-weight: 650;
+}
+.login-profile-option {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  min-height: 44px;
+  margin: 0;
+  padding: 8px;
+  border-radius: 10px;
+}
+.login-profile-option:has(input:focus-visible) {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.login-profile-option strong,
+.login-profile-option .field-help {
+  display: block;
+}
+.login-public-links {
+  margin-top: 18px;
+}
+.acting-context {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--panel-3);
+}
+.acting-profile {
+  display: inline-block;
+  margin-right: 8px;
+  font-weight: 700;
+}
+.gestao-workspace,
+.request-card,
+.account-card,
+.source-assistant-mount,
+.public-review {
+  display: grid;
+  gap: 12px;
+}
+.request-card,
+.account-card,
+.source-assistant-mount {
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.account-list,
+.agent-list,
+.inbox-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.account-card {
+  width: 100%;
+  text-align: start;
+  min-height: 44px;
+}
+.request-filters {
+  display: grid;
+  gap: 12px;
+  margin: 0 0 16px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.request-actions,
+.copyable-id {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.copyable-id code {
+  background: var(--code-bg);
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+.additional-account-form {
+  display: grid;
+  gap: 12px;
+}
+.public-review-view {
+  grid-template-columns: minmax(0, 1fr);
+}
+.public-review {
+  width: min(100%, 560px);
+  margin: auto;
+  padding: 32px 16px;
+}
+@media (max-width: 760px) {
+  .request-filters,
+  .request-actions,
+  .copyable-id,
+  .acting-context {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
 @media (prefers-reduced-motion: no-preference) {
   button,
   a,

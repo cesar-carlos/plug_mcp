@@ -2,10 +2,31 @@
 import { computed, nextTick, ref, watch, onBeforeUnmount } from "vue";
 import AccessWorkspace from "./AccessWorkspace.vue";
 import CatalogWorkspace from "./CatalogWorkspace.vue";
+import GestaoManagementAccess from "./GestaoManagementAccess.vue";
 import { vFormFeedback } from "./form-feedback";
 import ListSearch from "./ListSearch.vue";
-import { useRoute } from "vue-router";
-import { consoleAreas, type ConsoleArea } from "./navigation";
+import { RouterLink, useRoute, useRouter } from "vue-router";
+import { gestaoSurfaceAfterSession, readManagementAvailability } from "./console-navigation";
+import { consoleAreas, navigationGroupsFor, type ConsoleArea } from "./navigation";
+import type { AccessRequest } from "./gestao/types";
+import PersonaAccounts from "./gestao/PersonaAccounts.vue";
+import { matchesOwnerReview, readOwnerReview, type OwnerReview } from "./gestao/owner-review";
+import AccountsWorkspace from "./gestao/AccountsWorkspace.vue";
+import ActingContext from "./gestao/ActingContext.vue";
+import AgentsWorkspace from "./gestao/AgentsWorkspace.vue";
+import DecisionDialog from "./gestao/DecisionDialog.vue";
+import InboxWorkspace from "./gestao/InboxWorkspace.vue";
+import ServiceWorkspace from "./gestao/ServiceWorkspace.vue";
+import ProfileWorkspace from "./gestao/ProfileWorkspace.vue";
+import ProfileMaintenance from "./gestao/ProfileMaintenance.vue";
+import AgentMaintenance from "./gestao/AgentMaintenance.vue";
+import PublicAccessReview from "./gestao/PublicAccessReview.vue";
+import { createHttpGestaoPort } from "./gestao/adapter";
+import {
+  httpGestaoOwnerTokenClient,
+  httpGestaoPersonaEntriesClient,
+} from "./http-gestao-permissions";
+import { useGestaoConsole } from "./gestao/use-gestao-console";
 import GuidedSetupBanner from "./GuidedSetupBanner.vue";
 import { usePersonaProgress } from "./use-persona-progress";
 import UiIcon from "./UiIcon.vue";
@@ -30,6 +51,12 @@ import { useConsolePersona, type ConsolePersonaHooks } from "./use-console-perso
 import { useConsoleQuery } from "./use-console-query";
 import { useConsoleRun } from "./use-console-run";
 import { useConsoleSession, type ConsoleSessionWorkspace } from "./use-console-session";
+import {
+  writeSourceConnectionHandoff,
+  clearSourceConnectionHandoff,
+  readSourceConnectionHandoff,
+  type SourceConnectionContext,
+} from "./source-connection";
 import { useConsoleSources } from "./use-console-sources";
 import { useConsoleTraining } from "./use-console-training";
 import { useImportedDraftFocus } from "./use-imported-draft-focus";
@@ -38,14 +65,19 @@ import { ContextRequests, type Publication } from "./model";
 const requests = new ContextRequests();
 const knowledgeRequests = new ContextRequests();
 const route = useRoute();
-const area = computed(() => (route.name ?? "personas") as ConsoleArea);
+const router = useRouter();
+const isPublicReview = computed(() => route.name === "public-review");
+const area = computed(() => {
+  const name = String(route.name ?? "personas");
+  return (consoleAreas.some((item) => item.id === name) ? name : "personas") as ConsoleArea;
+});
 function focusContent() {
   document.getElementById("console-content")?.focus();
 }
 watch(
-  area,
-  (value) => {
-    document.title = `${consoleAreas.find((item) => item.id === value)?.label ?? "Console"} — Se7e`;
+  [area, isPublicReview],
+  ([value, publicReview]) => {
+    document.title = `${publicReview ? "Revisão de acesso" : (consoleAreas.find((item) => item.id === value)?.label ?? "Console")} — Se7e`;
   },
   { immediate: true },
 );
@@ -120,11 +152,15 @@ const {
   email,
   password,
   expiresSoon,
+  csrf,
   api,
   knowledgeApi,
   login,
   logout,
+  switchProfile,
   clearSession: endSession,
+  profile,
+  gestaoSession,
 } = useConsoleSession(
   run,
   message,
@@ -135,6 +171,153 @@ const {
   sessionWorkspace,
 );
 clearSession = endSession;
+const gestaoPort = createHttpGestaoPort(api);
+const management = ref<Awaited<ReturnType<typeof readManagementAvailability>>>({
+  available: false,
+  ownerTokens: false,
+});
+watch(
+  logged,
+  async (active, _previous, cleanup) => {
+    if (active && management.value.available) return;
+    let valid = true;
+    cleanup(() => {
+      valid = false;
+    });
+    management.value = { available: false, ownerTokens: false };
+    const availability = await readManagementAvailability();
+    if (valid) management.value = availability;
+  },
+  { immediate: true },
+);
+const ownerTokens = computed(() => management.value.ownerTokens);
+
+const gestao = useGestaoConsole(gestaoPort, run, profile, logged);
+const ownerReview = ref<OwnerReview | null>(null);
+watch(
+  () => route.fullPath,
+  () => {
+    if (route.name !== "inbox") {
+      ownerReview.value = null;
+      return;
+    }
+    const parsed = readOwnerReview(route.query);
+    if (!parsed) return;
+    if (!logged.value) profile.value = "management";
+    ownerReview.value = parsed;
+    void router.replace({ name: "inbox" });
+  },
+  { immediate: true },
+);
+watch(logged, (active) => {
+  if (!active || profile.value !== "management") ownerReview.value = null;
+});
+function beginInboxDecision(item: AccessRequest, decision: "approve" | "reject") {
+  const ref = ownerReview.value;
+  if (ref && (!management.value.ownerPrepareDecision || !matchesOwnerReview(item, ref))) return;
+  gestao.beginDecision(item, decision, ref?.kind === "ready" ? ref.review : undefined);
+}
+async function answerDecision(confirmed: boolean) {
+  if (!confirmed) return gestao.cancelDecision();
+  if (busy.value) return;
+  const intent = gestao.state.pendingDecision;
+  if (intent?.review) {
+    const link = ownerReview.value;
+    if (
+      link?.kind !== "ready" ||
+      link.review !== intent.review ||
+      !management.value.ownerPrepareDecision ||
+      !gestao.state.inboxPage?.items.some((item) => matchesOwnerReview(item, link))
+    )
+      return gestao.cancelDecision();
+    ownerReview.value = { kind: "sent" };
+  }
+  await gestao.confirmDecision();
+}
+const gestaoTokenClient = computed(() =>
+  httpGestaoOwnerTokenClient(
+    api,
+    () => ({
+      id: gestaoSession.value?.actor.id ?? "",
+      agentIds: gestao.state.inboxPage?.items.map((item) => item.agentId) ?? [],
+    }),
+    management.value.ownerReadOnly,
+    management.value.ownerPrepareDecision,
+  ),
+);
+watch(gestaoSession, (session) => {
+  if (session) {
+    gestao.applySession(session);
+  } else {
+    gestao.reset();
+  }
+});
+watch([logged, profile], ([isLogged, currentProfile]) => {
+  const surface = gestaoSurfaceAfterSession({
+    logged: isLogged,
+    profile: currentProfile,
+    sessionProfile: gestaoSession.value?.profile ?? null,
+  });
+  if (surface === "none") {
+    return;
+  }
+  if (surface === "inbox") {
+    void gestao.loadInbox(true);
+    if (gestao.state.publicReview) {
+      void router.push({ name: "public-review" });
+      return;
+    }
+    if (!isPublicReview.value) {
+      void router.push({ name: "inbox" });
+    }
+    return;
+  }
+  if (gestaoSession.value?.managementAvailable) void gestao.loadClientSurface(true);
+});
+const publicReviewLogin = ref(false);
+watch(isPublicReview, (open) => {
+  if (open) {
+    return;
+  }
+  publicReviewLogin.value = false;
+  gestao.clearPublicReview();
+});
+watch(logged, (isLogged) => {
+  if (isLogged) {
+    publicReviewLogin.value = false;
+  }
+});
+function requestManagementLogin(): void {
+  publicReviewLogin.value = true;
+  gestao.discardInFlight();
+  void switchProfile("management");
+}
+watch(
+  () => route.query.codigo ?? route.query.code,
+  (code) => {
+    if (!isPublicReview.value) {
+      return;
+    }
+    const value = Array.isArray(code) ? code[0] : code;
+    if (typeof value === "string" && value) {
+      gestao.clearPublicCodeFromLocation();
+      void gestao.openPublicReview(value);
+    }
+  },
+  { immediate: true },
+);
+const navGroups = computed(() =>
+  navigationGroupsFor(
+    logged.value && gestaoSession.value?.managementAvailable ? profile.value : null,
+    ownerTokens.value,
+  ),
+);
+watch(
+  () => [gestao.state.additionalPassword, gestao.state.pendingDecision] as const,
+  ([secret, decision]) => {
+    gestao.dirty.value = Boolean(secret) || Boolean(decision);
+  },
+);
 const personaHooks: ConsolePersonaHooks = {
   syncQueryPublications() {
     return;
@@ -192,6 +375,14 @@ const {
   settingsDirty,
   personaHooks,
 );
+const gestaoPersonaEntriesClient = computed(() =>
+  ownerTokens.value &&
+  !management.value.ownerReadOnly &&
+  persona.value &&
+  gestaoSession.value?.ownerAccount
+    ? httpGestaoPersonaEntriesClient(api, persona.value.id)
+    : undefined,
+);
 Object.assign(sessionWorkspace, {
   personaSearch,
   uncertainIssuance,
@@ -220,6 +411,10 @@ watch(
   { immediate: true },
 );
 const {
+  allowCancellation,
+  canCancel,
+  cancellationStatus,
+  cancelQuery,
   queryPage,
   queryPageSize,
   submittedFilters,
@@ -293,6 +488,10 @@ const {
   busy,
   dialogOpen,
 );
+const connectionContext = ref<SourceConnectionContext>();
+const resumeAttemptId = computed(() =>
+  typeof route.query.tentativa === "string" ? route.query.tentativa : undefined,
+);
 const {
   sourceForm,
   sourceReplacement,
@@ -314,11 +513,115 @@ const {
   saveSource,
   reloadSource,
   deleteSource,
-} = useConsoleSources(sources, api, run, confirmDiscard, load, path, message, () => {
-  preview.value = undefined;
-  confirmed.value = false;
-  result.value = undefined;
-});
+  sourceConnection,
+} = useConsoleSources(
+  sources,
+  api,
+  run,
+  confirmDiscard,
+  load,
+  path,
+  message,
+  () => {
+    preview.value = undefined;
+    confirmed.value = false;
+    result.value = undefined;
+  },
+  {
+    context: connectionContext,
+    resumeAttemptId: () => resumeAttemptId.value,
+    personaId: () => personaId.value,
+  },
+);
+watch(
+  [logged, personaId],
+  ([isLogged, id], previous) => {
+    if (!isLogged) {
+      connectionContext.value = undefined;
+      if (previous?.[0] && typeof window !== "undefined") {
+        clearSourceConnectionHandoff(window.sessionStorage);
+      }
+      return;
+    }
+    const handoff =
+      typeof window === "undefined"
+        ? undefined
+        : readSourceConnectionHandoff(window.sessionStorage);
+    connectionContext.value = handoff && (!id || handoff.personaId === id) ? handoff : undefined;
+  },
+  { immediate: true },
+);
+const {
+  draft: connectionDraft,
+  holder: connectionHolder,
+  sessionKind: connectionSessionKind,
+  attempt: connectionAttempt,
+  preview: connectionPreview,
+  phase: connectionPhase,
+  savedSource: connectionSavedSource,
+  canConfirm: connectionCanConfirm,
+  requestPreview,
+  confirmRegistration,
+  checkResult,
+  openSavedSource,
+  switchSessionKind,
+} = sourceConnection;
+async function startApprovedSource(request: AccessRequest) {
+  const selected = persona.value;
+  const account = gestao.actingAccount.value;
+  const clientId =
+    account?.clientId ?? (account?.role === "owner" ? gestaoSession.value?.actor.id : undefined);
+  if (
+    !selected?.active ||
+    !clientId ||
+    !account ||
+    account.status !== "active" ||
+    request.accountRef !== account.accountRef ||
+    request.status !== "approved" ||
+    !request.currentAccess ||
+    request.revision < 1
+  ) {
+    message.value =
+      "Selecione uma persona ativa e confira a autorização da conta antes de conectar a base.";
+    return;
+  }
+  const context: SourceConnectionContext = {
+    personaId: selected.id,
+    personaName: selected.name,
+    accountRef: account.accountRef,
+    accountLabel: account.displayName,
+    expectedClientId: clientId,
+    agentId: request.agentId,
+    agentName: request.agentName,
+    requestId: request.requestId,
+    requestRevision: String(request.revision),
+    accessState: "approved",
+    holderDistinct: account.role === "additional",
+  };
+  if (await router.push({ name: "sources" })) return;
+  if (
+    personaId.value !== selected.id ||
+    gestao.actingAccount.value?.accountRef !== account.accountRef
+  )
+    return;
+  connectionContext.value = context;
+  sourceOpen.value = true;
+  try {
+    writeSourceConnectionHandoff(window.sessionStorage, context);
+  } catch {
+    message.value =
+      "A conexão pode continuar nesta aba, mas a retomada após recarregar está indisponível.";
+  }
+}
+watch(
+  () => gestao.state.actingAccountRef,
+  (next, previous) => {
+    if (previous && next !== previous && connectionContext.value) {
+      connectionContext.value = undefined;
+      clearSourceConnectionHandoff(window.sessionStorage);
+    }
+  },
+);
 async function openFirstSource() {
   if (area.value !== "sources" || busy.value || !persona.value?.active) return;
   if (sources.value.length) {
@@ -398,6 +701,10 @@ bindDiscard({
   personaForm,
   personaIconFile,
   knowledgeRequests,
+  managementDirty: gestao.dirty,
+  ownerTokens,
+  profile,
+  discardManagement: gestao.discardInFlight,
 } satisfies ConsoleDiscardBindings);
 onBeforeUnmount(() => {
   clearAttachment();
@@ -412,10 +719,78 @@ onBeforeUnmount(() => {
       >Pular para o conteúdo</a
     >
     <DiscardDialog v-if="dialogOpen" @answer="answerDiscard" />
+    <DecisionDialog
+      v-if="gestao.state.pendingDecision"
+      :account-name="
+        gestao.state.inboxPage?.items.find(
+          (item) => item.requestId === gestao.state.pendingDecision?.requestId,
+        )?.accountName ??
+        gestao.state.publicReview?.accountName ??
+        ''
+      "
+      :agent-name="
+        gestao.state.inboxPage?.items.find(
+          (item) => item.requestId === gestao.state.pendingDecision?.requestId,
+        )?.agentName ??
+        gestao.state.publicReview?.agentName ??
+        ''
+      "
+      :decision="gestao.state.pendingDecision?.decision ?? 'approve'"
+      :revision="gestao.state.pendingDecision?.expectedRevision ?? 0"
+      @answer="answerDecision"
+    />
+    <PublicAccessReview
+      v-if="isPublicReview && !(publicReviewLogin && !logged)"
+      :review="gestao.state.publicReview"
+      :busy="busy"
+      :error="error"
+      :logged-management="logged && profile === 'management'"
+      @approve="
+        gestao.beginDecision(
+          {
+            requestId: gestao.state.publicReview?.roundRef ?? '',
+            publicRoundRef: gestao.state.publicReview?.roundRef ?? '',
+            revision: gestao.state.publicReview?.revision ?? 0,
+            accountRef: '',
+            accountName: gestao.state.publicReview?.accountName ?? '',
+            agentId: '',
+            agentName: gestao.state.publicReview?.agentName ?? '',
+            status: 'pending',
+            deadlineAt: gestao.state.publicReview?.deadlineAt ?? null,
+            resendAfter: null,
+            currentAccess: false,
+            outcome: null,
+          },
+          'approve',
+        )
+      "
+      @reject="
+        gestao.beginDecision(
+          {
+            requestId: gestao.state.publicReview?.roundRef ?? '',
+            publicRoundRef: gestao.state.publicReview?.roundRef ?? '',
+            revision: gestao.state.publicReview?.revision ?? 0,
+            accountRef: '',
+            accountName: gestao.state.publicReview?.accountName ?? '',
+            agentId: '',
+            agentName: gestao.state.publicReview?.agentName ?? '',
+            status: 'pending',
+            deadlineAt: gestao.state.publicReview?.deadlineAt ?? null,
+            resendAfter: null,
+            currentAccess: false,
+            outcome: null,
+          },
+          'reject',
+        )
+      "
+      @login="requestManagementLogin"
+    />
     <ConsoleLogin
-      v-if="!logged"
+      v-else-if="!logged"
       v-model:email="email"
       v-model:password="password"
+      v-model:profile="profile"
+      :management-available="management.available"
       :busy="busy"
       :message="message"
       :error="error"
@@ -424,7 +799,8 @@ onBeforeUnmount(() => {
     <div v-else class="console-layout">
       <ConsoleNav
         :area="area"
-        :next-step-area="guidedSetup.nextStep.value?.area"
+        :groups="navGroups"
+        :next-step-area="profile === 'client' ? guidedSetup.nextStep.value?.area : undefined"
         :busy="busy"
         :expanded="menuOpen"
         @toggle="menuOpen = !menuOpen"
@@ -437,6 +813,13 @@ onBeforeUnmount(() => {
           </h2>
           <ThemeSelect />
         </header>
+        <ActingContext
+          :label="gestao.actingLabel.value"
+          :profile="profile"
+          :owner-name="gestao.ownerAccount.value?.displayName ?? ''"
+          :acting-name="gestao.actingAccount.value?.displayName ?? ''"
+          :additional="gestao.actingAccount.value?.role === 'additional'"
+        />
         <p v-if="message" role="status" class="success">{{ message }}</p>
         <p v-if="busy" role="status" class="notice processing-status">
           Processando solicitação… Aguarde a confirmação antes de repetir a ação.
@@ -455,7 +838,7 @@ onBeforeUnmount(() => {
           </ul>
         </div>
         <div class="context-toolbar">
-          <fieldset :disabled="busy" class="switcher">
+          <fieldset v-if="profile === 'client'" :disabled="busy" class="switcher">
             <label
               ><UiIcon name="personas" />Persona<select :value="personaId" @change="choosePersona">
                 <option value="">Selecione uma persona</option>
@@ -475,7 +858,7 @@ onBeforeUnmount(() => {
           <ConsoleHelp />
         </div>
         <CatalogWorkspace
-          v-if="area === 'catalog'"
+          v-if="profile === 'client' && area === 'catalog'"
           :knowledge-key="knowledgeKey"
           :api="knowledgeApi"
           :confirm-discard="confirmDiscard"
@@ -484,7 +867,19 @@ onBeforeUnmount(() => {
           @lock="busy = $event"
           @open-draft="openImportedDraft"
         />
-        <p v-if="!personaId && area !== 'personas' && area !== 'catalog'" class="empty-context">
+        <p
+          v-if="
+            profile === 'client' &&
+            !personaId &&
+            area !== 'personas' &&
+            area !== 'catalog' &&
+            area !== 'accounts' &&
+            area !== 'agents' &&
+            area !== 'gestao-profile' &&
+            area !== 'tokens'
+          "
+          class="empty-context"
+        >
           {{
             personas.length
               ? "Selecione uma persona acima para acessar suas bases, treinamentos e permissões."
@@ -492,8 +887,34 @@ onBeforeUnmount(() => {
           }}
           <RouterLink :to="{ name: 'personas' }">Ir para Personas</RouterLink>
         </p>
+        <GestaoManagementAccess
+          v-if="
+            ownerTokens && logged && profile === 'management' && !personaId && area === 'tokens'
+          "
+          v-show="area === 'tokens'"
+          :active="area === 'tokens'"
+          :busy="busy"
+          :run="run"
+          :client="gestaoTokenClient"
+          :read-only="management.ownerReadOnly"
+          :prepare-decision="management.ownerPrepareDecision"
+          :oauth="management.ownerOAuth"
+          :api="api"
+          @dirty="tokenDirty = $event"
+          @lock="busy = $event"
+          @status="message = $event"
+        />
         <GuidedSetupBanner
-          v-if="persona?.active && area !== 'overview' && area !== 'personas' && area !== 'catalog'"
+          v-if="
+            profile === 'client' &&
+            persona?.active &&
+            area !== 'overview' &&
+            area !== 'personas' &&
+            area !== 'catalog' &&
+            area !== 'accounts' &&
+            area !== 'agents' &&
+            area !== 'gestao-profile'
+          "
           :key="persona.id"
           v-model:open="guidedSetupOpen"
           :loading="guidedSetup.loading.value"
@@ -504,7 +925,101 @@ onBeforeUnmount(() => {
           @reload="guidedSetup.load()"
           @sources="openFirstSource"
         />
+        <AccountsWorkspace
+          v-if="profile === 'client' && area === 'accounts'"
+          v-model:email="gestao.state.additionalEmail"
+          v-model:password="gestao.state.additionalPassword"
+          :accounts="gestao.state.accounts"
+          :acting-account-ref="gestao.state.actingAccountRef"
+          :owner-name="gestao.ownerAccount.value?.displayName ?? ''"
+          :unavailable="gestao.state.unavailable"
+          :busy="busy"
+          @switch="gestao.switchActingAccount"
+          @authenticate="gestao.authenticateAdditional"
+        />
+        <PersonaAccounts
+          v-if="profile === 'client' && area === 'accounts' && management.personaAccounts"
+          :key="persona?.id"
+          :persona="persona"
+          :run="run"
+          :accounts="gestao.state.accounts"
+          :busy="busy"
+          :api="api"
+        />
+        <AgentsWorkspace
+          v-if="profile === 'client' && area === 'agents'"
+          v-model="gestao.clientFilters.value"
+          :agents="gestao.state.agents"
+          :page="gestao.state.clientPage"
+          :list-kind="gestao.clientListKind.value"
+          :attempts="gestao.state.attempts"
+          :acting="gestao.actingAccount.value"
+          :persona-id="personaId"
+          :busy="busy"
+          :unavailable="gestao.state.unavailable"
+          @apply="gestao.loadClientSurface"
+          @request="gestao.submitClientAction(undefined, $event, 'request')"
+          @resend="gestao.submitClientAction($event, $event.agentId, 'resend')"
+          @reopen="gestao.submitClientAction($event, $event.agentId, 'reopen')"
+          @follow="gestao.loadClientSurface"
+          @check="gestao.checkAttempt"
+          @configure="startApprovedSource"
+          @open-source="router.push({ name: 'sources' })"
+        />
+        <AgentMaintenance
+          v-if="
+            profile === 'client' &&
+            area === 'agents' &&
+            gestao.actingAccount.value &&
+            gestaoSession?.managementAvailable
+          "
+          :key="gestao.actingAccount.value.accountRef"
+          :account="gestao.actingAccount.value"
+          :api="api"
+          :agents="gestao.state.agents"
+          @refresh="gestao.loadClientSurface"
+        />
+        <InboxWorkspace
+          v-if="profile === 'management' && area === 'inbox'"
+          v-model="gestao.inboxFilters.value"
+          :page="gestao.state.inboxPage"
+          :list-kind="gestao.inboxListKind.value"
+          :attempts="gestao.state.attempts"
+          :busy="busy"
+          :unavailable="gestao.state.unavailable"
+          :review="ownerReview"
+          :prepare-decision="management.ownerPrepareDecision"
+          @close-review="
+            ownerReview = null;
+            gestao.loadInbox();
+          "
+          @apply="gestao.loadInbox"
+          @approve="beginInboxDecision($event, 'approve')"
+          @reject="beginInboxDecision($event, 'reject')"
+          @check="gestao.checkAttempt"
+        />
+        <ProfileWorkspace
+          v-if="area === 'gestao-profile'"
+          :session="gestao.state.session"
+          :profile="profile"
+        />
+        <ProfileMaintenance
+          v-if="area === 'gestao-profile' && gestaoSession?.managementAvailable"
+          :key="'edit-' + gestaoSession.actor.id + profile"
+          :api="api"
+          :profile="profile"
+          :csrf="csrf"
+          @changed-password="logout"
+        />
+        <ServiceWorkspace
+          v-if="area === 'gestao-profile' && gestaoSession"
+          :key="gestaoSession.actor.id + profile"
+          :ai="ownerTokens"
+          :session="gestaoSession"
+          :api="api"
+        />
         <PersonasWorkspace
+          v-if="profile === 'client'"
           v-model:open="personaOpen"
           v-model:name="personaForm.name"
           v-model:specialty="personaForm.specialty"
@@ -533,7 +1048,7 @@ onBeforeUnmount(() => {
             </p>
           </fieldset>
         </PersonasWorkspace>
-        <template v-if="persona">
+        <template v-if="profile === 'client' && persona">
           <PersonaOverview
             v-show="area === 'overview'"
             :persona="persona"
@@ -559,6 +1074,8 @@ onBeforeUnmount(() => {
             v-model:form="sourceForm"
             v-model:replacement-confirmed="replacementConfirmed"
             v-model:source-open="sourceOpen"
+            v-model:connection-draft="connectionDraft"
+            v-model:connection-holder="connectionHolder"
             :sources="sources"
             :matching-sources="matchingSources"
             :drafts="drafts"
@@ -573,6 +1090,13 @@ onBeforeUnmount(() => {
             :base="path()"
             :confirm-discard="confirmDiscard"
             :active="area === 'sources'"
+            :connection-context="connectionContext"
+            :connection-phase="connectionPhase"
+            :connection-session-kind="connectionSessionKind"
+            :connection-attempt="connectionAttempt"
+            :connection-preview="connectionPreview"
+            :connection-saved-source="connectionSavedSource"
+            :connection-can-confirm="connectionCanConfirm"
             @save="(id, input) => saveSource(id, input)"
             @rotate="(id, input) => saveSource(id, input, true)"
             @dirty="(id, value) => (sourcesDirty[id] = value)"
@@ -585,6 +1109,11 @@ onBeforeUnmount(() => {
             @cancel="cancelSourceReplacement"
             @knowledge-dirty="sourceKnowledgeDirty = $event"
             @lock="busy = $event"
+            @preview="requestPreview"
+            @confirm="confirmRegistration"
+            @check="checkResult"
+            @open-existing="openSavedSource"
+            @switch-session="switchSessionKind"
           />
           <TrainingWorkspace
             v-if="area === 'training'"
@@ -648,6 +1177,7 @@ onBeforeUnmount(() => {
             :confirm-discard="confirmDiscard"
             :run="run"
             :call="mcp"
+            :gestao-client="gestaoPersonaEntriesClient"
             @dirty="tokenDirty = $event"
             @lock="busy = $event"
             @status="message = $event"
@@ -660,6 +1190,7 @@ onBeforeUnmount(() => {
             v-model:query-values="queryValues"
             v-model:query-modes="queryModes"
             v-model:query-page-size="queryPageSize"
+            v-model:allow-cancellation="allowCancellation"
             :busy="busy"
             :publications="queryPublications"
             :sources="sources"
@@ -675,7 +1206,10 @@ onBeforeUnmount(() => {
             :confirm-discard="confirmDiscard"
             :mcp="mcp"
             :active-area="area === 'queries'"
+            :can-cancel="canCancel"
+            :cancellation-status="cancellationStatus"
             @inspect="inspectToken"
+            @cancel-query="cancelQuery"
             @query="query"
             @create-attachment="createAttachment"
             @download-attachment="downloadAttachment"

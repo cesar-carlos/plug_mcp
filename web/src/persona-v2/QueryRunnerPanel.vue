@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ref, watch } from "vue";
 import type { AttachmentDescriptor } from "../../../src/domain/persona-v2/attachments";
 import TokenShortcuts from "./TokenShortcuts.vue";
 import { displayCell } from "./console-display";
@@ -7,6 +8,8 @@ import type { ParameterMode } from "./query-parameters";
 
 const props = defineProps<{
   busy: boolean;
+  canCancel: boolean;
+  cancellationStatus: string;
   publications: Record<string, Publication>;
   sources: Source[];
   active?: Publication;
@@ -16,6 +19,14 @@ const props = defineProps<{
   result?: QueryResult;
   attachment?: AttachmentDescriptor;
 }>();
+const allowCancellation = defineModel<boolean>("allowCancellation", { required: true });
+const confirming = ref(false);
+watch(
+  () => props.canCancel,
+  () => {
+    confirming.value = false;
+  },
+);
 const bearer = defineModel<string>("bearer", { required: true });
 const querySkill = defineModel<string>("querySkill", { required: true });
 const querySql = defineModel<string>("querySql", { required: true });
@@ -24,6 +35,7 @@ const queryModes = defineModel<Record<string, ParameterMode>>("queryModes", { re
 const queryPageSize = defineModel<number>("queryPageSize", { required: true });
 const emit = defineEmits<{
   inspect: [];
+  cancelQuery: [];
   query: [validation: boolean, page?: number];
   createAttachment: [format: "json" | "binary"];
   downloadAttachment: [];
@@ -96,6 +108,22 @@ function sourceName(sourceId: string | undefined): string | undefined {
           </select>
         </div>
         <label
+          ><input v-model="allowCancellation" type="checkbox" /> Permitir cancelamento da
+          consulta</label
+        >
+        <p v-if="allowCancellation">
+          Executa uma consulta individual, sem cache. O agente precisa oferecer cancelamento e a
+          credencial deve permanecer válida.
+        </p>
+        <details>
+          <summary>Limites de execução no agente</summary>
+          <p>
+            Confira as consultas permitidas para agrupar modelos publicados da mesma base.
+            Alterações exigem uma operação preparada e a aprovação aplicável.
+          </p>
+          <p>Sair desta tela descarta a resposta local. A consulta pode continuar no agente.</p>
+        </details>
+        <label
           >SQL adaptado (opcional; vazio usa o exemplo publicado)<textarea
             v-model="querySql"
             class="sql"
@@ -108,8 +136,8 @@ function sourceName(sourceId: string | undefined): string | undefined {
             <option :value="100">100</option>
           </select></label
         >
-        <button :disabled="!bearer" @click="emit('query', true)">Validar SQL</button
-        ><button :disabled="!bearer" @click="emit('query', false)">Consultar</button>
+        <button :disabled="!bearer || busy" @click="emit('query', true)">Validar SQL</button
+        ><button :disabled="!bearer || busy" @click="emit('query', false)">Consultar</button>
         <button
           v-if="active.package.training.attachments"
           :disabled="!bearer || busy"
@@ -134,6 +162,17 @@ function sourceName(sourceId: string | undefined): string | undefined {
         </p></template
       >
     </fieldset>
+    <div v-if="canCancel">
+      <button v-if="!confirming" type="button" @click="confirming = true">Cancelar consulta</button>
+      <template v-else>
+        <p>Solicitar ao agente que interrompa esta consulta?</p>
+        <button type="button" @click="emit('cancelQuery')">Confirmar cancelamento</button>
+        <button type="button" class="secondary" @click="confirming = false">
+          Continuar aguardando
+        </button>
+      </template>
+    </div>
+    <p v-if="cancellationStatus" role="status">{{ cancellationStatus }}</p>
     <section v-if="attachment" aria-label="Anexo da consulta">
       <h3>{{ attachment.format === "binary" ? "Anexo binário" : "Anexo JSON" }}</h3>
       <p>{{ attachment.mimeType }}</p>

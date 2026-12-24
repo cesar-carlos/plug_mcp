@@ -1,6 +1,15 @@
 ---
 description: "Stack, configuração e dependências dos dois runtimes"
-globs: ["src/**/*.ts", "tests/**/*.ts", "web/**", "package.json"]
+globs:
+  [
+    "package.json",
+    "package-lock.json",
+    "web/package.json",
+    ".nvmrc",
+    "tsconfig*.json",
+    "src/config/**/*.ts",
+    "Dockerfile",
+  ]
 alwaysApply: false
 ---
 
@@ -12,7 +21,7 @@ O alias da API TypeScript para tooling não substitui o compilador. Tipos mais n
 não autorizam APIs indisponíveis no runtime. Não reduzir gates para a máquina local.
 
 Backend ESM/NodeNext, SDK MCP modular, Express, Zod, Pino, Drizzle/PostgreSQL,
-Redis e parsers SQL. Firebird v2 tem parser próprio. Console Vue/Pinia/Vue Router
+Redis e parsers SQL. O parser Firebird é histórico e não habilita o motor na v2. Console Vue/Pinia/Vue Router
 e Vite em web/, com entradas legada e persona-v2 separadas.
 
 - Instale com npm ci e lockfile; não use force/legacy-peer-deps.
@@ -26,7 +35,5 @@ e Vite em web/, com entradas legada e persona-v2 separadas.
 - Persistência v2 usa migrations/persona-v2 e banco dedicado; não compartilhar
   nem converter o banco legado implicitamente.
 
-Redis é auxiliar, nunca autoridade de policy. O uso atual de cache/singleflight,
-rate limit e sessões pertence à composição legada; consultas v2 não usam esse
-cache. Servidor Redis e cliente npm têm versões independentes.
+Redis é auxiliar, nunca autoridade de policy. A [v2](../../docs/implementacao/cache.md) tem cache e singleflight opt-in isolados do legado. Servidor Redis e cliente npm têm versões independentes.
 Configuração de portas, Compose e diagnóstico: docs/operations/redis.md.

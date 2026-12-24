@@ -5,7 +5,9 @@ explícitas. `npm run dev`, `npm start`, `npm run db:migrate` e a imagem Docker
 padrão usam v2. O projeto ainda não atende clientes; a distribuição inicial é
 exclusiva do servidor de teste, conforme DV2-017.
 
-Comece pelo [primeiro deploy de teste](docs/persona-v2/first-test-deploy.md).
+Para alterar o projeto, localize a [implementação por tarefa](docs/implementacao/README.md)
+ou o [módulo de gestão do plug_server](docs/features/gestao-plug-server/README.md).
+Para instalar ou atualizar, siga o [primeiro deploy de teste](docs/persona-v2/first-test-deploy.md).
 O [aceite integral para clientes](contracts/persona-v2-release.json) permanece
 bloqueado e separado do [contrato de deploy de teste](contracts/persona-v2-test-deploy.json).
 
@@ -70,6 +72,14 @@ separada. Ver [onboarding](docs/persona-v2/onboarding.md) e
 [console](docs/persona-v2/console.md).
 
 ## Scripts
+
+Execute os comandos na raiz. O Vitest e o Playwright descobrem suas configurações
+padrão ali. As configurações das suítes específicas ficam em [tests/config](tests/config/).
+O código dos testes fica em `tests/` e os resultados gerados em `test-results/`.
+
+Para testar outra revisão, use `npm run worktree:add -- nome [ref]`. O comando
+cria um checkout sem nova branch em `../plug_worktrees/plug_mcp/nome`, ao lado
+do repositório principal. Sem `ref`, usa o commit atual.
 
 | Script                                             | Finalidade                                             |
 | -------------------------------------------------- | ------------------------------------------------------ |

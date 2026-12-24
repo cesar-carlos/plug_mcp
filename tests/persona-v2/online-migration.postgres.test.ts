@@ -125,3 +125,77 @@ it("checks exact rollback, limits locks, copies in batches and creates a concurr
   await expect(verify(index.active)).rejects.toThrow(/Checksum/);
   await expect(applyOnlineMigration(url, index.permit, index.next)).rejects.toThrow(/Checksum/);
 });
+
+it.each([59, 60])(
+  "0057 aceita somente a expansão revisada até %i, com reversão atômica, bloqueio curto e rollback da aplicação",
+  async (last) => {
+    const old = mkdtempSync(join(root, "prepared-"));
+    const stageDir = join(old, "expand");
+    mkdirSync(stageDir);
+    const files = readMigrations(migrationDirectory).filter(
+      (file) => Number(file.filename.slice(0, 4)) <= last,
+    );
+    const promoted = mkdtempSync(join(root, "promoted-"));
+    for (const file of files) {
+      copyFileSync(join(migrationDirectory, file.filename), join(promoted, file.filename));
+      copyFileSync(
+        join(migrationDirectory, file.filename),
+        join(files.indexOf(file) < 57 ? old : stageDir, file.filename),
+      );
+    }
+    const permit = expansionPermit(old);
+    const altered = join(stageDir, files[58]!.filename);
+    writeFileSync(altered, files[58]!.sql + " ");
+    expect(() => expansionPermit(old)).toThrow(/incompatível/);
+    writeFileSync(altered, files[58]!.sql);
+    const candidate = "persona_v2_pair_" + randomUUID().replaceAll("-", "") + "_test";
+    const conn = new URL("/" + candidate, url).toString();
+    await admin.query('CREATE DATABASE "' + candidate + '"');
+    const pool = new pg.Pool({ connectionString: conn });
+    try {
+      await pool.query(
+        "CREATE TABLE _persona_v2_migrations(filename text PRIMARY KEY, checksum text NOT NULL, applied_at timestamptz NOT NULL DEFAULT now())",
+      );
+      for (const file of files.slice(0, 57)) {
+        await pool.query(file.sql);
+        await pool.query("INSERT INTO _persona_v2_migrations(filename,checksum) VALUES ($1,$2)", [
+          file.filename,
+          file.checksum,
+        ]);
+      }
+      await verifyPersonaMigrations(pool, true, old);
+      await expect(verifyPersonaMigrations(pool, true, promoted)).rejects.toThrow();
+      const apply = () => applyOnlineMigration(conn, permit, promoted);
+      const busy = await pool.connect();
+      try {
+        await busy.query("BEGIN");
+        await busy.query("SELECT pg_advisory_xact_lock(19370003)");
+        await expect(apply()).rejects.toThrow(/Cofre/);
+        await busy.query("ROLLBACK");
+        await busy.query("BEGIN");
+        await busy.query("LOCK TABLE persona_token IN ROW EXCLUSIVE MODE");
+        await expect(apply()).rejects.toMatchObject({ code: "55P03" });
+      } finally {
+        await busy.query("ROLLBACK");
+        busy.release();
+      }
+      // Force a collision in the second file after executing the first file.
+      await pool.query("CREATE TABLE gestao_user_identity_v2(id uuid)");
+      await expect(apply()).rejects.toMatchObject({ code: "42P07" });
+      expect(
+        (await pool.query("SELECT to_regclass('gestao_fonte_client_v2') AS first")).rows[0].first,
+      ).toBeNull();
+      await verifyPersonaMigrations(pool, true, old);
+      await pool.query("DROP TABLE gestao_user_identity_v2");
+      await expect(apply()).resolves.toBe("ddl");
+      await verifyPersonaMigrations(pool, true, promoted);
+      await verifyPersonaMigrations(pool, true, old);
+      await expect(verifyPersonaMigrations(pool, false, old)).rejects.toThrow();
+      await expect(apply()).resolves.toBe("unchanged");
+    } finally {
+      await pool.end();
+      await admin.query('DROP DATABASE "' + candidate + '"');
+    }
+  },
+  60000,
+);

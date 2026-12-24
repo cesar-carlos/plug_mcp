@@ -267,6 +267,36 @@ Parâmetros desconhecidos, extras ou incompatíveis são recusados. Arrays e
 scripts não são aceitos. `tables[].resourceType` é `table` por padrão ou `view`
 explicitamente; integra o contrato publicado e a verificação da policy.
 
+## Cancelar uma consulta em andamento
+
+Em **Consultas**, marque **Permitir cancelamento da consulta** antes de consultar.
+Durante a execução, use **Cancelar consulta** e confirme o pedido. A consulta
+individual usa uma leitura nova, sem cache ou compartilhamento. Uma leitura
+comum, uma validação, um anexo, um lote e uma etapa de cruzamento não recebem
+essa referência.
+
+No MCP, o cliente precisa suportar chamadas concorrentes na mesma instância.
+Use `reservar_consulta` com `fonteId` e `skillIds`. Informe a referência opaca
+`consultaId` retornada e os mesmos IDs na mesma ordem a `consultar_dados`
+em até 30 segundos. Cada referência é de uso único. A autorização é conferida
+na reserva e novamente na consulta. A reserva não inicia SQL nem substitui
+nenhuma verificação posterior. Até 16 referências simultâneas por identidade
+e 2.048 na instância. Reinício ou troca de réplica não transfere referências.
+
+Após pedido explícito do usuário, chame `cancelar_consulta` com `consultaId`
+e `confirmar` verdadeiro. O servidor admite uma tentativa enquanto a chamada
+ao agente estiver em andamento, limitada também pelo prazo da consulta.
+Exige o mesmo token, persona, versões e concessão OAuth, suporte anunciado a
+`sql.cancel`, revalidação da publicação, acesso, policy, prova física e mesma
+credencial da fonte. O identificador RPC original só circula no transporte.
+Rotação, revogação ou conclusão durante a revalidação impedem o envio.
+
+`confirmado_pelo_agente` confirma a resposta positiva do agente ao pedido.
+`incerto` indica que faltou confirmação inequívoca após o envio. A consulta
+pode concluir antes da interrupção. Timeout, desconexão ou ausência da
+referência não comprovam cancelamento. Nunca reenviar a consulta ou o
+cancelamento automaticamente. Operações de escrita usam `cancelar_operacao`.
+
 ## Portões e execução
 
 Após validar a consulta, o transporte v2 envia um espaço após o SELECT ou WITH inicial quando o separador é espaço, tabulação ou quebra de linha. O classificador do agente exige esse prefixo. O restante da consulta e os parâmetros são preservados, inclusive em modelos publicados anteriormente.
@@ -667,3 +697,11 @@ Próxima = atual + 1 e anterior = atual - 1, condicionadas aos metadados reais.
 Exemplo: 1 → 2 → 1 → próxima 2, nunca a maior página visitada + 1.
 Mudança de filtro reinicia a navegação na página 1. Estas são orientações para a
 IA cliente, sem estado de conversa no servidor ou mudança das guardas SQL.
+
+## Leituras publicadas em uma requisição
+
+Em **Consultas**, informe o token, confira as consultas permitidas e abra **Consultar em lote**. Selecione de dois a quatro modelos da mesma fonte. É permitido repetir o modelo com filtros diferentes. O console pede até 100 linhas no total. Verifique a indicação de resultado parcial de cada consulta.
+
+A ferramenta `consultar_publicacoes_em_lote` recebe `fonteId` e `itens` com `skillId` e `publicationId` obrigatórios. Use `params` para os filtros declarados quando aplicável. Não há campo de SQL, anexos, paginação, cancelamento, cache ou escrita. Os limites totais opcionais `maxRows`, `maxBytes` e `timeoutMs` têm padrões de 100 linhas, 1 MiB e 30 segundos, com tetos de 500 linhas, 4 MiB e 60 segundos. Vale o menor teto de todos os participantes. A divisão inteira do orçamento de linhas entre os itens pode deixar saldo sem uso.
+
+O MCP verifica cada publicação e a autoridade sobre todos os recursos antes de entregar o envelope ao Hub. Exige a mesma fonte, versão e política. Cada item `sql.execute` leva suas provas de identidade e estrutura aplicáveis. O Hub exige as capacidades vigentes da instalação. A resposta é correlacionada por ID e devolvida na ordem solicitada após novas verificações de autorização. Resposta incompleta, divergência de ID ou erro em qualquer item impedem a entrega do conjunto. Não há reenvio automático ou garantia de leitura simultânea. O envelope é um lote JSON-RPC de leituras, distinto do método `sql.executeBatch`.

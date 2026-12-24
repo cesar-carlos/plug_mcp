@@ -11,10 +11,39 @@ import { assertAdministrativePermission } from "../../domain/persona-v2/authoriz
 import type { PersonaOwnerDelegation } from "./owner-delegation.js";
 import type { PersonaAdministration } from "./administration.js";
 import type { PersonaMaintenance } from "./maintenance.js";
+import type { PersonaManagement } from "./gestao/persona-management.js";
 import {
   tokenIssuanceSchema,
   assertTokenIssuance,
 } from "../../domain/persona-v2/token-issuance.js";
+import type {
+  GestaoApprovedAccessLookup,
+  GestaoSourceSetupBinding,
+} from "./gestao/source-setup-binding.js";
+import {
+  revalidateApprovedAccess,
+  validateApprovedAccessBinding,
+} from "./gestao/source-setup-binding.js";
+import {
+  hasApprovedAccessBinding,
+  type IniciarCadastroFonteInput,
+} from "./gestao/persona-tool-schemas.js";
+
+export interface GestaoSourceSetupResult {
+  readonly resultRef: string;
+  readonly status: "pending" | "committed" | "consumed";
+  readonly sourceId: string | null;
+  readonly granted: boolean;
+}
+
+export interface GestaoSourceSetupStart {
+  readonly url: string;
+  readonly expiresAt: string;
+  readonly purpose: PersonaSetup["purpose"];
+  readonly requiresOwnerLogin: true;
+  readonly oneTime: true;
+  readonly resultRef: string;
+}
 export const setupSourceSchema = z.strictObject({
   name: z.string().trim().min(1).max(200),
   purpose: z.string().trim().min(1).max(5000),
@@ -32,7 +61,14 @@ export class PersonaTemporarySetups {
     private readonly admin: PersonaAdministration,
     private readonly maintenance: PersonaMaintenance,
     private readonly origin: string,
+    private readonly management?: Pick<PersonaManagement, "readApprovedFor" | "assertApprovedFor">,
   ) {}
+  private approvedLookup(identity: ConsumerIdentity): GestaoApprovedAccessLookup {
+    const management = this.management;
+    if (!management)
+      throw new PersonaV2Error("CAPABILITY_UNAVAILABLE", "Consulta de pedido indisponível.");
+    return { readApproved: (input) => management.readApprovedFor(identity, input) };
+  }
   async startIntegration(
     identity: ConsumerIdentity,
     target?: { id: string; version: number },
@@ -98,18 +134,82 @@ export class PersonaTemporarySetups {
       return false;
     }
   }
+  async startSourceCreate(
+    identity: ConsumerIdentity,
+    input: IniciarCadastroFonteInput = {},
+  ): Promise<GestaoSourceSetupStart> {
+    if (!hasApprovedAccessBinding(input)) {
+      return this.start(identity);
+    }
+    const lookup = this.approvedLookup(identity);
+    if (!(await this.visible(identity)))
+      throw new PersonaV2Error("AUTHORIZATION_DENIED", "Permissão não delegada.");
+    const approvedAccess = await validateApprovedAccessBinding(input, lookup);
+    return this.start(identity, undefined, false, undefined, approvedAccess);
+  }
+
+  private receiptHash(identity: ConsumerIdentity, resultRef: string, version: number): string {
+    return this.s.crypto.sha256Hex(
+      JSON.stringify([
+        "source_setup",
+        resultRef,
+        identity.personaId,
+        identity.personaVersion,
+        identity.tokenId,
+        identity.tokenVersion,
+        identity.grant?.id ?? null,
+        version,
+      ]),
+    );
+  }
+
+  async inspectResult(
+    resultRef: string,
+    grantedSourceIds: readonly string[],
+    identity: ConsumerIdentity,
+  ): Promise<GestaoSourceSetupResult> {
+    const proof = await this.delegation.verify(identity);
+    const denied = () =>
+      new PersonaV2Error("AUTHORIZATION_DENIED", "Resultado de cadastro indisponível.");
+    if (!proof.administrative.includes("gerenciar_fontes")) throw denied();
+    return this.s.repository.transaction(
+      { personaIds: [identity.personaId], tokenIds: [identity.tokenId] },
+      async (tx) => {
+        const state = await tx.authorization(identity);
+        if (!state) throw denied();
+        assertAdministrativePermission(identity, state, "gerenciar_fontes", this.s.now());
+        const delegated = await tx.security.delegation(identity.personaId);
+        const row = await tx.gestaoFonte?.attempt(identity.personaId, resultRef);
+        if (
+          !delegated ||
+          delegated.revokedAt ||
+          delegated.version !== proof.version ||
+          delegated.expiresAt <= this.s.now() ||
+          row?.ownerId !== delegated.ownerId ||
+          row.contentHash !== this.receiptHash(identity, resultRef, proof.version) ||
+          (row.state !== "committed" &&
+            (row.state !== "preview" ||
+              typeof row.resultado.expiresAt !== "number" ||
+              row.resultado.expiresAt <= this.s.now().getTime()))
+        )
+          throw denied();
+        return {
+          resultRef,
+          status: row.state === "committed" ? "committed" : "pending",
+          sourceId: row.fonteId,
+          granted: row.fonteId !== null && grantedSourceIds.includes(row.fonteId),
+        };
+      },
+    );
+  }
+
   async start(
     identity: ConsumerIdentity,
     source?: { id: string; version: number },
     rotateOwnToken = false,
     rawIssuance?: unknown,
-  ): Promise<{
-    url: string;
-    expiresAt: string;
-    purpose: PersonaSetup["purpose"];
-    requiresOwnerLogin: true;
-    oneTime: true;
-  }> {
+    approvedAccess?: GestaoSourceSetupBinding,
+  ): Promise<GestaoSourceSetupStart> {
     if (!this.origin.startsWith("https:"))
       throw new PersonaV2Error("CAPABILITY_UNAVAILABLE", "Setup exige HTTPS.");
     const proof = await this.delegation.verify(identity);
@@ -117,10 +217,13 @@ export class PersonaTemporarySetups {
     const permission = rotateOwnToken || issuance ? "gerenciar_tokens" : "gerenciar_fontes";
     if ((rotateOwnToken && (source || issuance)) || (issuance && source))
       throw new PersonaV2Error("INVALID_PLAN", "Setup incompatível.");
+    if (approvedAccess && (source || rotateOwnToken || issuance))
+      throw new PersonaV2Error("INVALID_PLAN", "Setup incompatível.");
     if (!proof.administrative.includes(permission))
       throw new PersonaV2Error("AUTHORIZATION_DENIED", "Permissão não delegada.");
     const code = this.s.crypto.randomToken(32),
       csrf = this.s.crypto.randomToken(32);
+    const resultRef = this.s.crypto.randomId();
     const value: PersonaSetup = {
       hash: this.s.crypto.sha256Hex(code),
       identity,
@@ -134,6 +237,8 @@ export class PersonaTemporarySetups {
             : "source_create",
       ...(issuance ? { issuance } : {}),
       ...(source ? { sourceId: source.id, sourceVersion: source.version } : {}),
+      ...(approvedAccess ? { approvedAccess } : {}),
+      resultRef,
       csrfHash: this.s.crypto.sha256Hex(csrf),
       expiresAt: new Date(
         Math.min(this.s.now().getTime() + 900000, identity.grant?.expiresAt ?? Infinity),
@@ -152,6 +257,20 @@ export class PersonaTemporarySetups {
         )
           throw new PersonaV2Error("AUTHORIZATION_DENIED", "Fonte indisponível ou alterada.");
         await tx.security.createSetup(value);
+        if (value.purpose === "source_create" && tx.gestaoFonte) {
+          const persona = await tx.findPersona(identity.personaId);
+          if (!persona?.active)
+            throw new PersonaV2Error("AUTHORIZATION_DENIED", "Persona indisponível.");
+          await tx.gestaoFonte.recordAttempt({
+            attemptId: resultRef,
+            personaId: identity.personaId,
+            ownerId: persona.ownerId,
+            contentHash: this.receiptHash(identity, resultRef, proof.version),
+            state: "preview",
+            fonteId: null,
+            resultado: { status: "pending", expiresAt: value.expiresAt.getTime() },
+          });
+        }
       },
     );
     // CSRF is sent through the URL fragment, never in the HTTP request URL or tool arguments.
@@ -161,6 +280,7 @@ export class PersonaTemporarySetups {
       purpose: value.purpose,
       requiresOwnerLogin: true,
       oneTime: true,
+      resultRef,
     };
   }
   private async authorize(tx: PersonaTransaction, value: PersonaSetup) {
@@ -173,6 +293,16 @@ export class PersonaTemporarySetups {
           ? "gerenciar_tokens"
           : "gerenciar_fontes";
     assertAdministrativePermission(value.identity, state, permission, this.s.now());
+    if (value.approvedAccess) {
+      if (
+        value.purpose !== "source_create" ||
+        !this.management ||
+        !value.approvedAccess.localGrantId ||
+        !value.approvedAccess.roundId
+      )
+        throw new PersonaV2Error("AUTHORIZATION_DENIED", "Pedido aprovado indisponível.");
+      await this.management.assertApprovedFor(value.identity, value.approvedAccess, tx);
+    }
     const d = await tx.security.delegation(value.identity.personaId);
     if (
       !d ||
@@ -189,6 +319,7 @@ export class PersonaTemporarySetups {
         value.identity,
         d,
         this.s.now(),
+        [], // A proposta de emissão atual não admite concessões de gestão.
       );
     }
   }
@@ -338,6 +469,8 @@ export class PersonaTemporarySetups {
       const guard = {
         beforeWrite: async () => {
           await this.delegation.verify(v.identity);
+          if (v.approvedAccess)
+            await revalidateApprovedAccess(v.approvedAccess, this.approvedLookup(v.identity));
         },
         commit: async (tx: PersonaTransaction) => {
           await this.authorize(tx, v);
@@ -345,17 +478,43 @@ export class PersonaTemporarySetups {
             throw new PersonaV2Error("AUTHORIZATION_DENIED", "Setup expirou.");
           await tx.security.consumeSetup(v.hash, this.s.now());
         },
-        finish: async (tx: PersonaTransaction) => {
+        finish: async (tx: PersonaTransaction, sourceId?: string) => {
+          if (v.purpose === "source_create" && v.resultRef && tx.gestaoFonte && sourceId) {
+            await tx.gestaoFonte.updateAttempt({
+              personaId: v.identity.personaId,
+              attemptId: v.resultRef,
+              contentHash: this.receiptHash(v.identity, v.resultRef, v.delegationVersion),
+              state: "committed",
+              fonteId: sourceId,
+              resultado: { status: "saved", sourceId },
+            });
+          }
           await this.authorize(tx, v);
           if (v.expiresAt <= this.s.now())
             throw new PersonaV2Error("AUTHORIZATION_DENIED", "Setup expirou antes da gravação.");
         },
       };
+      const parsedSource = v.purpose === "source_create" ? setupSourceSchema.parse(raw) : undefined;
+      if (
+        v.approvedAccess &&
+        (parsedSource?.agentId !== v.approvedAccess.agentId ||
+          session.owner.hubClientId !== v.approvedAccess.clientId ||
+          !v.approvedAccess.localGrantId ||
+          !v.approvedAccess.roundId)
+      ) {
+        throw new PersonaV2Error("AUTHORIZATION_DENIED", "Alvo do pedido divergente.");
+      }
+      if (v.approvedAccess)
+        await revalidateApprovedAccess(v.approvedAccess, this.approvedLookup(v.identity));
       const result =
-        v.purpose === "source_create"
+        v.purpose === "source_create" && parsedSource
           ? await this.admin.addSource(
               login.sessionId,
-              { personaId: v.identity.personaId, ...setupSourceSchema.parse(raw) },
+              {
+                personaId: v.identity.personaId,
+                ...parsedSource,
+                ...(v.approvedAccess ? { expectedClientId: v.approvedAccess.clientId } : {}),
+              },
               guard,
             )
           : await this.maintenance.rotateSourceCredential(
@@ -376,7 +535,7 @@ export class PersonaTemporarySetups {
             );
       return { completed: true, sourceId: result.id, credentialsReturned: false };
     } finally {
-      this.admin.logout(login.sessionId);
+      await this.admin.endSession(login.sessionId);
     }
   }
 }

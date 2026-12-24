@@ -51,6 +51,11 @@ beforeEach(async () => {
   await db.query("DELETE FROM oauth_registro_v2");
   await db.query("DELETE FROM knowledge_review_preview_v2");
   await db.query("DELETE FROM publicacao_preview_v2");
+  await db.query("DELETE FROM gestao_user_oauth_v2");
+  await db.query(
+    "UPDATE gestao_fonte_preview_v2 SET cancelled_at=clock_timestamp() WHERE consumed_at IS NULL AND cancelled_at IS NULL",
+  );
+  await db.query("DELETE FROM gestao_fonte_preview_v2");
 });
 afterAll(async () => {
   await db.end();
@@ -153,6 +158,80 @@ it("limpa só expirados, conserva prévia vigente e vínculos; próxima rodada �
   expect(
     (await db.query("SELECT revoked_at FROM persona_token WHERE id=$1", [token])).rows[0],
   ).toEqual({ revoked_at: null });
+});
+
+it("OAuth de gestão limpa expirado sem concessão; família vigente e comprovante incerto permanecem", async () => {
+  const userId = randomUUID();
+  const liveGrant = randomUUID();
+  const deadGrant = randomUUID();
+  const openGrant = randomUUID();
+  await db.query(
+    "INSERT INTO gestao_user_identity_v2(id,hub_origin,hub_user_id) VALUES($1,'https://hub.fixture.test',$2)",
+    [userId, `ephemeral-user-${userId}`],
+  );
+  for (const [id, expiresAt] of [
+    [liveGrant, future],
+    [deadGrant, past],
+    [openGrant, null],
+  ] as const) {
+    await db.query(
+      `INSERT INTO gestao_token_grant_v2(id,profile,originator_kind,originator_id,originator_version,user_id,grant_enc,expires_at)
+       VALUES($1,'gestao','gestao_token',$1,1,$2,'fixture-ciphertext',$3)`,
+      [id, userId, expiresAt],
+    );
+  }
+  const liveCode = hash();
+  const liveRefresh = hash();
+  const openCode = hash();
+  const expiredTxn = hash();
+  for (const [id, kind, grant, expiresAt, consumedAt] of [
+    [liveCode, "code", liveGrant, past, past],
+    [liveRefresh, "refresh_token", liveGrant, future, past],
+    [hash(), "access_token", deadGrant, past, null],
+    [hash(), "code", deadGrant, past, past],
+    [openCode, "code", openGrant, past, past],
+    [expiredTxn, "transaction", null, past, null],
+  ] as const) {
+    await db.query(
+      "INSERT INTO gestao_user_oauth_v2(id_hash,user_id,grant_id,tipo,expires_at,consumed_at,conteudo_enc) VALUES($1,$2,$3,$4,$5,$6,'fixture-ciphertext')",
+      [id, grant ? userId : null, grant, kind, expiresAt, consumedAt],
+    );
+  }
+  const attemptId = randomUUID();
+  await db.query(
+    `INSERT INTO gestao_fonte_attempt_v2(attempt_id,persona_id,owner_id,fonte_id,content_hash,state,resultado)
+     VALUES($1,$2,$3,NULL,$4,'uncertain','{"stage":"hub"}')`,
+    [attemptId, persona, owner, hash()],
+  );
+  const livePreview = randomUUID();
+  await db.query(
+    `INSERT INTO gestao_fonte_preview_v2(id,persona_id,owner_id,attempt_id,hub_origin,source_client_id,revision,contexto_enc,expires_at)
+     VALUES($1,$2,$3,$4,'https://hub.fixture.test','filial-sul',1,'fixture-ciphertext',clock_timestamp()+interval '10 minutes')`,
+    [livePreview, persona, owner, randomUUID()],
+  );
+  const result = await worker().runOnce();
+  expect(result.deleted?.gestaoUserOauthRecords).toBe(3);
+  expect(result.deleted?.gestaoPreviews).toBe(0);
+  expect(
+    (await db.query("SELECT id_hash FROM gestao_user_oauth_v2 ORDER BY id_hash")).rows,
+  ).toEqual([liveCode, liveRefresh, openCode].sort().map((id_hash) => ({ id_hash })));
+  expect(
+    (
+      await db.query("SELECT id FROM gestao_token_grant_v2 WHERE id=ANY($1)", [
+        [liveGrant, deadGrant, openGrant],
+      ])
+    ).rowCount,
+  ).toBe(3);
+  expect(
+    (
+      await db.query("SELECT attempt_id,state FROM gestao_fonte_attempt_v2 WHERE attempt_id=$1", [
+        attemptId,
+      ])
+    ).rows,
+  ).toEqual([{ attempt_id: attemptId, state: "uncertain" }]);
+  expect(
+    (await db.query("SELECT id FROM gestao_fonte_preview_v2 WHERE id=$1", [livePreview])).rowCount,
+  ).toBe(1);
 });
 
 it("OAuth conserva código consumido e refresh da família vigente, mesmo após prazo do código", async () => {

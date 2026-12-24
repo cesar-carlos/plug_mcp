@@ -11,6 +11,44 @@ Itens novos entram em **Unreleased**. Só promove para uma versão quando houver
 
 ## [Unreleased]
 
+### Gestão do plug_server
+
+- F07 exige a conferência da definição pelo agente no disparo. F08 seleciona transporte protegido para inserções e lotes aprovados pelo Client, com negociação, identidade e journal compartilhado com as operações SQL.
+
+- F07 permite à IA listar definições concedidas por conta e solicitar revisão. A execução permanece com o Client. A homologação isolada verifica catálogo, mensagens e continuidade da captura.
+- F08 reúne de duas a quatro consultas publicadas da mesma fonte, protege cancelamentos com reserva individual e permite preencher inserções fixas com JSON local antes da aprovação humana.
+
+- Integração da administração global com permissões específicas, consentimento OAuth reduzido e confirmação humana. Cadastro, recuperação, dispositivos, eventos e orientação de instalação no console de gestão.
+- Ações publicadas por conta com prévia, consumo único na expansão 0060, acompanhamento e cancelamento. Consultas descartam respostas atrasadas após mudança de contexto.
+
+- Cadastro pelo pedido aprovado da conta titular com validação do vínculo, agente e rodada. A consulta do resultado mantém a fonte restrita às concessões existentes.
+
+- Permissões por token da persona, conexão OAuth e conta vinculada, com pedidos de acesso pela IA e revogação individual.
+- Rotação do token do proprietário e preparação de decisões via OAuth com autorização explícita e confirmação humana.
+
+- O proprietário pode retirar agentes ou ações de leitura de um token existente. Alterações concorrentes exigem atualizar a lista.
+
+- Expansão revisada de 0057 para 0059 em duas entregas com ensaio de prontidão e retorno à versão preparada.
+- Tokens administrativos de leitura por agente com autorização remota e revogação. Detalhes e filtros de clientes e agentes no console.
+
+- Consolidação local de sessões por perfil, pedidos por conta, prévia e confirmação de fonte no PostgreSQL. Ativação explícita em ambiente local ou de testes.
+- Correções no controle da revisão de pedidos, isolamento das permissões por agente e confirmação de operações. A IA pode consultar agentes e pedidos autorizados pelo proprietário no servidor de teste. Com ativação separada, o token manual pode preparar decisões para confirmação humana e o OAuth administrativo permite consultas por agente. O console vincula várias contas à persona sem conceder acesso automático à IA.
+- [Cobertura, configuração e pendências](docs/features/gestao-plug-server/progresso.md).
+
+- **Added** A gestão do plug_server ganha inventário gerado a partir do mapa da
+  API, exemplos congelados e um verificador próprio (`management:check`). A
+  referência do hub de gestão permanece provisória. O pin de execução e
+  `training:check` não mudam.
+
+- **Removed** O MCP deixou de incluir o teste Dart de concorrência do cofre
+  Windows do agente e seu executor PowerShell. Os relatórios de outubro
+  registram a execução histórica. O teste não foi transferido ao agente.
+
+- **Changed** As configurações de suítes específicas do Vitest e do Playwright
+  ficam em `tests/config/`. Os comandos de teste do npm continuam os mesmos.
+  `npm run worktree:add -- nome [ref]` cria checkouts temporários fora do MCP
+  para evitar que o editor analise cópias de outros projetos.
+
 - **Fixed** O deploy de teste reconhece falhas de conexão do OpenSSH com final
   de linha CRLF no Linux. Só troca de runner antes do envio quando o diagnóstico
   identifica a porta 22 do destino configurado e não há erro adicional.

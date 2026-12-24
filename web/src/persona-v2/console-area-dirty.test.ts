@@ -32,6 +32,7 @@ function flags(overrides: Partial<ConsoleDirtySnapshot> = {}): ConsoleDirtySnaps
     externalTestsDirty: false,
     externalActionsDirty: false,
     integrationManagementDirty: false,
+    managementDirty: false,
     ...overrides,
   };
 }
@@ -66,6 +67,8 @@ describe("mapa de descarte por área", () => {
     expect(consoleAreaDirty("tokens", flags({ tokenDirty: true }))).toBe(true);
     expect(consoleAreaDirty("personas", flags({ newPersonaDirty: true }))).toBe(true);
     expect(consoleAreaDirty("integrations", flags({ externalTestsDirty: true }))).toBe(true);
+    expect(consoleAreaDirty("inbox", flags({ managementDirty: true }))).toBe(true);
+    expect(consoleAreaDirty("accounts", flags({ tokenDirty: true }))).toBe(false);
   });
 
   it("separa sujeira da persona, cadastro novo e catálogo", () => {

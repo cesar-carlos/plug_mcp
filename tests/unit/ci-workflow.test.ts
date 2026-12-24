@@ -42,6 +42,11 @@ it("keeps independent Linux suites mandatory for publication with isolated servi
       "npm audit --omit=dev --audit-level=high",
     ]),
   );
+  const rehearsal = runs("persistence").find((command) =>
+    command.includes("npm run management:rehearse"),
+  );
+  expect(rehearsal).toContain("npm run management:prepare");
+  expect(rehearsal).toContain('npm run build --prefix "$prepared"');
   expect(runs("persistence")).toEqual(
     expect.arrayContaining([
       "npm run training:check",
@@ -65,10 +70,10 @@ it("requires both isolated shards and schedules each auxiliary browser suite exa
   ]);
   expect(contract.requiredJobs).toContain("browser-v2");
   for (const [command, suite] of [
-    ["playwright.console.config.ts", "browser"],
-    ["playwright.persona-ui.config.ts", "browser-v2"],
+    ["tests/config/playwright.console.config.ts", "browser"],
+    ["tests/config/playwright.persona-ui.config.ts", "browser-v2"],
     ["test:chatgpt:browser", "browser-v2"],
-    ["playwright.persona-v2.config.ts", undefined],
+    ["tests/config/playwright.persona-v2.config.ts", undefined],
   ] as const) {
     const matches = browser.steps.filter((step) => step.run?.includes(command));
     expect(matches).toHaveLength(1);
@@ -99,17 +104,21 @@ it("runs browser suites against one build per job without parallelizing the shar
   expect(build).toBeGreaterThan(-1);
   expect(commands.filter((s) => s.includes("npm run build"))).toHaveLength(1);
   for (const command of [
-    "npx playwright test --config playwright.console.config.ts",
-    "npx playwright test --config playwright.persona-ui.config.ts",
-    "npx playwright test --config playwright.persona-v2.config.ts --fully-parallel --workers=1 --shard=${{ matrix.shard }}",
+    "npx playwright test --config tests/config/playwright.console.config.ts",
+    "npx playwright test --config tests/config/playwright.persona-ui.config.ts",
+    "npx playwright test --config tests/config/playwright.persona-v2.config.ts --fully-parallel --workers=1 --shard=${{ matrix.shard }}",
     "npm run test:chatgpt:browser",
   ])
     expect(commands.indexOf(command)).toBeGreaterThan(build);
   expect(commands).toContain("npx tsx scripts/prepare-ci-browser-dns.ts");
   expect(commands).toContain("npx playwright install --with-deps --only-shell chromium");
   expect(runs("windows")).toContain("npm run release:check");
-  expect(runs("windows")).toContain("npx playwright test --config playwright.console.config.ts");
-  expect(readFileSync("playwright.persona-v2.config.ts", "utf8")).toContain("workers: 1");
+  expect(runs("windows")).toContain(
+    "npx playwright test --config tests/config/playwright.console.config.ts",
+  );
+  expect(readFileSync("tests/config/playwright.persona-v2.config.ts", "utf8")).toContain(
+    "workers: 1",
+  );
 });
 
 it("starts image builds independently but retains all final gates and exact image tests", () => {

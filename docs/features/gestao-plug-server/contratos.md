@@ -2,7 +2,9 @@
 
 [Plano](../gestao-plug-server.md) · [Mapa da API](api.md) · [Tarefas](tarefas.md) · [Validação](validacao.md)
 
-As rotas e nomes novos abaixo são propostas para a tarefa `P00`. O [inventário da API](api.md) descreve a superfície existente. Confirmar schemas, códigos de resposta e regras de negócio em cada repositório. O objetivo é compartilhar os casos de uso entre a UI e as ferramentas, sem duplicar os serviços de domínio do hub.
+Para um ajuste, confirme primeiro o [ponto de entrada por módulo](README.md). As rotas e os nomes propostos em P00 devem ser confrontados com a composição atual. O [inventário da API](api.md) descreve a superfície existente. Confirmar schemas, códigos de resposta e regras de negócio em cada repositório. O objetivo é compartilhar os casos de uso entre a UI e as ferramentas, sem duplicar os serviços de domínio do hub.
+
+P00 congelou tipos, exemplos e o inventário gerado em [interfaces.md](interfaces.md). `HUB_MANAGEMENT_REF` permanece nulo até um commit revisado no hub. O pin de execução não muda.
 
 ## Limites e responsáveis
 

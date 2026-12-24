@@ -1,0 +1,28 @@
+{
+  "id": "access-lost-response",
+  "description": "Resposta perdida após decisão; consultar comprovante sem repetir efeito.",
+  "pedido": {
+    "requestId": "77777777-7777-4777-8777-777777777701",
+    "roundId": "88888888-8888-4888-8888-888888888801",
+    "revision": 3,
+    "clientId": "22222222-2222-4222-8222-222222222222",
+    "agentId": "44444444-4444-4444-8444-444444444444",
+    "estado": "unknown",
+    "eligibleActions": ["conferir"],
+    "retryAfter": null
+  },
+  "comprovante": {
+    "attemptId": "66666666-6666-4666-8666-666666666607",
+    "requestId": "77777777-7777-4777-8777-777777777701",
+    "revision": 3,
+    "estado": "lost_response",
+    "nextAction": "conferir",
+    "supportId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa9"
+  },
+  "error": {
+    "code": "GESTAO_OUTCOME_UNKNOWN",
+    "httpStatus": 503,
+    "supportId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa9",
+    "retry": false
+  }
+}

@@ -1,7 +1,7 @@
 ---
 description: "Padrões TypeScript específicos para este projeto"
-globs: ["src/**/*.ts", "tests/**/*.ts"]
-alwaysApply: true
+globs: ["src/**/*.ts", "tests/**/*.ts", "scripts/**/*.ts", "web/src/**/*.ts", "web/src/**/*.vue"]
+alwaysApply: false
 ---
 
 # TypeScript

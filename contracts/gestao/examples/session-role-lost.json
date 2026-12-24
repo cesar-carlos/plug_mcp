@@ -1,0 +1,23 @@
+{
+  "id": "session-role-lost",
+  "description": "Papel Admin perdido; a sessão de gestão permanece isolada e sem alcance global.",
+  "session": {
+    "sessionId": "sessao_gestao_admin_perdido01",
+    "kind": "gestao_user",
+    "perfil": "admin_global",
+    "hubOrigin": "https://hub.test.example",
+    "subjectId": "33333333-3333-4333-8333-333333333333",
+    "papel": "none",
+    "estado": "papel_perdido",
+    "expiresAt": "2026-12-22T22:15:00.000-04:00",
+    "tokenVersion": 5,
+    "personaId": null,
+    "additionalAccount": null
+  },
+  "error": {
+    "code": "GESTAO_ROLE_LOST",
+    "httpStatus": 403,
+    "supportId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
+    "retry": false
+  }
+}

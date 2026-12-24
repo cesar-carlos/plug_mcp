@@ -1,6 +1,7 @@
 ---
 description: "Documentar mudanças no contrato do runtime afetado"
-alwaysApply: true
+globs: ["docs/**/*.md", ".cursor/rules/*.mdc", "AGENTS.md", "CHANGELOG.md", "README.md"]
+alwaysApply: false
 ---
 
 # Changelog e documentação
@@ -20,7 +21,7 @@ a precedência e o índice estão em [AGENTS.md](../../AGENTS.md).
 | Hub, auth e transporte       | docs/plug-server/ e contratos v2 específicos                     | docs/plug-server/ e docs/auth/chatgpt-oauth.md                     |
 | Setup, env e scripts         | README.md, .env.example e documento do subsistema                | Mesmas referências                                                 |
 
-Use os arquivos existentes e mantenha o índice em docs/README.md. Contratos ativos,
+Para ajustes localizados, atualize a seção do contrato e a [ficha de implementação](../../docs/implementacao/README.md) afetada. A [gestão](../../docs/features/gestao-plug-server/README.md) usa IDs de tarefa. Registre o ponto de entrada e a regressão com links relativos. Mantenha as regras por tema fora de AGENTS.md e das rules globais. Acrescente novos contratos ao [índice geral](../../docs/README.md). Contratos ativos,
 pendências e evidências datadas devem ser distinguíveis. Evite copiar contagens,
 versões de snapshot e detalhes de ambiente em vários guias.
 
@@ -28,7 +29,7 @@ Estado resume capacidades; remaining-plan mantém lacunas; acceptance define
 critérios; validation indexa cada relatório uma vez. Não copiar cronologias entre
 esses documentos. Preservar evidências originais e identificar material histórico,
 inclusive Firebird fora do suporte v2. Documentação legada não é obsoleta enquanto
-o runtime principal depender dela.
+a entrada legada depender dela.
 
 ## CHANGELOG.md
 

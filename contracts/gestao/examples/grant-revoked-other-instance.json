@@ -1,0 +1,17 @@
+{
+  "id": "grant-revoked-other-instance",
+  "description": "Revogação vista em outra instância; o grant antigo não volta.",
+  "consentimento": {
+    "connectionId": "ccccccc1-cccc-4ccc-8ccc-ccccccccccc4",
+    "perfil": "cliente",
+    "personaId": "55555555-5555-4555-8555-555555555555",
+    "selectedGrantIds": [],
+    "grants": []
+  },
+  "error": {
+    "code": "GESTAO_FORBIDDEN",
+    "httpStatus": 403,
+    "supportId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb5",
+    "retry": false
+  }
+}

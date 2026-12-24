@@ -11,6 +11,8 @@ export const PLUG_SERVER_STAGES = [
   "sql.execute",
   "sql.describeSchema",
   "sql.describeSource",
+  "sql.bulkInsert",
+  "sql.executeBatch",
   "sql.operation.execute",
   "sql.operation.get",
   "sql.operation.cancel",

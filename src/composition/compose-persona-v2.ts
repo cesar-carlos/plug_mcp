@@ -1,3 +1,10 @@
+import {
+  PersonaActionReviews,
+  type ActionReceipt,
+} from "../application/persona-v2/gestao/action-reviews.js";
+import { PersonaManagement } from "../application/persona-v2/gestao/persona-management.js";
+import { HubManagementGrants } from "../infrastructure/plug-server/gestao-grants.adapter.js";
+import { composeGestaoWeb } from "./compose-gestao-web.js";
 import { assertPersonaDeployment } from "../config/persona-deployment.js";
 import pg from "pg";
 import { PersonaAttachments } from "../application/persona-v2/attachments.js";
@@ -87,6 +94,12 @@ import {
 } from "../infrastructure/plug-server/persona-owner-delegation.js";
 import type { OwnerDelegationHubPort } from "../domain/ports/persona-security.port.js";
 import { PersonaV2Error } from "../domain/persona-v2/model.js";
+import {
+  createProductionManagementGrantService,
+  PRODUCTION_GESTAO_HOOKS,
+} from "./gestao-container.js";
+import { registerGestaoModules } from "./gestao-registration.js";
+import type { ManagementGrantService } from "../application/persona-v2/gestao/grant-service.js";
 
 export const composePersonaV2 = async (
   config: AppConfig,
@@ -96,13 +109,18 @@ export const composePersonaV2 = async (
     hub?: PlugServerGatewayPort;
     operationTransport?: SqlOperationTransportPort;
     oauthClient?: PersonaOAuthClient;
+    managementOAuthClient?: PersonaOAuthClient;
     delegationHub?: OwnerDelegationHubPort;
     externalTransport?: ExternalTransport & ExternalActionTransport;
     externalDiscovery?: ExternalDiscoveryTransport;
     notificationTransport?: PersonaNotificationTransport;
     pdfRenderer?: PdfRendererPort;
   } = {},
-): Promise<{ app: Express; close: () => Promise<void> }> => {
+): Promise<{
+  app: Express;
+  close: () => Promise<void>;
+  managementGrantService: ManagementGrantService;
+}> => {
   assertPersonaDeployment(config);
   if (!config.DATABASE_URL) {
     throw new Error("persona-v2 exige PostgreSQL dedicado.");
@@ -244,13 +262,6 @@ export const composePersonaV2 = async (
       delegation,
     );
     const catalog = new PersonaCatalog(services, administration, administrativeAuthorization);
-    const setups = new PersonaTemporarySetups(
-      services,
-      delegation,
-      administration,
-      maintenance,
-      new URL(config.PUBLIC_BASE_URL).origin,
-    );
     const externalAdapters = overrides.externalTransport ?? new PersonaExternalAdapters();
     const externalIntegrations = new PersonaExternalIntegrations(
       services,
@@ -283,107 +294,159 @@ export const composePersonaV2 = async (
       );
       await pdfLoop.start(1000);
     }
-    return {
-      app: createPersonaAdministrationApp({
-        logger,
-        attachments,
-        pdfReports,
-        externalIntegrations,
-        integrationManagement: new PersonaIntegrationManagement(
-          services,
-          administration,
-          administrativeAuthorization,
-        ),
-        externalActions,
-        ...(config.PERSONA_V2_OAUTH_ENABLED
-          ? {
-              oauth: new PersonaOAuth(
-                new PostgresPersonaOAuthStore(pool, crypto),
-                services.repository,
-                crypto,
-                overrides.oauthClient ?? new CimdClient(config.PERSONA_V2_OAUTH_CLIENTS),
-                {
-                  issuer: config.PUBLIC_BASE_URL,
-                  resource: `${config.PUBLIC_BASE_URL}/mcp/chatgpt`,
-                  clients: config.PERSONA_V2_OAUTH_CLIENTS,
-                },
-                (verifier) => createHash("sha256").update(verifier).digest("base64url"),
-                Date.now,
-                async (identity) => {
-                  return administrativeAuthorization.available(identity);
-                },
-              ),
-            }
-          : {}),
+    const managementGrantService = createProductionManagementGrantService();
+    const gestaoPersona = config.PERSONA_V2_MANAGEMENT_WEB
+      ? new PersonaManagement(
+          services.repository,
+          new HubManagementGrants(
+            services.ownerAuth.hubOrigin,
+            new URL(config.PUBLIC_BASE_URL).origin,
+          ),
+          services.ownerAuth.hubOrigin,
+          new URL(config.PUBLIC_BASE_URL).origin,
+          services.now,
+          new PersonaActionReviews(
+            config.PERSONA_V2_MANAGEMENT_ACTIONS ?? [],
+            services.now,
+            async (id, definitionHash) =>
+              (
+                await pool.query<ActionReceipt>(
+                  'SELECT claimed_at IS NOT NULL AS claimed,execution_id IS NOT NULL AS linked,cancel_at IS NOT NULL AS "cancellationClaimed" FROM gestao_action_v2 WHERE id=$1 AND definition_hash=$2',
+                  [id, definitionHash],
+                )
+              ).rows[0] ?? null,
+          ),
+        )
+      : undefined;
+    const setups = new PersonaTemporarySetups(
+      services,
+      delegation,
+      administration,
+      maintenance,
+      new URL(config.PUBLIC_BASE_URL).origin,
+      gestaoPersona,
+    );
+    const app = createPersonaAdministrationApp({
+      ...(config.PERSONA_V2_MANAGEMENT_WEB
+        ? {
+            gestaoPersona,
+            profileTransport: composeGestaoWeb(
+              services,
+              administration,
+              new PinoLoggerAdapter(createPino(config.LOG_LEVEL, false)),
+              config.PERSONA_V2_MANAGEMENT_OWNER_READS ? pool : undefined,
+              config.PERSONA_V2_MANAGEMENT_PREPARE,
+              config.PERSONA_V2_MANAGEMENT_OAUTH_CLIENTS,
+              overrides.managementOAuthClient,
+              {
+                pool,
+                actions: config.PERSONA_V2_MANAGEMENT_ACTIONS ?? [],
+                review: (id, actor) => gestaoPersona!.reviewAction(id, actor),
+              },
+            ),
+          }
+        : {}),
+      logger,
+      attachments,
+      pdfReports,
+      externalIntegrations,
+      integrationManagement: new PersonaIntegrationManagement(
+        services,
         administration,
         administrativeAuthorization,
-        delegatedTokens: new PersonaDelegatedTokens(services, administrativeAuthorization),
-        schemaInspection: new PersonaSchemaInspection(
-          services,
-          administrativeAuthorization,
-          sourceQueries,
-        ),
-        physicalProfiles: new PersonaPhysicalProfiles(
-          services,
-          administrativeAuthorization,
-          sourceQueries,
-        ),
-        physicalCuration: new PersonaPhysicalCuration(
-          services,
-          new PhysicalKnowledgeAuthority(services, administrativeAuthorization, sourceQueries),
-          consumerCatalog,
-        ),
-        interactionErrors: new PersonaInteractionErrors(services, administrativeAuthorization),
-        knowledgeMaintenance: new PersonaKnowledgeMaintenance(
-          services,
-          consumerCatalog,
-          administrativeAuthorization,
-          new PhysicalKnowledgeAuthority(services, administrativeAuthorization, sourceQueries),
-          new SharedKnowledge(
-            services,
-            administration,
-            new PostgresSharedKnowledgeRepository(pool),
-          ),
-        ),
-        delegation,
-        setups,
-        sharedKnowledge: new SharedKnowledge(
-          services,
-          administration,
-          new PostgresSharedKnowledgeRepository(pool),
-        ),
-        maintenance,
-        oauthConnections: new PersonaOAuthConnections(services, administration),
-        notifications: new PersonaNotifications(
-          services,
-          administration,
-          overrides.notificationTransport ?? new PersonaNotificationHttps(),
-        ),
-        catalog,
-        knowledgeTraining: new PersonaKnowledgeTraining(
-          services,
-          administrativeAuthorization,
-          consumerCatalog,
-        ),
+      ),
+      externalActions,
+      ...(config.PERSONA_V2_OAUTH_ENABLED
+        ? {
+            oauth: new PersonaOAuth(
+              new PostgresPersonaOAuthStore(pool, crypto),
+              services.repository,
+              crypto,
+              overrides.oauthClient ?? new CimdClient(config.PERSONA_V2_OAUTH_CLIENTS),
+              {
+                issuer: config.PUBLIC_BASE_URL,
+                resource: `${config.PUBLIC_BASE_URL}/mcp/chatgpt`,
+                clients: config.PERSONA_V2_OAUTH_CLIENTS,
+              },
+              (verifier) => createHash("sha256").update(verifier).digest("base64url"),
+              Date.now,
+              async (identity) => {
+                return administrativeAuthorization.available(identity);
+              },
+              undefined,
+              gestaoPersona,
+            ),
+          }
+        : {}),
+      administration,
+      administrativeAuthorization,
+      delegatedTokens: new PersonaDelegatedTokens(services, administrativeAuthorization),
+      schemaInspection: new PersonaSchemaInspection(
+        services,
+        administrativeAuthorization,
+        sourceQueries,
+      ),
+      physicalProfiles: new PersonaPhysicalProfiles(
+        services,
+        administrativeAuthorization,
+        sourceQueries,
+      ),
+      physicalCuration: new PersonaPhysicalCuration(
+        services,
+        new PhysicalKnowledgeAuthority(services, administrativeAuthorization, sourceQueries),
         consumerCatalog,
-        queries,
-        federation: new PersonaPublishedFederation(consumerCatalog, queries),
-        operations: new PersonaSqlOperations(
-          services,
-          administration,
-          new PublishedSqlOperationAuthority(services),
-          new PostgresSqlOperationStore(pool, crypto, services.now),
-          operationGateway,
-          sourceQueries,
-        ),
-        crypto,
-        readPersonaIcon: (personaId) => services.repository.readPersonaIcon(personaId),
-        publicBaseUrl: config.PUBLIC_BASE_URL,
-        ready: async () => {
-          await verifyPersonaMigrations(pool, config.PERSONA_V2_DEPLOYMENT === "test-server");
-          return true;
-        },
-      }),
+      ),
+      interactionErrors: new PersonaInteractionErrors(services, administrativeAuthorization),
+      knowledgeMaintenance: new PersonaKnowledgeMaintenance(
+        services,
+        consumerCatalog,
+        administrativeAuthorization,
+        new PhysicalKnowledgeAuthority(services, administrativeAuthorization, sourceQueries),
+        new SharedKnowledge(services, administration, new PostgresSharedKnowledgeRepository(pool)),
+      ),
+      delegation,
+      setups,
+      sharedKnowledge: new SharedKnowledge(
+        services,
+        administration,
+        new PostgresSharedKnowledgeRepository(pool),
+      ),
+      maintenance,
+      oauthConnections: new PersonaOAuthConnections(services, administration),
+      notifications: new PersonaNotifications(
+        services,
+        administration,
+        overrides.notificationTransport ?? new PersonaNotificationHttps(),
+      ),
+      catalog,
+      knowledgeTraining: new PersonaKnowledgeTraining(
+        services,
+        administrativeAuthorization,
+        consumerCatalog,
+      ),
+      consumerCatalog,
+      queries,
+      federation: new PersonaPublishedFederation(consumerCatalog, queries),
+      operations: new PersonaSqlOperations(
+        services,
+        administration,
+        new PublishedSqlOperationAuthority(services),
+        new PostgresSqlOperationStore(pool, crypto, services.now),
+        operationGateway,
+        sourceQueries,
+      ),
+      crypto,
+      readPersonaIcon: (personaId) => services.repository.readPersonaIcon(personaId),
+      publicBaseUrl: config.PUBLIC_BASE_URL,
+      ready: async () => {
+        await verifyPersonaMigrations(pool, config.PERSONA_V2_DEPLOYMENT === "test-server");
+        return true;
+      },
+    });
+    registerGestaoModules(app, PRODUCTION_GESTAO_HOOKS);
+    return {
+      app,
+      managementGrantService,
       close: async () => {
         await pdfLoop?.stop();
         attachmentStore?.close();

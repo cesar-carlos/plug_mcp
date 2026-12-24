@@ -51,7 +51,15 @@ export class PostgresSourceCredentials implements SourceCredentialPort {
       email_enc: string;
       senha_enc: string;
       client_token_enc: string;
-    }>("SELECT * FROM fonte_credencial WHERE persona_id=$1 AND id=$2", [personaId, credentialId]);
+      hub_client_id: string | null;
+      identity_revision: number | null;
+    }>(
+      `SELECT c.*,b.hub_client_id,b.identity_revision FROM fonte_credencial c
+        LEFT JOIN fonte f ON f.persona_id=c.persona_id AND f.credencial_id=c.id
+        LEFT JOIN gestao_fonte_client_v2 b ON b.persona_id=f.persona_id AND b.fonte_id=f.id
+        WHERE c.persona_id=$1 AND c.id=$2`,
+      [personaId, credentialId],
+    );
     const r = result.rows[0];
     return r
       ? {
@@ -61,6 +69,14 @@ export class PostgresSourceCredentials implements SourceCredentialPort {
           emailEnc: r.email_enc,
           passwordEnc: r.senha_enc,
           clientTokenEnc: r.client_token_enc,
+          ...(r.hub_client_id && r.identity_revision
+            ? {
+                clientBinding: {
+                  hubClientId: r.hub_client_id,
+                  identityRevision: r.identity_revision,
+                },
+              }
+            : {}),
         }
       : null;
   }

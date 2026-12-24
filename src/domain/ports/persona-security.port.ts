@@ -62,6 +62,16 @@ export interface PersonaSetup {
   issuance?: TokenIssuance;
   sourceId?: string;
   sourceVersion?: number;
+  resultRef?: string;
+  approvedAccess?: {
+    localGrantId?: string;
+    roundId?: string;
+    requestId: string;
+    accountRef: string;
+    agentId: string;
+    clientId: string;
+    revision: number;
+  };
   csrfHash: string;
   expiresAt: Date;
   consumedAt: Date | null;
@@ -84,5 +94,5 @@ export interface PersonaSecurityTransaction {
 export interface PersonaBrowserCommitGuard {
   beforeWrite(): Promise<void>;
   commit(tx: PersonaTransaction): Promise<void>;
-  finish(tx: PersonaTransaction): Promise<void>;
+  finish(tx: PersonaTransaction, sourceId?: string): Promise<void>;
 }

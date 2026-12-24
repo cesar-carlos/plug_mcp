@@ -1,0 +1,7 @@
+{
+  "id": "capability-fields-by-profile",
+  "description": "Campos permitidos por perfil; gestão não recebe dados de persona.",
+  "perfil": "gestao",
+  "fields": ["userId", "papel", "agentId", "requestId", "estado", "supportId"],
+  "error": null
+}

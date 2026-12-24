@@ -1,20 +1,21 @@
 # Documentação Se7e MCP
 
-Para decidir o próximo trabalho, consulte as [prioridades de qualidade das respostas](persona-v2/remaining-plan.md#qualidade-das-respostas-da-ia).
-Para instalar ou atualizar o servidor, siga o [procedimento de teste](persona-v2/first-test-deploy.md).
+## Escolha o ponto de entrada
 
-O contrato e a entrada padrão são **persona-v2**. O deploy inicial de teste usa
-contrato próprio. Aceite integral para clientes permanece bloqueado pelo
-[manifesto de aceite](../contracts/persona-v2-release.json).
+- **Ajustar uma funcionalidade** · [Índice por tarefa](implementacao/README.md) com contrato, código, regras e regressão.
+- **Gerenciar o plug_server** · [Índice por módulo](features/gestao-plug-server/README.md) para F01–F10, conexão de bases, IA e permissões.
+- **Escolher o próximo trabalho** · [Prioridades de qualidade das respostas](persona-v2/remaining-plan.md#qualidade-das-respostas-da-ia) e [estado da v2](persona-v2/README.md).
+- **Instalar ou atualizar** · [Procedimento do servidor de teste](persona-v2/first-test-deploy.md). O [aceite integral para clientes](../contracts/persona-v2-release.json) permanece bloqueado.
 
-Comece pelo [objetivo](product/objective.md) e pelo [estado da v2](persona-v2/README.md).
-Precedência e índice das rules: [AGENTS.md](../AGENTS.md).
+A entrada padrão é **persona-v2**. Consulte o [objetivo](product/objective.md)
+para decisões de produto e [AGENTS.md](../AGENTS.md) para precedência e regras globais.
 
 ## Funcionalidades planejadas
 
-O [plano de gestão do plug_server no console e na IA](features/gestao-plug-server.md)
-reúne a proposta de integração, o inventário da API, as tarefas paralelas e os
-critérios de validação. Consulte o estado da v2 para saber o que já está disponível.
+O [plano de gestão](features/gestao-plug-server.md) define o escopo completo.
+A [consolidação local](features/gestao-plug-server/progresso.md#consolidação-local-de-24-de-dezembro-de-2026)
+separa entregas de lacunas de validação. As [interfaces P00](features/gestao-plug-server/interfaces.md)
+registram o acordo inicial. Para corrigir um módulo já integrado, comece pela sua ficha.
 
 ## Persona-v2
 

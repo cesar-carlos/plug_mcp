@@ -4667,6 +4667,17 @@ test("consulta de view preserva o tipo publicado e respeita policy que recusa ta
   await expect(page.getByRole("table")).not.toBeVisible();
   await issueAndQuery(2);
   await expect(page.getByRole("cell", { name: "10.25", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Ver consultas permitidas por este token" }).click();
+  await page.getByText("Consultar em lote", { exact: true }).click();
+  const batch = page
+    .locator("details")
+    .filter({ has: page.getByText("Consultar em lote", { exact: true }) });
+  for (const n of [1, 2])
+    await batch.getByRole("combobox", { name: "Consulta " + n }).selectOption({ index: 1 });
+  await batch.getByRole("button", { name: "Executar lote de leitura" }).click();
+  await expect(batch.getByRole("cell", { name: "10.25", exact: true })).toHaveCount(2);
+  await page.getByLabel("Token para consultar", { exact: true }).clear();
+  await expect(batch).toHaveCount(0);
 });
 
 test("sair das consultas descarta modos antigos de parâmetros sem alterar a publicação", async ({

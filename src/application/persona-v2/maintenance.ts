@@ -454,6 +454,7 @@ export class PersonaMaintenance {
     }
     const credentials = input.credentials;
     let verifiedAt = current.identityVerifiedAt;
+    let verifiedClientId: string | undefined;
     if (active) {
       if (credentials && !this.services.sourceVerifier)
         throw new PersonaV2Error("CAPABILITY_UNAVAILABLE", "Verificador de fontes indisponível.");
@@ -480,6 +481,7 @@ export class PersonaMaintenance {
         );
       }
       verifiedAt = proof.verifiedAt;
+      verifiedClientId = proof.active ? proof.clientId : undefined;
     }
     // Revalidate the owner and CAS after the remote proof; no network holds a DB transaction.
     const updated = await this.owned(sessionId, personaId, async (tx) => {
@@ -493,6 +495,7 @@ export class PersonaMaintenance {
         credentialVersion: source.credentialVersion + (credentials ? 1 : 0),
         identityVerifiedAt: verifiedAt,
       };
+      if (credentials) await this.requireBoundAccount(tx, personaId, sourceId, verifiedClientId);
       await tx.changeSourceState(
         next,
         input.expectedVersion,
@@ -587,6 +590,12 @@ export class PersonaMaintenance {
         credentialVersion: source.credentialVersion + 1,
         identityVerifiedAt: proof.verifiedAt,
       };
+      await this.requireBoundAccount(
+        tx,
+        personaId,
+        sourceId,
+        proof.active ? proof.clientId : undefined,
+      );
       await tx.updateSource(next, input.expectedVersion, {
         emailEnc: this.services.crypto.encrypt(input.email),
         passwordEnc: this.services.crypto.encrypt(input.password),
@@ -597,6 +606,21 @@ export class PersonaMaintenance {
     });
     this.connections.discardSession(updated.credentialId);
     return updated;
+  }
+
+  private async requireBoundAccount(
+    tx: PersonaTransaction,
+    personaId: string,
+    sourceId: string,
+    clientId: string | undefined,
+  ): Promise<void> {
+    const binding = await tx.gestaoFonte?.sourceClient(personaId, sourceId);
+    if (binding && binding.hubClientId !== clientId) {
+      throw new PersonaV2Error(
+        "AUTHORIZATION_DENIED",
+        "Credencial não pertence ao Client confirmado da fonte.",
+      );
+    }
   }
 
   private async source(

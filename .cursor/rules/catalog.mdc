@@ -1,115 +1,17 @@
 ---
-description: "Rascunho, publicação, treinamento e concessões"
-globs: ["src/domain/**/*.ts", "src/application/**/*.ts", "src/infrastructure/persistence/**/*.ts"]
+description: "Autoridade de catálogo, rascunho, publicação, treinamento e concessões"
+globs:
+  [
+    "src/application/persona-v2/*catalog*.ts",
+    "src/application/persona-v2/*publication*.ts",
+    "src/application/persona-v2/*training*.ts",
+    "src/application/persona-v2/*knowledge*.ts",
+    "src/application/use-cases/**/*skill*.ts",
+  ]
 alwaysApply: false
 ---
 
 # Catálogo e treinamento
-
-Abertura de rascunho importado é explícita e relê o destino antes de substituir
-o contexto do console. Cancelamento ou destino indisponível preservam edição;
-foco aguarda editor desbloqueado, sem timeout arbitrário ou nova importação.
-Referência fica em memória e não concede autoridade. Contrato: knowledge-library.md.
-
-Sementes de dataset associado ao template exigem sessão Client, origem/revisão
-exatas e papel editorial vigente. A leitura não cria caso ou relatório; tipos,
-campos e limites do runner são conferidos, sem truncar/converter por inferência.
-Console copia só para edição em memória com confirmação de substituição.
-Linhas não são expostas por MCP/Bearer/OAuth. Contrato: knowledge-library.md.
-
-Nova origem editorial de sementes exige sessão Client. Edição delegada conserva
-origem já salva, com fonte/versão e papel vigente no catálogo. Hash/status são
-recalculados; omissão conserva a origem salva. Não inferir linhagem de casos
-antigos nem aprovar testes por correspondência. Referência entra no hash dos
-casos, sem virar autoridade ou dependência executável. Contrato: knowledge-library.md.
-
-Escolha de dataset é explícita, pelo console Client e pela versão exata do
-template de origem. Cada página revalida sessão/fonte/papel e retorna só
-referências. Preparar sementes exige ID/versão/hash e confirmação de substituição;
-não salva caso ou atualiza origem da importação. Delegação conserva a origem do
-caso, sem poder trocá-la. Contrato: knowledge-library.md#escolher-uma-versão-de-dataset.
-
-Histórico MCP limita-se a vínculos de versões do mesmo padrão adotadas por
-skills de consulta ativas e integralmente concedidas. Autorizar âncora e cada
-vínculo antes de listar; locks de catálogos em ordem estável e autorização na
-mesma transação. Paginar somente itens visíveis; cursor oculto/revogado é
-recusado. Não entregar conteúdo ou total global, adotar versões novas nem
-ressuscitar acesso histórico. História integral do catálogo continua no console.
-
-Inativar exemplo delegado altera somente seu estado no rascunho privado de
-consulta, com ID/revisão exatos e mesma unidade autorizada de treinar. Preservar
-conteúdo e snapshot publicado; não apagar ou aprovar. Ausente/inativo/substituído
-e revisão obsoleta são conflitos. Nova revisão invalida preview antigo.
-
-Listagem própria de particularidades físicas filtra no banco por perfil e
-identidade física, além de persona/fonte/skill/token/conexão. Revalidar acesso
-remoto a cada página e hash do conteúdo; retornar só referências/estado. Cursor
-é do mesmo escopo, sem reutilizar lista do padrão ou fila administrativa.
-
-Listagem delegada de propostas compartilhadas filtra no banco por catálogo,
-versão-base, persona, fonte, skill, token e concessão OAuth (ou Bearer). Cursor
-precisa pertencer ao mesmo escopo; revalidar autoridade a cada página. Máximo
-vinte referências sem conteúdo ou revisão do curador. Não abrir fila geral nem
-tratar ordem por ID como cronologia ou listagem como aprovação.
-
-Releitura de proposta física com includeContent exige conexão autora e acesso
-remoto vigente à mesma base. Retorna somente envio original, overrideCommon e
-referências de perfil/base; não expõe identidade interna, revisão do curador ou
-rascunho atual. Nunca incorpora, publica ou concede acesso por leitura.
-
-Releitura editorial de proposta compartilhada é explícita (includeContent),
-limitada ao conteúdo original e à mesma conexão Bearer/OAuth do autor. Revalidar
-skill, catálogo, papel e delegação; não devolver revisão do curador ou conteúdo
-do rascunho atual. Estado da proposta não concede aprovação/publicação/execução.
-
-Correção delegada de exemplo SQL exige replace:true, mesmo ID e revisão vigente.
-Sempre retorna a candidato; não herda aprovação nem altera modelo/parâmetros ou
-publicação ativa. ID ausente/duplicado indevido e revisão obsoleta são conflitos.
-Não executa SQL nem modifica versões compartilhadas; treinamento e delegação
-continuam obrigatórios. Contrato: docs/persona-v2/catalog.md.
-
-Casos externos delegados exigem treinar/delegação e contrato publicado exato
-concedido por skill/operação em token/OAuth. Ler/editar revalida integração e
-publicação; CAS altera só casos e invalida relatórios. Não delega runner,
-aprovação de evidência, contrato novo, credencial ou efeito externo. Alcance em
-docs/persona-v2/catalog.md; serviço ausente não anuncia kind externo nas tools.
-
-Diagnóstico visual não reserva autoridade. Confirmação de fonte exige resposta
-com fonte/dialeto exatos e indicadores explícitos de verificação por metadados.
-Contagem de fontes por skill usa só dependências concedidas; confirmação parcial
-não licencia execução. Limites exibidos vêm do servidor, sem defaults locais.
-
-Painel de testes de consulta descarta resultados ao mudar contexto/revisão ou
-editar treinamento. Paginação exige os mesmos hashes e revisão. Erro/revogação
-não conserva relatório como diagnóstico atual; leitura não executa runner.
-Editor visual preserva caso local após conflito, exige remoção confirmada e
-revisão exata. Casos fora do schema não são convertidos silenciosamente; nenhuma
-gravação executa sementes/SQL, aprova evidência ou altera snapshot publicado.
-
-Leitura delegada de template exige referência exata, fonte ativa/versão/dialeto,
-treinar, teto/consentimento e papel editorial vigente. Retorna só conhecimento
-declarado e variantes do dialeto, sem datasets ou autoridade de execução.
-Não lista biblioteca nem prova compatibilidade; importação revalida separadamente.
-
-Impacto do padrão publicado filtra personas pelo responsável antes da paginação
-e inclui dependências transitivas. Papel no catálogo não revela outros responsáveis
-ou seus totais. Mapa usa nomes publicados; não reserva autoridade ou adota versões.
-Impacto físico exige fonte ativa, acesso remoto e identidade/hash do perfil;
-dependências usam a versão exata do perfil, não apenas seu padrão-base.
-Filtro de recurso usa expectedStructure publicado antes da expansão transitiva;
-schema nulo não é wildcard. Não inferir colunas por texto ou conteúdo integral.
-
-Comparação física usa snapshots do mesmo perfil e identidade, hashes conferidos
-e acesso vigente à base/catálogo. Não altera adoção, rascunho ou concessões.
-
-Leitura de casos/relatórios de consulta, operação SQL e cruzamento por MCP/HTTP delegado reutiliza autoridade
-transacional do catálogo: treinar, fontes, consentimento e teto do hub vigentes.
-Editar exige revisão/CAS; ler não executa runner, grava relatório ou aprova efeito.
-Consulta confere revisão/pacote/casos para marcar relatórios atuais; leitura não
-transforma ausência de casos obrigatórios em aprovação ou habilita edição de DML.
-Edição de caso de consulta por CAS usa o schema declarativo do runner isolado;
-não executa SQL, converte casos antigos ou altera publicação ativa. Falha de
-referência reverte o incremento da revisão junto com a mutação.
 
 Precedência em `AGENTS.md`. Contrato v2: `docs/persona-v2/catalog.md`.
 
@@ -131,58 +33,11 @@ Precedência em `AGENTS.md`. Contrato v2: `docs/persona-v2/catalog.md`.
 
 ## Persona-v2
 
-- Importação externa/descoberta produz propostas em memória e só cria rascunho
-  por confirmação explícita no editor. Sem captura de dados, execução de tool,
-  publicação ou grants. Gramática fechada recusa constraints não representáveis;
-  schemas MCP são preservados. Revalidar integração/autoridade e nunca importar
-  credenciais ou destino do documento. Contrato: external-integrations.md.
-
-- Biblioteca editorial exige papel e catálogo vigentes; versões cifradas são
-  imutáveis, dataset fixa template/versão/hash e proveniência explícita. Copiar
-  template cria só rascunho de consulta com fonte/dialeto selecionados e exemplos
-  candidatos. Não herda publicação, relatório ou permissão. DDL não executa,
-  não comprova estrutura/semântica e não habilita adoção. Contrato: knowledge-library.md.
-  Dataset respeita o tipo lógico e a precisão/escala declarados no template;
-  comprimento lógico de texto conta pontos de código Unicode, sem truncamento
-  ou promessa de equivalência a bytes/charset nativos. Formulário editorial
-  conserva versão exata, proveniência, vazio/nulo e decimal textual; servidor
-  revalida. Arquivo DDL exige UTF-8 válido, sem substituição silenciosa.
-  tipo desconhecido exige revisão humana, sem conversão presumida. DDL deve
-  produzir declarações dentro dos limites compartilhados e recusar o marcador
-  técnico reservado de identidade.
-  Importação delegada de versões/hashes exatos exige treinar, teto do hub,
-  consentimento aplicável, fonte concedida e papel editorial vigente. Não abre
-  catálogo nem devolve linhas de dataset. Exemplos adicionais são selecionados
-  e candidatos, com os mesmos parâmetros; DDL conserva precisão/escala lógica.
-
 - Skills por persona/fonte, com credenciais independentes. Padrões estruturais
   compartilhados usam catálogo autorizado e versões imutáveis (DV2-008).
   SQL adicional recebe a mesma validação AST/recortes/fanout do modelo principal;
   exemplos alteram o contrato concedido. Padrão publicado não comprova uma base.
-  Persona pode existir
-  sem fontes; vários tokens têm concessões diferentes sobre publicações.
-- Tipos: consulta, cruzamento, operação SQL e ação externa têm publicação em
-  desenvolvimento, com contratos próprios. Casos externos são tipados e usam CAS;
-  relatórios vêm somente do runner de operador em fixture separada. Claim único,
-  identificação e limpeza confirmadas são obrigatórios; não repetir rodada incerta.
-  Console não executa/aprova relatório técnico. Contrato: external-integrations.md.
-  Editor externo altera contrato só antes da primeira publicação e por CAS,
-  preservando operationId. Contrato publicado exige nova skill/operação e novos
-  testes/concessões. Cópia de ação restabelece aprovação humana inicial.
-  Copiar contrato não herda autoridade; comparação da prévia
-  vem do servidor com destino/credencial/campos/efeitos/conciliação exatos.
-- Consulta exige fonte inequívoca, classificação/finalidades concedidas por campo, nomes físicos exatos,
-  grão, JOIN composto, parâmetros e recortes. `schema.tabela` não vira só `tabela`.
-  Caminho N:N exige IDs/intermediárias/elos explícitos, conservados na importação
-  e adoção; somente relações diretas entram no allowlist SQL. Prova física usa
-  a FK na filha mesmo em 1:N; 1:1 exige unicidade/cobertura e direção inequívoca.
-  Snapshot compartilhado sem caminho explícito exige revisão/republicação.
-- Cruzamentos fixam publicações dependentes; cada skill/fonte exige concessão.
-  Editor conserva referências e exige correção explícita após mudança do grafo.
-  Casos sintéticos/de transporte usam schemas próprios e CAS; leitura paginada
-  de relatórios não executa runner ou aprova evidência. Publicação conserva o
-  mesmo preview/hash/CAS e calendário humano do catálogo.
-  Operações fixam identidade, concorrência, valores, efeitos, recortes e outputs.
+  Persona pode existir sem fontes; vários tokens têm concessões diferentes sobre publicações.
 - Leitura direta, busca, listagem e resources usam as mesmas permissões.
   `buscar_contexto` é lexical e não certifica cobertura semântica.
 - Mudança de fonte/credencial/casos invalida preview e relatórios aplicáveis.
@@ -191,49 +46,11 @@ Precedência em `AGENTS.md`. Contrato v2: `docs/persona-v2/catalog.md`.
   Edição/rotação suspende publicações dessa fonte e dependências transitivas;
   fontes independentes e snapshots são preservados.
 
-Curadoria v2: propostas explícitas tipadas não alteram publicações. Consumidor
-precisa treinar, delegação/consentimento e skill concedida com padrão adotado,
-além de papel colaborador/curador do responsável. Leitura MCP entrega apenas o
-recorte da skill. Curador autenticado incorpora com preview/hash/CAS de 15 minutos
-somente ao rascunho. Exemplos enviados entram candidatos; publicação exige
-revisão editorial explícita. Auditoria não copia payload/SQL/justificativa.
-Contrato e limites: `docs/persona-v2/shared-knowledge.md#curadoria-e-ferramentas-mcp`.
-
-Particularidades físicas usam propostas próprias, vinculadas ao perfil publicado,
-padrão-base e identidade comprovada. Curador precisa de acesso vigente à mesma
-base; preview/hash/CAS incorpora somente ao rascunho. Exemplos candidatos também
-bloqueiam publicação do perfil. Revisar não adota versões nem amplia concessões.
-Contrato: `docs/persona-v2/shared-knowledge.md#curadoria-de-particularidades-físicas`.
-
-Busca/grafo v2 usam snapshots concedidos. Índice é derivado, reconstruível e
-checado somente depois da autorização; cache hit não reserva acesso. Grafo
-preserva chaves/caminho N:N e não infere relações de operações/cruzamentos.
-Paginações não representam dados ou prova de execução. Calendário separado tem
-prazo definido pelo curador (DV2-010), CAS/histórico e aviso, sem
-suspensão automática por idade. Feedback explícito vincula item/publicação
-concedidos e não modifica treinamento; encaminhar não incorpora uma proposta.
-Worker v2 de revisão usa lease e unicidade por calendário/versão; gera somente
-tarefas/notificações internas. Ler não conclui revisão. Contrato: review-worker.md.
+- [Rascunhos, casos e publicação](../../docs/implementacao/catalogo.md). Alterar casos não autoriza aprovar relatórios.
+- [Perfis e relações](../../docs/implementacao/estrutura.md), [propostas e histórico](../../docs/implementacao/curadoria.md) e [biblioteca](../../docs/implementacao/biblioteca.md) têm regras editoriais próprias.
+- Contratos por tipo de skill · [consulta](../../docs/implementacao/consultas.md), [cruzamento](../../docs/implementacao/cruzamentos.md), [operação SQL](../../docs/implementacao/operacoes.md), [integração externa](../../docs/implementacao/externas.md).
+- [Cadeia de homologação](../../docs/implementacao/homologacao.md) e [runner de publicação](../../docs/implementacao/operador.md) ficam separados do consumo.
 
 ## Manutenção legada
 
-Runners v2 de publicação recebem casos declarativos e manifesto de fixture
-isolada explícito. Fonte pretendida e fonte de teste têm identidades registradas
-separadamente. SELECT/DML passam pelo hub/agente; provisionamento local aceita
-somente seeds tipados. Relatório é invalidado antes da execução e revalidado por
-conteúdo, casos, fonte e dependências antes de aprovar. Falha de transporte ou
-limpeza incerta não aprova um caso negativo nem autoriza retry. Cruzamentos
-exigem SELECTs reais e revalidação de todas as dependências. Resultado técnico
-não aprova significado comercial. Contrato: homologation-chain.md.
-
-Somente a entrada principal usa catálogo por `acesso_id`, `EscopoSkill`,
-grafo e tools `treinar_com_sql`/`validar_skill`/`publicar_skill`.
-Preservar isolamento por acesso, precedência de fatos confirmados e união do SQL
-novo ao rascunho sem apagar confirmações. JOIN composto exige todos os pares;
-omissão de tipo não troca LEFT confirmado por INNER.
-
-`obter_skill` lê publicação por padrão, rascunho explicitamente; `skill://` só
-ativo. Captura gera candidata; confirmação humana por preview/hash/CAS licencia
-reuso somente nas publicações vigentes. Inativas não reativam por execução.
-Fluxos, faltas e curadoria: `docs/mcp/tools.md`, `docs/product/training.md`
-e `docs/data/data-model.md`. Não portar esses formatos automaticamente para v2.
+[Catálogo por acesso e publicação do legado](../../docs/implementacao/legado.md#protocolo-e-catálogo).

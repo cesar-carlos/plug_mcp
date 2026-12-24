@@ -1,5 +1,14 @@
 # Criar persona, conectar bases, treinar e consultar
 
+O cadastro da fonte continua exigindo conta Client conferida. A prova do Client
+da base e a prévia de gestão estão em
+[interfaces P00](../features/gestao-plug-server/interfaces.md). Com a gestão web
+habilitada, selecione a conta, solicite acesso ao agente e aguarde a decisão no
+perfil Gestão. Verifique a base e confirme a prévia vigente. O servidor guarda
+a tentativa e a credencial cifrada no PostgreSQL. Se perder a confirmação,
+consulte a tentativa antes de prosseguir.
+Não preencher a conta pelo e-mail nem reutilizar o token do vínculo do hub.
+
 O console `/app/` integra a entrada padrão persona-v2. Em desenvolvimento,
 execute `npm run web:build` e inicie com `npm run dev` ou `npm run dev:persona-v2`
 em ambiente v2 dedicado. O [deploy de teste](first-test-deploy.md) tem contrato

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { RouterLink } from "vue-router";
-import { nextTick, ref } from "vue";
+import { computed, nextTick, ref } from "vue";
 import UiIcon from "./UiIcon.vue";
 import BrandLogo from "./BrandLogo.vue";
 import { consoleAreas, consoleGroups, type ConsoleArea } from "./navigation";
@@ -10,7 +10,9 @@ const props = defineProps<{
   nextStepArea?: ConsoleArea;
   busy: boolean;
   expanded: boolean;
+  groups?: readonly { label: string; areas: readonly ConsoleArea[] }[];
 }>();
+const groups = computed(() => props.groups ?? consoleGroups);
 const emit = defineEmits<{ toggle: []; logout: [] }>();
 const menuButton = ref<HTMLButtonElement>();
 async function closeCurrentArea(id: ConsoleArea) {
@@ -43,7 +45,7 @@ function closeWithEscape(event: KeyboardEvent): void {
       <span class="mobile-area">{{ consoleAreas.find((item) => item.id === area)?.label }}</span>
     </button>
     <div id="console-menu" class="console-menu" :class="{ expanded }">
-      <div v-for="group in consoleGroups" :key="group.label" class="navigation-group">
+      <div v-for="group in groups" :key="group.label" class="navigation-group">
         <p class="navigation-group-title">{{ group.label }}</p>
         <RouterLink
           v-for="id in group.areas"

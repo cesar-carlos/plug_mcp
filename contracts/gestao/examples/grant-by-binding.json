@@ -1,0 +1,36 @@
+{
+  "id": "grant-by-binding",
+  "description": "Permissões por vínculo: Matriz pede ID novo, Sul só o agente A.",
+  "consentimento": {
+    "connectionId": "ccccccc1-cccc-4ccc-8ccc-ccccccccccc1",
+    "perfil": "cliente",
+    "personaId": "55555555-5555-4555-8555-555555555555",
+    "selectedGrantIds": [
+      "dddddddd-dddd-4ddd-8ddd-ddddddddddd1",
+      "dddddddd-dddd-4ddd-8ddd-ddddddddddd2"
+    ],
+    "grants": [
+      {
+        "grantId": "dddddddd-dddd-4ddd-8ddd-ddddddddddd1",
+        "accountRef": "acct_matriz_opaque_00001",
+        "clientId": "11111111-1111-4111-8111-111111111111",
+        "revision": 2,
+        "agentIds": [],
+        "actions": ["consultar", "primeiro_pedido_novo_id"],
+        "newIds": true,
+        "expiresAt": "2027-01-22T22:00:00.000-04:00"
+      },
+      {
+        "grantId": "dddddddd-dddd-4ddd-8ddd-ddddddddddd2",
+        "accountRef": "acct_filial_sul_opaque01",
+        "clientId": "22222222-2222-4222-8222-222222222222",
+        "revision": 2,
+        "agentIds": ["44444444-4444-4444-8444-444444444444"],
+        "actions": ["consultar", "primeiro_pedido_selecionados"],
+        "newIds": false,
+        "expiresAt": "2027-01-22T22:00:00.000-04:00"
+      }
+    ]
+  },
+  "error": null
+}

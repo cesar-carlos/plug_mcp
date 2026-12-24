@@ -1,6 +1,13 @@
 ---
 description: "Limites, prazos e isolamento das otimizações"
-globs: ["src/**/*.ts"]
+globs:
+  [
+    "src/infrastructure/cache/**/*.ts",
+    "src/infrastructure/persona-v2/query-reuse*.ts",
+    "src/application/persona-v2/*budget*.ts",
+    "src/application/persona-v2/*timings*.ts",
+    "scripts/benchmark*.ts",
+  ]
 alwaysApply: false
 ---
 

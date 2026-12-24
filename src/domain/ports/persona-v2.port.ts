@@ -1,3 +1,6 @@
+import type { GestaoFonteCadastroStore } from "./gestao-fonte.port.js";
+import type { GestaoPersonaVinculoStore } from "./gestao-persona-vinculo.port.js";
+import type { GestaoUserStore } from "./gestao-user.port.js";
 import type { CryptoPort } from "./crypto.port.js";
 import type { PhysicalQueryFence } from "./persona-query-reuse.port.js";
 import type { PersonaExternalTransaction } from "./persona-external.port.js";
@@ -37,19 +40,24 @@ export interface HubOwnerProfile {
 
 export interface OwnerAuthenticationPort {
   readonly hubOrigin: string;
-  login(email: string, password: string): Promise<{ accessToken: string }>;
+  login(email: string, password: string): Promise<{ accessToken: string; refreshToken?: string }>;
   profile(accessToken: string): Promise<HubOwnerProfile>;
+  refresh?(refreshToken: string): Promise<{ accessToken: string; refreshToken?: string } | null>;
+  logout?(refreshToken: string): Promise<boolean>;
 }
 
 export interface AdministrativeSession {
   readonly owner: Owner;
   readonly accessToken: string;
+  readonly refreshToken?: string;
+  readonly refreshVersion?: number;
   readonly expiresAt: Date;
 }
 
 export interface AdministrativeSessionPort {
   create(session: AdministrativeSession): string;
   find(opaqueId: string, now: Date): AdministrativeSession | null;
+  replace(opaqueId: string, session: AdministrativeSession, now: Date): boolean;
   remove(opaqueId: string): void;
 }
 
@@ -73,6 +81,9 @@ export interface PersonaTransaction {
     expiresAt: Date;
   }): Promise<void>;
   readonly security: PersonaSecurityTransaction;
+  readonly gestaoFonte?: GestaoFonteCadastroStore;
+  readonly gestaoVinculos?: GestaoPersonaVinculoStore;
+  readonly gestaoUser?: GestaoUserStore;
   setAdministrativeActor(ownerId: string): Promise<void>;
   setAdministrativeConsumer(identity: ConsumerIdentity): Promise<void>;
   history(personaId: string, filter: HistoryFilter): Promise<HistoryPage>;
@@ -115,6 +126,7 @@ export interface PersonaTransaction {
   }): Promise<void>;
   authorization(identity: ConsumerIdentity): Promise<AuthorizationSnapshot | null>;
   owner(hubOrigin: string, hubClientId: string): Promise<Owner>;
+  findOwnerById?(id: string): Promise<Owner | null>;
   findPersona(id: string): Promise<Persona | null>;
   readPersonaIcon(personaId: string): Promise<StoredPersonaIcon | null>;
   savePersonaIcon(personaId: string, bytes: Uint8Array, expectedRevision: number): Promise<number>;
@@ -172,7 +184,11 @@ export interface PersonaRepositoryPort {
 /** Write dispatch has no retry method. Status/reconciliation is a separate operation. */
 export interface SqlOperationGatewayPort {
   verifyCapabilitiesAndPolicy(source: Source, command: SqlOperationCommand): Promise<void>;
-  execute(source: Source, command: SqlOperationCommand): Promise<OperationReceipt>;
+  execute(
+    source: Source,
+    command: SqlOperationCommand,
+    clientApproved?: boolean,
+  ): Promise<OperationReceipt>;
   get(source: Source, operationId: string, fingerprint: string): Promise<OperationReceipt | null>;
   cancel(source: Source, operationId: string, fingerprint: string): Promise<void>;
 }
@@ -191,6 +207,8 @@ export interface VerifiedSource {
   readonly dialect: Source["dialect"];
   readonly identityHash: string;
   readonly verifiedAt: string;
+  readonly clientId?: string;
+  readonly active?: boolean;
 }
 
 export interface SourceVerificationPort {
@@ -201,5 +219,6 @@ export interface SourceVerificationPort {
     readonly email: string;
     readonly password: string;
     readonly clientToken: string;
+    readonly expectedClientId?: string;
   }): Promise<VerifiedSource>;
 }

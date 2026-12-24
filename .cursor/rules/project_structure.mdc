@@ -1,6 +1,6 @@
 ---
 description: "Localização dos componentes novos e legados"
-globs: ["src/**/*.ts", "tests/**/*.ts", "web/src/**/*"]
+globs: ["src/main*.ts", "src/composition/**/*.ts", "web/src/main*.ts"]
 alwaysApply: false
 ---
 

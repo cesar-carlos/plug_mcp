@@ -1,7 +1,12 @@
 ---
 description: "Integração REST, identidade da fonte e origem das falhas"
 globs:
-  ["src/infrastructure/plug-server/**/*.ts", "src/domain/ports/**/*.ts", "src/application/**/*.ts"]
+  [
+    "src/infrastructure/plug-server/**/*.ts",
+    "src/domain/ports/*plug-server*.ts",
+    "src/application/persona-v2/*transport*.ts",
+    "contracts/plug-mcp-rest-v1.json",
+  ]
 alwaysApply: false
 ---
 
@@ -21,17 +26,20 @@ Recusa atual de acesso ao agente prevalece sobre solicitação histórica aprova
 O fallback pode informar estados não autorizados; aprovação histórica após 403
 vira unknown, nunca approved. Não inferir revogação ou recuperar concessões.
 
-- MCP autentica como Client autorizado; não cadastra User/Client/Agent nem usa
-  Client de serviço. Banco de negócio só é acessado pelo agente.
+- O canal de execução autentica como Client autorizado, sem Client de serviço.
+  Cadastro e manutenção pertencem à [gestão](../../docs/features/gestao-plug-server/README.md).
+  Somente o agente acessa o banco de negócio.
+- Gestão User é canal separado: sessão `/api/gestao` não lê personas, SQL nem
+  dados de negócio. `HUB_MANAGEMENT_REF` é próprio e provisório; não reutilizar
+  `HUB_CONTRACT_REF` nem o recorte REST de execução como contrato de gestão. Adapter
+  de execução continua só nas rotas Client já recortadas.
 - Canal do MCP é REST `POST /api/v1/agents/commands`. Socket/relay são canais
   do hub/agente, não uma nova conexão consumer deste MCP.
 - Hub valida/encaminha; não interpreta SQL nem reescreve dialeto.
 - O transporte de consulta v2 adapta somente o separador após SELECT/WITH inicial ao espaço ASCII exigido pelo agente, após as validações.
-- Treinamento v2 orienta resumos de uma fonte no banco com GROUP BY/agregações
-  quando o pacote e as finalidades permitirem; o hub não agrega automaticamente.
-  ABC calcula o universo completo antes de paginar, sem presumir cortes ou suporte
-  irrestrito a janelas. Não somar páginas parciais como total nem multiplicar medidas
-  de cabeçalho por itens; preservar grão e conciliação conforme treinamento.
+
+## Contrato de execução
+
 - Contrato fixado em `contracts/plug-mcp-rest-v1.json`: commit upstream exato e
   `hub-persona-v2.snapshot.patch` histórico com SHA-256, já incorporado naquele commit.
   CI/`training:check` verificam ancestralidade e bytes commitados no candidato
@@ -39,7 +47,7 @@ vira unknown, nunca approved. Não inferir revogação ou recuperar concessões.
   por `apply --reverse --check --cached` em índice temporário separado;
   mudanças posteriores exigem revisão, sem modificar o checkout ou reaplicar o patch.
   Não relaxar o pin para aceitar qualquer HEAD com o mesmo contrato.
-  Manter `training:check` e `contract:check` no checkout do hub.
+  Rodar `training:check` no MCP com o checkout fixado e `contract:check` no Hub.
 
 ## Persona-v2
 
@@ -71,7 +79,7 @@ etapa e supportId sem corpo recebido. Não repetir SQL por falha de transporte.
 sessão nova. Timeout inclui fila e descompressão. Acesso exige agente exato e
 envelope válido. Indisponibilidade de delegação não significa recusa/revogação;
 seu teto de resposta deve valer antes de materializar o corpo no adapter.
-Envelope RPC normalizado exige single, flags coerentes e ID do comando exato;
+O envelope RPC individual exige single, flags coerentes e ID do comando exato;
 erro e resultado não coexistem. Não ignorar ID explícito em formato compatível.
 Não interpretar compressão desconhecida/truncada como resultado nem baixar
 corpo cujo Content-Length já excede o teto; preservar respostas sem corpo.
@@ -100,9 +108,14 @@ Expectativas de constraints exigem também `sourceConstraints` v1 negociada.
 Estado desconhecido, inclusive enforcement SQL Anywhere, não habilita dependências.
 Contrato e adoção inicial: `docs/persona-v2/shared-knowledge.md`.
 
-SELECT não tem retry. Operações usam `sql.operation.execute/get/cancel`,
-negociação `sqlOperations` v1 e opt-in do agente. Sem replay por 401, timeout,
-falta de ACK ou desconexão. Resultado incerto é acompanhado pelo journal/conciliação.
+SELECT não tem retry. O [lote de leitura](../../docs/persona-v2/source-queries.md#leituras-publicadas-em-uma-requisição)
+exige uma única requisição com IDs e prova por item. Operações exigem
+`sqlOperations` v1 e opt-in do agente. Além de `sql.operation.execute/get/cancel`,
+[F08](../../docs/features/gestao-plug-server/f08.md) admite envio por
+`sql.bulkInsert` ou `sql.executeBatch` apenas com `protectedBatch` v1,
+`protectedOperation:1`, aprovação Client e as mesmas garantias transacionais.
+Sem replay por 401, timeout, falta de ACK ou desconexão. Acompanhar o
+resultado incerto pelo journal e pela conciliação.
 Prova nativa na conexão executora e limites: `docs/persona-v2/source-identity.md`.
 Transporte e comprovantes: `docs/persona-v2/sql-operations.md`.
 

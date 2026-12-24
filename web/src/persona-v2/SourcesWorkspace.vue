@@ -4,11 +4,21 @@ import { lazyPanel } from "./lazy-panel";
 import UiIcon from "./UiIcon.vue";
 import ListSearch from "./ListSearch.vue";
 import SourceLifecycle from "./SourceLifecycle.vue";
+import SourceConnectionAssistant from "./SourceConnectionAssistant.vue";
 import SourceRegistrationForm from "./SourceRegistrationForm.vue";
 import SourceSettings from "./SourceSettings.vue";
 import { sourceLinkStatus } from "./console-status";
 import type { Draft, Source } from "./model";
 import type { SourceForm } from "./source-form";
+import type {
+  ConnectionPhase,
+  ConnectionSessionKind,
+  SourceAttemptRecord,
+  SourceConnectionContext,
+  SourceConnectionDraft,
+  SourceConnectionPreview,
+  SourceHolderCredentials,
+} from "./source-connection";
 
 const SourceKnowledgeWorkspace = lazyPanel(() => import("./SourceKnowledgeWorkspace.vue"));
 
@@ -27,6 +37,13 @@ const props = defineProps<{
   base: string;
   confirmDiscard: () => Promise<boolean>;
   active: boolean;
+  connectionContext?: SourceConnectionContext;
+  connectionPhase?: ConnectionPhase;
+  connectionSessionKind?: ConnectionSessionKind;
+  connectionAttempt?: SourceAttemptRecord;
+  connectionPreview?: SourceConnectionPreview;
+  connectionSavedSource?: Source;
+  connectionCanConfirm?: boolean;
 }>();
 const sourceNames = computed(() => {
   const counts = new Map<string, number>();
@@ -51,6 +68,8 @@ const sourceSearch = defineModel<string>("sourceSearch", { required: true });
 const sourceForm = defineModel<SourceForm>("form", { required: true });
 const replacementConfirmed = defineModel<boolean>("replacementConfirmed", { required: true });
 const sourceOpen = defineModel<boolean>("sourceOpen", { required: true });
+const connectionDraft = defineModel<SourceConnectionDraft>("connectionDraft");
+const connectionHolder = defineModel<SourceHolderCredentials>("connectionHolder");
 const emit = defineEmits<{
   save: [sourceId: string, input: unknown];
   rotate: [sourceId: string, input: unknown];
@@ -64,7 +83,15 @@ const emit = defineEmits<{
   cancel: [];
   knowledgeDirty: [value: boolean];
   lock: [value: boolean];
+  preview: [];
+  confirm: [];
+  check: [];
+  "open-existing": [source: Source];
+  "switch-session": [kind: ConnectionSessionKind];
 }>();
+const showAssistant = computed(
+  () => !!props.connectionContext && !props.replacementName && !!connectionDraft.value,
+);
 </script>
 <template>
   <section class="sources-workspace">
@@ -79,12 +106,37 @@ const emit = defineEmits<{
           <UiIcon :name="sourceOpen ? 'close' : 'plus'" />
           {{ replacementName ? `Substituir base ${replacementName}` : "Adicionar uma base" }}
         </summary>
+        <SourceConnectionAssistant
+          v-if="showAssistant && connectionContext && connectionDraft && connectionHolder"
+          v-model:draft="connectionDraft"
+          v-model:holder="connectionHolder"
+          :busy="busy"
+          :invalid-field="invalidField"
+          :context="connectionContext"
+          :phase="connectionPhase ?? 'holder_entry'"
+          :session-kind="connectionSessionKind ?? 'responsible'"
+          :attempt="connectionAttempt"
+          :preview="connectionPreview"
+          :saved-source="connectionSavedSource"
+          :can-confirm="!!connectionCanConfirm"
+          @preview="emit('preview')"
+          @confirm="emit('confirm')"
+          @check="emit('check')"
+          @open-existing="emit('open-existing', $event)"
+          @switch-session="emit('switch-session', $event)"
+        />
         <SourceRegistrationForm
+          v-else
           v-model:form="sourceForm"
           v-model:replacement-confirmed="replacementConfirmed"
           :busy="busy"
           :invalid-field="invalidField"
           :replacement-name="replacementName"
+          :bound-agent="
+            connectionContext
+              ? { id: connectionContext.agentId, name: connectionContext.agentName }
+              : undefined
+          "
           @submit="emit('submit')"
           @cancel="emit('cancel')"
         />

@@ -3,9 +3,12 @@ import { adminRequestDiagnostics, requestSizeMetadata } from "./persona-admin-di
 import {
   ADMIN_JSON_BYTES,
   TOKEN_JSON_BYTES,
-  TOKEN_REQUEST_TOO_LARGE,
+  adminTooLargeMessage,
+  isCredentialLoginPath,
   isTokenWritePath,
 } from "../../domain/persona-v2/admin-request-limits.js";
+import { rejectUnlessBrowserOrigin } from "./browser-origin.js";
+import type { ProfileTransportRegistration } from "./persona-v2-profile-transport.js";
 import { createRateLimiter } from "./rate-limit.js";
 import type { PersonaNotifications } from "../../application/persona-v2/notifications.js";
 import type { PersonaOAuthConnections } from "../../application/persona-v2/oauth-connections.js";
@@ -37,6 +40,7 @@ import { publicQueryFailure } from "../../domain/errors/public-query-failure.js"
 import { permissionsSchema } from "../persistence/persona-v2/permissions-schema.js";
 import type { PersonaCatalog } from "../../application/persona-v2/catalog.js";
 import type { PersonaConsumerCatalog } from "../../application/persona-v2/consumer-catalog.js";
+import type { GestaoPersonaMcpSurface } from "../mcp/persona-v2-gestao-tools.js";
 import { createPersonaV2McpHandler } from "../mcp/persona-v2-http.js";
 import { personaMcpParserError } from "../mcp/persona-v2-protocol-error.js";
 import type { PersonaSourceQueries } from "../../application/persona-v2/source-query.js";
@@ -90,6 +94,8 @@ export const createPersonaAdministrationApp = (input: {
   knowledgeMaintenance?: PersonaKnowledgeMaintenance;
   interactionErrors?: PersonaInteractionErrors;
   knowledgeTraining?: PersonaKnowledgeTraining;
+  profileTransport?: ProfileTransportRegistration;
+  gestaoPersona?: GestaoPersonaMcpSurface;
   crypto: CryptoPort;
   logger?: LoggerPort;
   publicBaseUrl: string;
@@ -108,6 +114,10 @@ export const createPersonaAdministrationApp = (input: {
   const defaultJson = express.json({ limit: ADMIN_JSON_BYTES });
   const tokenJson = express.json({ limit: TOKEN_JSON_BYTES });
   app.use((req, res, next) => {
+    if (isCredentialLoginPath(req.path, req.method)) {
+      next();
+      return;
+    }
     const parser = isTokenWritePath(req.path, req.method) ? tokenJson : defaultJson;
     parser(req, res, next);
   });
@@ -181,6 +191,7 @@ export const createPersonaAdministrationApp = (input: {
         input.logger,
         input.interactionErrors,
         input.pdfReports,
+        input.gestaoPersona,
       ),
     );
   if (input.oauth && input.consumerCatalog) {
@@ -219,6 +230,7 @@ export const createPersonaAdministrationApp = (input: {
         input.logger,
         input.interactionErrors,
         input.pdfReports,
+        input.gestaoPersona,
       ),
     );
   }
@@ -232,17 +244,7 @@ export const createPersonaAdministrationApp = (input: {
     });
   }
   if (input.setups) registerPersonaSetupRoutes(app, input.setups, origin);
-  app.use("/api", (req, res, next) => {
-    const requestOrigin = req.get("origin");
-    // Browsers omit Origin on same-origin GET. Cookie and CSRF remain mandatory below.
-    const browserRead =
-      req.method === "GET" && !requestOrigin && req.get("sec-fetch-site") === "same-origin";
-    if (req.get("host") !== new URL(origin).host || (requestOrigin !== origin && !browserRead)) {
-      res.status(403).json({ error: { code: "ORIGIN_DENIED" } });
-      return;
-    }
-    next();
-  });
+  app.use("/api", rejectUnlessBrowserOrigin(origin));
   if (input.catalog && input.consumerCatalog && input.delegatedTokens) {
     registerDelegatedAdministrationRoutes(
       app,
@@ -266,7 +268,7 @@ export const createPersonaAdministrationApp = (input: {
     }
     return id;
   };
-  app.post("/api/admin/login", async (req, res) => {
+  app.post("/api/admin/login", defaultJson, async (req, res) => {
     const now = Date.now();
     for (const [id, entry] of csrfTokens) {
       if (entry.expiresAt.getTime() <= now) {
@@ -312,16 +314,32 @@ export const createPersonaAdministrationApp = (input: {
       path: "/",
       maxAge: 15 * 60 * 1000,
     });
-    res.json({ csrfToken: csrf, expiresAt: login.expiresAt });
+    res.json({
+      csrfToken: csrf,
+      expiresAt: login.expiresAt,
+      ...input.profileTransport?.clientSession?.(login.sessionId),
+    });
   });
-  app.use("/api/admin", (req, _res, next) => {
+  if (!input.profileTransport) {
+    app.get("/api/gestao/disponibilidade", (_req, res) => {
+      res.set("Cache-Control", "no-store").json({ available: false });
+    });
+  }
+  input.profileTransport?.beforeAdminSession(app, {
+    origin,
+    secure,
+    json: defaultJson,
+  });
+  app.use("/api/admin", async (req, _res, next) => {
     const id = session(req.get("cookie"));
     const provided = req.get("x-csrf-token");
     const expected = csrfTokens.get(input.crypto.sha256Hex(id));
     // A restart discards both administrative sessions and their CSRF context.
     // Distinguish that loss from an invalid CSRF proof for a live session.
-    if (!expected || expected.expiresAt <= new Date())
+    if (!expected || expected.expiresAt <= new Date()) {
+      await input.profileTransport?.onAdminLogout(id);
       throw new PersonaV2Error("ADMIN_SESSION_EXPIRED", "Sessão administrativa expirada.");
+    }
     if (
       !provided ||
       !timingSafeEqual(Buffer.from(input.crypto.sha256Hex(provided)), Buffer.from(expected.hash))
@@ -329,6 +347,12 @@ export const createPersonaAdministrationApp = (input: {
       throw new PersonaV2Error("AUTHORIZATION_DENIED", "CSRF inválido.");
     }
     next();
+  });
+  input.profileTransport?.afterAdminSession(app, {
+    origin,
+    secure,
+    json: defaultJson,
+    readAdminSession: session,
   });
   if (input.interactionErrors)
     registerInteractionErrorRoutes(app, input.interactionErrors, session);
@@ -961,11 +985,20 @@ export const createPersonaAdministrationApp = (input: {
       );
     });
   }
-  app.post("/api/admin/logout", (req, res) => {
+  app.post("/api/admin/logout", async (req, res) => {
     const id = session(req.get("cookie"));
-    input.administration.logout(id);
+    const result = await input.administration.endSession(id);
+    const extras = (await input.profileTransport?.onAdminLogout(id)) ?? "skipped";
     csrfTokens.delete(input.crypto.sha256Hex(id));
     res.clearCookie(cookieName, { httpOnly: true, secure, sameSite: "strict", path: "/" });
+    if (result.remote === "unconfirmed" || extras === "unconfirmed") {
+      res.status(200).json({
+        local: true,
+        remote: "unconfirmed",
+        message: "Saída local concluída, revogação remota não confirmada.",
+      });
+      return;
+    }
     res.status(204).end();
   });
   app.post("/api/admin/personas/:personaId/tokens/:tokenId/revogar", async (req, res) => {
@@ -1200,9 +1233,7 @@ export const createPersonaAdministrationApp = (input: {
         res.status(413).json({
           error: {
             code: "REQUEST_TOO_LARGE",
-            message: isTokenWritePath(_req.path, _req.method)
-              ? TOKEN_REQUEST_TOO_LARGE
-              : "A solicitação excede o limite de 64 KiB. Reduza o conteúdo antes de enviar. Nenhuma alteração foi aplicada.",
+            message: adminTooLargeMessage(_req.path, _req.method),
           },
         });
         return;

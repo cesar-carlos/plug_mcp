@@ -1,15 +1,7 @@
 ---
 description: "EditorConfig, Prettier e ESLint — quem formata o quê e como configurar"
-globs:
-  [
-    "eslint.config.js",
-    ".prettierrc.json",
-    ".editorconfig",
-    ".vscode/**",
-    "src/**/*.ts",
-    "tests/**/*.ts",
-  ]
-alwaysApply: true
+globs: ["eslint.config.js", ".prettierrc.json", ".editorconfig", ".vscode/**", ".prettierignore"]
+alwaysApply: false
 ---
 
 # Lint e formatação

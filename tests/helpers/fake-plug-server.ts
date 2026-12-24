@@ -30,9 +30,15 @@ export class FakePlugServer implements PlugServerGatewayPort {
     accessToken: "access-test",
     refreshToken: "refresh-test",
   });
+  profileClientId = "fixture-client";
+  profileActive = true;
 
   async login(_email: string, _password: string): Promise<PlugHubTokens> {
     return this.loginImpl();
+  }
+
+  async getClientProfile(_accessToken: string): Promise<{ clientId: string; active: boolean }> {
+    return { clientId: this.profileClientId, active: this.profileActive };
   }
 
   async refresh(_refreshToken: string): Promise<PlugHubTokens> {

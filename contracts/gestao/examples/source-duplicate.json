@@ -1,0 +1,30 @@
+{
+  "id": "source-duplicate",
+  "description": "Cadastro semelhante na persona; oferecer abrir o existente.",
+  "previa": {
+    "attemptId": "99999999-9999-4999-8999-999999999904",
+    "personaId": "55555555-5555-4555-8555-555555555555",
+    "expectedClientId": "22222222-2222-4222-8222-222222222222",
+    "observedClientId": "22222222-2222-4222-8222-222222222222",
+    "agentId": "44444444-4444-4444-8444-444444444444",
+    "database": "VENDAS",
+    "dialect": "postgres",
+    "identityHash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "revision": 1,
+    "estado": "duplicate",
+    "existingSourceId": "abababab-abab-4aba-8aba-abababababa1"
+  },
+  "resultado": {
+    "attemptId": "99999999-9999-4999-8999-999999999904",
+    "sourceId": "abababab-abab-4aba-8aba-abababababa1",
+    "committed": false,
+    "responseLost": false,
+    "nextAction": "abrir"
+  },
+  "error": {
+    "code": "GESTAO_DUPLICATE_SOURCE",
+    "httpStatus": 409,
+    "supportId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb3",
+    "retry": false
+  }
+}

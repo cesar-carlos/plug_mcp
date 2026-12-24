@@ -38,6 +38,10 @@ export interface ConsoleDiscardBindings {
   personaForm: { name: string; specialty: string; instructions: string };
   personaIconFile: Ref<File | undefined>;
   knowledgeRequests: ContextRequests;
+  managementDirty: Ref<boolean>;
+  profile: Ref<"client" | "management">;
+  ownerTokens: Readonly<Ref<boolean>>;
+  discardManagement: () => void;
 }
 
 export function useConsoleDiscard(): {
@@ -147,6 +151,7 @@ export function useConsoleDiscard(): {
       externalTestsDirty: externalTestsDirty.value,
       externalActionsDirty: externalActionsDirty.value,
       integrationManagementDirty: integrationManagementDirty.value,
+      managementDirty: deps?.managementDirty.value ?? false,
     };
   }
 
@@ -214,6 +219,14 @@ export function useConsoleDiscard(): {
       knowledgeDirty.value = false;
       deps?.knowledgeRequests.reset();
     }
+    if (
+      current === "accounts" ||
+      current === "agents" ||
+      current === "inbox" ||
+      current === "gestao-profile"
+    ) {
+      deps?.discardManagement();
+    }
   }
 
   function resetPersonaEditors(): void {
@@ -268,6 +281,8 @@ export function useConsoleDiscard(): {
         logged: deps.logged.value,
         personaId: deps.personaId.value,
         personaActive: deps.persona.value?.active,
+        profile: deps.profile.value,
+        ownerTokens: deps.ownerTokens.value,
       });
     });
     window.addEventListener("beforeunload", beforeUnload);

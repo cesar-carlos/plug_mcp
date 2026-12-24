@@ -1,0 +1,12 @@
+{
+  "id": "capability-support-id",
+  "description": "Falha com código de suporte gerado no servidor, sem mensagem nativa.",
+  "perfil": "cliente",
+  "fields": ["supportId", "code"],
+  "error": {
+    "code": "GESTAO_UNAVAILABLE",
+    "httpStatus": 503,
+    "supportId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb6",
+    "retry": false
+  }
+}

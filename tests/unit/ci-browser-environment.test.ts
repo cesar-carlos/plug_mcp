@@ -12,9 +12,9 @@ it("verifica DNS antes de instalar Chromium sem remover gates ou tolerar falhas"
   expect(dns).toBeGreaterThanOrEqual(0);
   expect(install).toBeGreaterThan(dns);
   for (const command of [
-    "npx playwright test --config playwright.console.config.ts",
-    "npx playwright test --config playwright.persona-ui.config.ts",
-    "npx playwright test --config playwright.persona-v2.config.ts --fully-parallel --workers=1 --shard=${{ matrix.shard }}",
+    "npx playwright test --config tests/config/playwright.console.config.ts",
+    "npx playwright test --config tests/config/playwright.persona-ui.config.ts",
+    "npx playwright test --config tests/config/playwright.persona-v2.config.ts --fully-parallel --workers=1 --shard=${{ matrix.shard }}",
     "npm run test:chatgpt:browser",
   ]) {
     const index = steps.findIndex((step) => step.run === command);
@@ -26,7 +26,7 @@ it("verifica DNS antes de instalar Chromium sem remover gates ou tolerar falhas"
 });
 
 it.each([
-  "npx playwright test --config playwright.persona-v2.config.ts --fully-parallel --workers=1 --shard=${{ matrix.shard }}",
+  "npx playwright test --config tests/config/playwright.persona-v2.config.ts --fully-parallel --workers=1 --shard=${{ matrix.shard }}",
   "npm run test:chatgpt:browser",
 ])("fornece PostgreSQL explícito e isolado ao gate %s", (command) => {
   const workflow = parse(readFileSync(".github/workflows/ci.yml", "utf8")) as {

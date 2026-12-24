@@ -4,6 +4,12 @@ import pg from "pg";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { PersonaOAuth } from "../../src/application/persona-v2/oauth.js";
+import { PersonaManagement } from "../../src/application/persona-v2/gestao/persona-management.js";
+import type { PersonaManagementSelection } from "../../src/application/persona-v2/gestao/persona-oauth-selection.js";
+import {
+  createManagementGrantProof,
+  opaqueAccountRef,
+} from "../../src/application/persona-v2/gestao/grant-proof.js";
 import { PostgresPersonaOAuthStore } from "../../src/infrastructure/persistence/persona-v2/oauth.js";
 import { PostgresPersonaRepository } from "../../src/infrastructure/persistence/persona-v2/repository.js";
 import { NodeCryptoAdapter } from "../../src/infrastructure/crypto/node-crypto.adapter.js";
@@ -95,6 +101,226 @@ const flow = async (selected?: {
   const code = new URL(location).searchParams.get("code")!;
   return { start, review, code, location };
 };
+
+it("isola consentimento multicliente por conexão, com seleção transacional e sem reativar uma concessão substituída", async () => {
+  const hubOrigin = "https://hub.fixture.test";
+  const repositoryWithKeys = new PostgresPersonaRepository(db, crypto);
+  const unavailable = async (): Promise<never> => {
+    throw Error("efeito inesperado");
+  };
+  const runtimeManagement = new PersonaManagement(
+    repositoryWithKeys,
+    {
+      agents: async (ctx) => ctx.grant.agentIds.map((agentId) => ({ agentId, name: "Agente" })),
+      requests: async () => [],
+      ownFirstRequest: unavailable,
+      submitRequest: unavailable,
+    },
+    hubOrigin,
+    origin,
+    () => new Date(clock),
+  );
+  const service = new PersonaOAuth(
+    store,
+    repositoryWithKeys,
+    crypto,
+    client,
+    policy,
+    challenge,
+    () => clock,
+    undefined,
+    undefined,
+    runtimeManagement,
+  );
+  const { personaId, tokenId } = identity;
+  const issue = async (linked?: {
+    accountLinkId: string;
+    hubClientId: string;
+    agentIds: readonly string[];
+  }) =>
+    store.transaction(identity, async ({ gestaoVinculos }) => {
+      const id = randomUUID();
+      const accountLinkId = linked?.accountLinkId ?? randomUUID();
+      const hubClientId = linked?.hubClientId ?? randomUUID();
+      const agentIds = linked?.agentIds ?? [randomUUID(), randomUUID()];
+      if (!linked)
+        await gestaoVinculos!.saveAccountLink({
+          id: accountLinkId,
+          personaId,
+          hubClientId,
+          hubOrigin,
+          version: 3,
+        });
+      const parent = {
+        profile: "persona",
+        originatorKind: "persona_token",
+        originatorId: tokenId,
+        originatorVersion: 1,
+        accountLinkId,
+      } as const;
+      const expiresAt = new Date(clock + 120000);
+      const actions = ["consultar", "solicitar", "solicitar_ids_novos"];
+      await gestaoVinculos!.saveGrant({
+        ...parent,
+        id,
+        personaId,
+        userId: null,
+        expiresAt,
+        payload: {
+          ...parent,
+          agentIds,
+          actions,
+          expiresAt: expiresAt.toISOString(),
+          clientRead: {
+            hubOrigin,
+            mcpOrigin: origin,
+            hubClientId,
+            accountLinkVersion: 3,
+            grantId: randomUUID(),
+            accountRef: opaqueAccountRef("client", hubClientId),
+            proof: createManagementGrantProof(),
+          },
+        },
+      });
+      return { grantId: id, accountLinkId, hubClientId, agentIds, actions, expiresAt };
+    });
+  const first = await issue();
+  const second = await issue();
+  const a = { grantId: first.grantId, actions: ["consultar"], agentIds: [first.agentIds[0]!] };
+  const b = { grantId: second.grantId, actions: second.actions, agentIds: [second.agentIds[1]!] };
+  const open = async () => {
+    const start = await service.begin(authorization());
+    const review = await service.authenticate(start.id, start.nonce, start.csrf, bearer);
+    expect(JSON.stringify(review.clientManagement)).not.toContain("mgv1_");
+    expect(review.clientManagement).toHaveLength(2);
+    return async (clientManagement?: readonly PersonaManagementSelection[]) => {
+      const location = await service.consent(start.id, start.nonce, review.csrf, {
+        sources: [],
+        skills: [],
+        external: [],
+        ...(clientManagement ? { clientManagement } : {}),
+      });
+      const tokens = await service.token(exchange(new URL(location).searchParams.get("code")!));
+      return service.resolve(tokens.access_token);
+    };
+  };
+  const saved = (who: ConsumerIdentity) =>
+    store.transaction(who, (tx) => tx.gestaoVinculos!.consent(who.grant!.id));
+  // The disabled path must retain the previous strict record shape, even with
+  // active account grants. Enabling management during consent cannot add them.
+  const oldStart = await oauth.begin(authorization());
+  const oldReview = await oauth.authenticate(oldStart.id, oldStart.nonce, oldStart.csrf, bearer);
+  expect(oldReview.clientManagement).toEqual([]);
+  const oldRecord = await store.record(crypto.sha256Hex(oldStart.id));
+  expect(oldRecord).not.toHaveProperty("clientGrantIds");
+  const oldSelection = { sources: permissions.sourceIds, skills: [], external: [] };
+  await expect(
+    service.consent(oldStart.id, oldStart.nonce, oldReview.csrf, {
+      ...oldSelection,
+      clientManagement: [a],
+    }),
+  ).rejects.toMatchObject({ code: "access_denied" });
+  const oldRedirect = await service.consent(
+    oldStart.id,
+    oldStart.nonce,
+    oldReview.csrf,
+    oldSelection,
+  );
+  const oldCode = new URL(oldRedirect).searchParams.get("code")!;
+  const oldTokens = await service.token(exchange(oldCode));
+  const original = await service.resolve(oldTokens.access_token);
+  expect((await repository.authorization(original))?.grant?.permissions.sourceIds).toEqual(
+    permissions.sourceIds,
+  );
+  expect(await saved(original)).toBeNull();
+  expect(await runtimeManagement.resolve(original)).toBeNull();
+  for (const value of [oldStart.id, oldCode, oldTokens.access_token, oldTokens.refresh_token]) {
+    const record = await store.record(crypto.sha256Hex(value));
+    expect(record).not.toBeNull();
+    expect(record).not.toHaveProperty("clientGrantIds");
+  }
+  const empty = await (await open())();
+  const transition = await service.begin(authorization());
+  const pendingReview = await service.authenticate(
+    transition.id,
+    transition.nonce,
+    transition.csrf,
+    bearer,
+  );
+  const transitionHash = crypto.sha256Hex(transition.id);
+  expect((await store.record(transitionHash))?.clientGrantIds).toHaveLength(2);
+  await expect(
+    oauth.consent(transition.id, transition.nonce, pendingReview.csrf, {
+      ...oldSelection,
+      clientManagement: [a],
+    }),
+  ).rejects.toMatchObject({ code: "access_denied" });
+  await oauth.consent(transition.id, transition.nonce, pendingReview.csrf, null);
+  expect(await store.record(transitionHash)).not.toHaveProperty("clientGrantIds");
+  expect(await saved(empty)).toBeNull();
+  expect(await runtimeManagement.resolve(empty)).toBeNull();
+  const confirm = await open();
+  for (const changes of [
+    [a, a],
+    [{ ...a, grantId: randomUUID() }],
+    [{ ...a, actions: ["consultar", "reenviar"] }],
+    [{ ...a, agentIds: b.agentIds }],
+    [{ ...a, agentIds: [] }],
+    [{ ...a, actions: ["consultar", "solicitar_ids_novos"] }],
+  ])
+    await expect(confirm(changes)).rejects.toMatchObject({ code: "access_denied" });
+  // Fail the OAuth insert after consent was written. Neither state may escape the rollback.
+  const collision = vi.spyOn(crypto, "randomId").mockReturnValueOnce(empty.grant!.id);
+  try {
+    await expect(confirm([a])).rejects.toMatchObject({ code: "23505" });
+    expect(await saved(empty)).toBeNull();
+  } finally {
+    collision.mockRestore();
+  }
+  const one = await confirm([a]);
+  const both = await (await open())([a, b]);
+  expect((await saved(both))?.selection.entries).toEqual([
+    {
+      ...a,
+      accountLinkId: first.accountLinkId,
+      accountLinkVersion: 3,
+      newAgentIds: "none",
+      expiresAt: first.expiresAt.toISOString(),
+    },
+    {
+      ...b,
+      accountLinkId: second.accountLinkId,
+      accountLinkVersion: 3,
+      newAgentIds: "allowed",
+      actions: ["consultar", "solicitar"],
+      expiresAt: second.expiresAt.toISOString(),
+    },
+  ]);
+  const access = await runtimeManagement.resolve(one);
+  expect(access?.tools).not.toContain("solicitar_acesso_agente");
+  expect(await access?.invoke("listar_contas_autorizadas", {})).toMatchObject([
+    { accountRef: first.accountLinkId, agentIds: a.agentIds },
+  ]);
+  expect((await runtimeManagement.resolve(both))?.tools).toContain("solicitar_acesso_agente");
+  await service.revoke(one);
+  expect((await saved(one))?.revokedAt).toBeInstanceOf(Date);
+  expect((await saved(both))?.revokedAt).toBeNull();
+  const pending = await open();
+  await store.transaction(identity, (tx) =>
+    tx.gestaoVinculos!.revokePersonaGrant!(personaId, tokenId, first.grantId, new Date(clock)),
+  );
+  const replacement = await issue(first);
+  await expect(pending([a])).rejects.toMatchObject({ code: "access_denied" });
+  await expect(pending([{ ...a, grantId: replacement.grantId }])).rejects.toMatchObject({
+    code: "access_denied",
+  });
+  const remaining = await runtimeManagement.resolve(both);
+  expect(await remaining?.invoke("listar_contas_autorizadas", {})).toMatchObject([
+    { accountRef: second.accountLinkId, agentIds: b.agentIds },
+  ]);
+  clock += 120000;
+  expect(await runtimeManagement.resolve(both)).toBeNull();
+});
 
 it("edição editorial preserva access e refresh, sem ampliar concessões ou aceitar contexto em voo", async () => {
   const tokens = await oauth.token(exchange((await flow()).code));

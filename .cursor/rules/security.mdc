@@ -1,58 +1,36 @@
 ---
-description: "Segredos, autoridade vigente, isolamento e operações seguras"
-globs: ["src/**/*.ts", "web/src/**/*"]
+description: "Autoridade, isolamento, credenciais e segurança dos dois runtimes"
+globs: ["src/**/*.ts", "web/src/**/*", "migrations/**/*.sql"]
 alwaysApply: false
 ---
 
 # Segurança
 
-Aplicar `AGENTS.md` e `persona_v2.mdc`. A refatoração não dispensa estes controles.
-
-Correções de dependências transitivas preservam a compatibilidade declarada pelo
-consumidor e o lockfile revisado. Conferir o aviso oficial, distinguir componente
-instalado de caminho efetivamente exposto e reproduzir a falha com dados sintéticos
-quando possível. Regressão comportamental e auditoria se complementam; não habilitar
-opções de compatibilidade que restaurem o comportamento vulnerável para passar testes.
+As regras específicas de [implementação](../../docs/implementacao/README.md)
+complementam estes controles. Aplique a seção da superfície alterada.
 
 ## Segredos e navegador
-
-Falhas HTTP MCP conservam o supportId gerado pelo servidor no corpo, header e
-logs HTTP/protocolo. Não usar IDs enviados pelo cliente para essa correlação.
-Recusas na autenticação MCP registram modo Bearer/OAuth, etapa, motivo enumerado
-e tipo de challenge pelo supportId. Nunca registrar credenciais, hashes delas,
-URLs privadas ou mensagens nativas. Falha temporária retorna 503 sem challenge;
-access expirado orienta refresh. Motivo desconhecido não comprova reconexão necessária.
-404 OAuth registra endpoint e causa por categorias fechadas, nunca caminho bruto,
-query, corpo ou headers. Diferenciar ausência de handler, método inesperado e
-recurso indisponível sem inferir expiração/revogação. Preservar supportId do servidor.
-
-OAuth v2 habilitado com allowlist vazia permite descoberta pública, sem autorizar
-clientes, consumir códigos/refresh ou entregar dados. Cadastro posterior exige
-client ID CIMD e callback reais exatos; não herdar allowlist legada nem aceitar
-curingas. HTTPS, PKCE, consentimento e revalidações permanecem obrigatórios.
 
 - Senha/client_token/Bearer somente no fluxo autorizado do navegador, nunca em
   chat, argumentos de tools, erros, logs ou auditoria. Credenciais persistidas
   são cifradas, Bearer só hash e JWT do hub somente memória.
-- Console persiste apenas tema. Limpar credenciais após tentativa e tokens/dados/
-  previews ao sair/trocar contexto; ignorar respostas antigas.
+- Console persiste apenas tema no armazenamento da aplicação. Web Push opt-in
+  limita a persistência nativa ao registro e à inscrição por conta e navegador.
+  Exigir confirmação, notificação genérica e escopo separado, sem cache de APIs,
+  sessão ou dados da conta. Ver docs/features/gestao-plug-server/f05.md.
+  Limpar credenciais após tentativa e tokens, dados e prévias ao sair/trocar contexto; ignorar respostas antigas.
 - Mutações exigem sessão, Host/Origin e CSRF. GET administrativo v2 sem Origin
   exige Fetch Metadata same-origin e Host exato, mantendo sessão/CSRF.
 - Confirmação é específica de conteúdo/hash/prazo; não fabricar, compartilhar
   entre operações ou repetir automaticamente.
-- Manutenção de persona/fonte exige responsável vigente e CAS; verificar nova
-  credencial pelo hub/agente fora da transação e repetir o portão antes de gravar.
-  Rotação descarta JWT/login em voo da credencial, sem devolver segredos ao console.
+
 - Validar Host, Origin e proxy explicitamente. Origin ausente em MCP nativo não
   equivale a null/desconhecido. Não mostrar HTML bruto de erros.
 
-## Autoridade e dados
+Para [OAuth e setups](../../docs/implementacao/oauth.md), [rotação](../../docs/implementacao/tokens.md)
+ou [contas do Hub](../../docs/features/gestao-plug-server/README.md), revalidar o mesmo responsável e os prazos no momento da escrita.
 
-- Cache v2 guarda somente resultados cifrados por até sessenta segundos, em
-  namespace próprio. Chave HMAC inclui consumidor/concessão, fonte/credencial,
-  policy, recortes, publicações, limites e consulta. Cada hit/seguidor revalida
-  hub e autoridade local, inclusive revisão física/pending. Sem dados ou SQL em
-  chaves/logs, sem fallback estrutural, takeover ou retry. Contrato: `docs/persona-v2/query-cache.md`.
+## Autoridade e dados
 
 - Revalidar publicação/concessões e JWT Client/ClientAgentAccess/policy antes do
   envio e da entrega. Autoridade indisponível bloqueia; Redis/cache não autorizam.
@@ -68,43 +46,15 @@ curingas. HTTPS, PKCE, consentimento e revalidações permanecem obrigatórios.
 - SELECT valida AST inteira, funções seguras, limites antes do parser, JOIN
   composto e fanout. Recortes dominam cada ocorrência/ramo. Parâmetro presente
   não prova isolamento; SUM(DISTINCT valor) não corrige fanout.
-- V2 exige finalidades explícitas e justificativa para pessoal/sensível, fixadas
-  na publicação e concedidas por campo/uso no token/consentimento. Concessão
-  incompleta bloqueia a publicação inteira. Segredo/inferido nunca executam.
-  Livre sem uses preserva consulta existente, sem exportação. JSON exige exportacao
-  explícita, contrato publicado e capability nova concedida. Handle cifrado e
-  opaco fica vinculado à persona/token/versões/concessão; nenhuma URL é pública.
-  Corpo operacional cifrado fica no PostgreSQL v2, separado da auditoria e cache;
-  somente hashes de handle/vínculo/origem são persistidos. Instâncias compatíveis
-  recuperam dentro do prazo original; outra origem ou concessão não acessa.
-  Recuperação não reserva autoridade, renova prazo ou reenvia SQL. Worker limpa
-  expirados; rotação autenticada preserva vínculo e metadados imutáveis.
-  Download revalida autoridade local/remota, revisão física e estrutura relevante;
-  sem cookies administrativos, cache ou conteúdo em auditoria. Binários exigem
-  contrato/capability separados, projeção física direta, tipo ODBC/nativo positivo,
-  base64 canônico e exatamente um registro completo. Ausência/conflito de metadata
-  não autoriza inferência. MIME vem da assinatura/contrato, nome do servidor;
-  bytes somente por download/resource autorizado, sem render/conversão/execução.
-  Contrato: `docs/persona-v2/attachments.md`.
-  Alias/derivada/cruzamento não ampliam uso; linhagem insuficiente recusa.
-  DML continua livre, com validador separado. Firebird não é suportado na v2.
+- Firebird não é suportado na v2.
+- Exigir concessão por finalidade e linhagem comprovada para cada campo pessoal ou sensível. Segredo e inferido nunca executam. DML só aceita campos livres. Aplicar [limites e recortes](../../docs/implementacao/consultas.md), inclusive em caminhos alternativos.
+- [Cache](../../docs/implementacao/cache.md), [anexos](../../docs/implementacao/anexos.md) e [PDF](../../docs/implementacao/pdf.md) têm autorizações e formatos próprios. Nenhum mecanismo de reuso reserva autoridade.
 - Auditoria só IDs, origem, contagens, cache, paginação, truncamento, estágio e
   duração; nunca SQL, perguntas, parâmetros, resultados ou segredos.
 - Preservar origem da falha; não corrigir transporte reescrevendo SQL.
+- [Diagnóstico](../../docs/implementacao/diagnostico.md) usa supportId do servidor e categorias fechadas, sem mensagens livres, caminhos ou segredos.
 
 ## Operações v2
-
-Notificações v2 são opt-in do responsável autenticado, no navegador, com segredo
-próprio cifrado e eventos explícitos. Transporte HTTPS público fixa IP após DNS,
-assina ID/timestamp/corpo por HMAC e não segue redirect. Outbox conserva ID e
-orçamento após queda; deduplicação cabe ao receptor. Só metadados privados da
-persona, sem resultados/SQL ou exportação de catálogo. Não repete operações.
-Contrato: `docs/persona-v2/outbox.md`.
-
-Leases de manutenção e vencimentos de revisão usam relógio PostgreSQL; duração
-é limitada, sem tomada antecipada por relógio de aplicação. Parada aguarda o
-job atual e impede próximos jobs/claims. Queda do cliente não garante cancelamento
-imediato da transação/POST; retomada preserva fencing e orçamento.
 
 Preparação cifrada/imutável, aprovação por conteúdo/hash/prazo, claim CAS e journal
 durável. Preservar identidade, concorrência, valores, recortes e outputs.
@@ -113,36 +63,18 @@ Conciliação não fabrica resultado técnico. Persistir receipt antes de bloque
 entrega por revogação. Helpers e prova da base entram no hash e no teto.
 Contrato: `docs/persona-v2/sql-operations.md`.
 
+Aplicar o fluxo específico para [ações externas](../../docs/implementacao/externas.md)
+ou [ações do agente](../../docs/features/gestao-plug-server/f07.md). Proteger
+[leases, rotação e outbox](../../docs/implementacao/worker.md) independentemente das operações.
+
 ## Proteções da entrada legada
 
-- Setup: tools recebem objeto vazio; GET mostra formulário; POST reautentica e
-  consome código de 256 bits/hash/15 minutos uma vez. Rotação invalida Bearer
-  anterior somente na conclusão. Cofre AES-GCM v2 com key ID/AAD e rotação:
-  `docs/auth/vault-and-mcp-token.md`.
-- Consulta recusa segredo e projeção pessoal, salvo COUNT permitido. Inspeção
-  omite pessoal/segredo/inferido; sensíveis permitidos são mascarados. Binário
-  de inspeção nunca emite handle. Exportação vincula origem física, acesso/token
-  e publicações, com quotas e revalidação antes/depois da conversão.
-- Cache/singleflight isolam usuário/acesso/token/policy/publicações, sem erro/anexo.
-  Lease Redis só é renovada/liberada pelo proprietário; timeout de espera não
-  dispara SQL com lease vigente.
-- Curadoria usa preview/hash/CAS. Candidata não licencia reuso; importação não
-  ativa publicação; relatórios só por runner confiável.
-- OAuth delega acesso existente, limitado ao token originador. PostgreSQL autoriza
-  gravações na mesma transação; locks ordenados e rede fora dela. CIMD exige
-  TLS/DNS nativos/IP fixado, sem redirect. `docs/auth/chatgpt-oauth.md`.
-  OAuth v2 usa stores próprios, `se7e:persona`, seleção explícita e invalidação
-  conservadora de derivados após mudança do originador. Revalidar deadline do
-  access dentro das transações. Revogação atual não atinge outras conexões.
-  Setups v2 de fonte exigem gerenciar_fontes, consentimento quando OAuth,
-  delegação opaca Client/persona/origem e reautenticação humana. Código/CSRF
-  por hash, contexto cifrado, até 15 minutos e consumo na transação da credencial
-  e auditoria. GET não consome. Prova remota fora da transação, novamente antes
-  da escrita; revalidar prazos/versões locais nela. Não prometer atomicidade
-  distribuída. Demais permissões/setups: docs/persona-v2/oauth.md.
-- Webhook exige HTTPS público sem query/user-info, DNS revalidado/IP fixado por
-  entrega, HMAC/outbox/lease e somente metadados: `docs/operations/worker.md`.
-- Limites v2 são intersectados por skill/token/concessão/OAuth e requisição.
-  Delegação não amplia tetos; redução integra a revalidação. Bytes são limitados
-  após materialização no MCP, não no driver. Orçamento DML integra fingerprint.
-  Contrato: `docs/persona-v2/source-queries.md#limites-redutíveis`.
+[Credenciais e isolamento do legado](../../docs/implementacao/legado.md#credenciais-dados-e-autoridade).
+
+## Dependências
+
+Correções de dependências transitivas preservam a compatibilidade declarada pelo
+consumidor e o lockfile revisado. Conferir o aviso oficial, distinguir componente
+instalado de caminho efetivamente exposto e reproduzir a falha com dados sintéticos
+quando possível. Regressão comportamental e auditoria se complementam; não habilitar
+opções de compatibilidade que restaurem o comportamento vulnerável para passar testes.

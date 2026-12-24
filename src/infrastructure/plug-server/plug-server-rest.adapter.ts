@@ -1,6 +1,7 @@
 import { queryTransportContext } from "../../application/persona-v2/query-transport-context.js";
 import type { ExpectedSource } from "../../domain/persona-v2/source-discovery.js";
 import type { ExpectedStructure } from "../../domain/persona-v2/source-schema.js";
+import { PublishedReadStructureMismatch } from "../../domain/ports/plug-server-gateway.port.js";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { SqlOperationTransportPort } from "../../domain/ports/sql-operation-transport.port.js";
@@ -14,6 +15,7 @@ import type {
   ClientTokenPolicy,
   PlugHubTokens,
   PlugServerGatewayPort,
+  PublishedReadEnvelope,
   RequestAgentAccessResult,
   SqlExecuteResult,
   SqlColumnMetadata,
@@ -53,6 +55,7 @@ type HubHttpPool = "auth" | "sql";
 const routeStage = (path: string): string => {
   if (path === "/api/v1/client-auth/login") return "login";
   if (path === "/api/v1/client-auth/refresh") return "refresh";
+  if (path === "/api/v1/client-auth/logout") return "logout";
   if (path === "/api/v1/client-auth/me") return "getClientProfile";
   if (path === "/api/v1/client/me/agents") return "requestAgentAccess";
   if (path.startsWith("/api/v1/client/me/agent-access-requests?")) return "getAgentAccessRequests";
@@ -105,6 +108,15 @@ export class PlugServerRestAdapter implements PlugServerGatewayPort, SqlOperatio
 
   async refresh(refreshToken: string): Promise<PlugHubTokens> {
     return this.postTokens("/api/v1/client-auth/refresh", { refreshToken });
+  }
+
+  async logoutClient(refreshToken: string): Promise<boolean> {
+    try {
+      await this.request(null, "POST", "/api/v1/client-auth/logout", { refreshToken });
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   async getClientProfile(accessToken: string): Promise<{ clientId: string; active: boolean }> {
@@ -167,6 +179,7 @@ export class PlugServerRestAdapter implements PlugServerGatewayPort, SqlOperatio
           )
             ? {
                 version: 1,
+                ...(caps.protectedBatch === 1 ? { protectedBatch: 1 as const } : {}),
                 ...(caps.structureGuard === 1 ? { structureGuard: 1 as const } : {}),
                 maxSteps: Math.min(caps.maxSteps as number, 32),
                 maxAffectedRows: Math.min(caps.maxAffectedRows as number, 100000),
@@ -247,7 +260,13 @@ export class PlugServerRestAdapter implements PlugServerGatewayPort, SqlOperatio
   async operationRpc(
     input: Parameters<SqlOperationTransportPort["operationRpc"]>[0],
   ): Promise<unknown> {
-    if ((input.method === "sql.operation.execute") !== Boolean(input.command))
+    const batch = input.method === "sql.bulkInsert" || input.method === "sql.executeBatch";
+    const dispatch = batch || input.method === "sql.operation.execute";
+    if (
+      dispatch !== Boolean(input.command) ||
+      (batch && !input.expectedSource) ||
+      (input.method === "sql.bulkInsert" && input.command?.steps.some((s) => s.effect !== "insert"))
+    )
       throw new Error("Envelope de operação incompatível.");
     const timeout = input.command?.timeoutMs ?? 15000;
     let body: unknown;
@@ -265,6 +284,7 @@ export class PlugServerRestAdapter implements PlugServerGatewayPort, SqlOperatio
             method: input.method,
             params: {
               ...(input.command ?? input.reference),
+              ...(batch ? { protectedOperation: 1 } : {}),
               contractVersion: 1,
               sourcePhysicalId: input.sourcePhysicalId,
               ...(input.expectedSource ? { expectedSource: input.expectedSource } : {}),
@@ -288,7 +308,7 @@ export class PlugServerRestAdapter implements PlugServerGatewayPort, SqlOperatio
         retryable: false,
         details: {
           ...diagnostics,
-          outcome_unknown: input.method === "sql.operation.execute",
+          outcome_unknown: dispatch,
         },
       });
     }
@@ -336,7 +356,55 @@ export class PlugServerRestAdapter implements PlugServerGatewayPort, SqlOperatio
     };
   }
 
+  async cancelSql(
+    input: Parameters<NonNullable<PlugServerGatewayPort["cancelSql"]>>[0],
+  ): Promise<boolean> {
+    const rpc = async (method: "rpc.discover" | "sql.cancel", params: Record<string, unknown>) => {
+      const id = randomUUID();
+      const body = asRecord(
+        await this.request(
+          input.accessToken,
+          "POST",
+          "/api/v1/agents/commands",
+          {
+            agentId: input.agentId,
+            timeoutMs: 5000,
+            command: { jsonrpc: "2.0", method, id, params },
+          },
+          7000,
+          "auth",
+        ),
+      );
+      const envelope = asRecord(body?.response),
+        item = asRecord(envelope?.item);
+      if (
+        body?.mode !== "bridge" ||
+        body.agentId !== input.agentId ||
+        envelope?.type !== "single" ||
+        envelope.success !== true ||
+        item?.id !== id ||
+        item.success !== true ||
+        item.error !== undefined
+      )
+        throw invalidHubResponse(method);
+      return asRecord(item.result);
+    };
+    const discovery = await rpc("rpc.discover", {});
+    if (
+      !Array.isArray(discovery?.methods) ||
+      !discovery.methods.some((entry: unknown) => asRecord(entry)?.name === "sql.cancel")
+    )
+      throw invalidHubResponse("sql.cancel");
+    await input.beforeSend();
+    const response = await rpc("sql.cancel", {
+      request_id: input.requestId,
+      client_token: input.clientToken,
+    });
+    return response?.cancelled === true && response.request_id === input.requestId;
+  }
+
   async executeSql(input: {
+    queryRequestId?: string;
     accessToken: string;
     agentId: string;
     clientToken: string;
@@ -380,7 +448,7 @@ export class PlugServerRestAdapter implements PlugServerGatewayPort, SqlOperatio
         command: {
           jsonrpc: "2.0",
           method: "sql.execute",
-          id: randomUUID(),
+          id: input.queryRequestId ?? randomUUID(),
           params: {
             sql: input.sql,
             ...(input.expectedSource ? { expectedSource: input.expectedSource } : {}),
@@ -400,6 +468,91 @@ export class PlugServerRestAdapter implements PlugServerGatewayPort, SqlOperatio
       throw invalidHubResponse("sql.execute");
     }
     return normalizeSqlResult(json);
+  }
+
+  async executePublishedReads(input: PublishedReadEnvelope): Promise<SqlExecuteResult[]> {
+    const { agentId, database, clientToken, expectedSource, timeoutMs, reads } = input;
+    if (
+      !expectedSource ||
+      !database ||
+      reads.length < 2 ||
+      reads.length > 4 ||
+      timeoutMs < 1 ||
+      timeoutMs > 60000
+    )
+      throw invalidHubResponse("sql.execute");
+    const command = reads.map(({ sql, params, expectedStructure, maxRows }) => ({
+      id: randomUUID(),
+      jsonrpc: "2.0",
+      method: "sql.execute",
+      params: {
+        sql,
+        params,
+        database,
+        client_token: clientToken,
+        expectedSource,
+        ...(expectedStructure ? { expectedStructure } : {}),
+        options: { max_rows: maxRows, timeout_ms: timeoutMs, execution_mode: "preserve" },
+      },
+    }));
+    const bridge = hubBridgeWaitMs(timeoutMs);
+    const root = asRecord(
+      await this.request(
+        input.accessToken,
+        "POST",
+        "/api/v1/agents/commands",
+        { agentId, command, timeoutMs: bridge },
+        hubHttpAbortMs(this.httpTimeoutMs, bridge),
+        "sql",
+      ),
+    );
+    const batch = asRecord(root?.response);
+    if (
+      root?.mode !== "bridge" ||
+      root.agentId !== agentId ||
+      !root.requestId ||
+      batch?.type !== "batch" ||
+      !Array.isArray(batch.items) ||
+      batch.items.length !== command.length
+    )
+      throw invalidHubResponse("sql.execute");
+    const items = batch.items.map(asRecord);
+    const ordered = command.map(({ id }) => {
+      const matches = items.filter((i) => i?.id === id);
+      const item = matches[0];
+      if (matches.length !== 1 || !item || (item.jsonrpc !== undefined && item.jsonrpc !== "2.0"))
+        throw invalidHubResponse("sql.execute");
+      return item;
+    });
+    const failures = ordered.map((item) => asRecord(asRecord(item.error)?.data)?.failure_code);
+    if (failures.includes("SOURCE_IDENTITY_MISMATCH"))
+      throw new DomainError({
+        code: ERROR_CODES.CREDENTIAL_STALE,
+        message: "Identidade da fonte recusada na leitura agrupada.",
+        hint: "Confira a identidade antes de outra consulta.",
+        source: "client_token_rpc",
+        stage: "sql.execute",
+        retryable: false,
+        details: { failureCode: "SOURCE_IDENTITY_MISMATCH" },
+      });
+    const changed = failures.flatMap((code, i) =>
+      code === "SOURCE_STRUCTURE_MISMATCH" ? [i] : [],
+    );
+    if (changed.length) throw new PublishedReadStructureMismatch(changed);
+    if (
+      batch.success !== true ||
+      batch.error !== undefined ||
+      root.error !== undefined ||
+      root.success === false
+    )
+      throw invalidHubResponse("sql.execute");
+    return ordered.map((item) => {
+      if (item.success !== true || item.error !== undefined || !asRecord(item.result))
+        throw invalidHubResponse("sql.execute");
+      const result = normalizeSqlResult(item);
+      if (result.pagination) throw invalidHubResponse("sql.execute");
+      return result;
+    });
   }
 
   private async resolveDeniedAccessState(
@@ -466,6 +619,8 @@ export class PlugServerRestAdapter implements PlugServerGatewayPort, SqlOperatio
         : commandMethod === "sql.execute" ||
             commandMethod === "sql.describeSchema" ||
             commandMethod === "sql.describeSource" ||
+            commandMethod === "sql.bulkInsert" ||
+            commandMethod === "sql.executeBatch" ||
             commandMethod === "sql.operation.execute" ||
             commandMethod === "sql.operation.get" ||
             commandMethod === "sql.operation.cancel"

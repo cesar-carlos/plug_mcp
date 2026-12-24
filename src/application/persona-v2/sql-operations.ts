@@ -329,7 +329,7 @@ export class PersonaSqlOperations {
       });
       // The gateway must revalidate Client/policy/capability before its single dispatch.
       dispatched = true;
-      receipt = await this.gateway.execute(authority.source, command);
+      receipt = await this.gateway.execute(authority.source, command, claimed.requireHumanApproval);
       if (
         receipt.operationId !== claimed.id ||
         receipt.fingerprint !== claimed.fingerprint ||

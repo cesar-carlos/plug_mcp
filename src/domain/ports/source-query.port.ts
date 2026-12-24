@@ -4,18 +4,29 @@ import type {
   SourceSchemaEvidence,
   ExpectedStructure,
 } from "../persona-v2/source-schema.js";
-import type { SqlExecuteOptions, SqlExecuteResult } from "./plug-server-gateway.port.js";
+import type {
+  PublishedReadCommand,
+  SqlExecuteOptions,
+  SqlExecuteResult,
+} from "./plug-server-gateway.port.js";
+
+export type CancellationDispatch = (beforeSend: () => Promise<void>) => Promise<boolean>;
 
 /** Live hub authority, checked outside MCP database transactions. No retries or SQL rewrites. */
 export interface SourceQueryLease {
   /** Exact live policy, never a cached authorization decision. */
   readonly policyFingerprint?: string;
   inspectSchema?(inspection: SchemaInspection): Promise<SourceSchemaEvidence>;
+  executePublishedReads?(
+    reads: readonly PublishedReadCommand[],
+    timeoutMs: number,
+  ): Promise<SqlExecuteResult[]>;
   execute(
     sql: string,
     params: Record<string, unknown>,
     options: SqlExecuteOptions,
     expectedStructure?: ExpectedStructure,
+    bindCancellation?: (dispatch: CancellationDispatch) => () => void,
   ): Promise<SqlExecuteResult>;
   revalidate(): Promise<void>;
 }

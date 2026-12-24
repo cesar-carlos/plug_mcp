@@ -130,6 +130,20 @@ async function fixture() {
     "INSERT INTO knowledge_library_version_v2(catalog_id,library_id,version,name,hash,owner_id,created_at,payload_enc) VALUES($1,$2,1,'Fixture',$3,$4,now(),$5)",
     [catalog, library, hash, owner, secret],
   );
+  await db.query(
+    `INSERT INTO gestao_fonte_preview_v2(id,persona_id,owner_id,attempt_id,hub_origin,source_client_id,revision,contexto_enc,expires_at)
+     VALUES($1,$2,$3,$4,'https://hub.fixture.test','filial-sul',1,$5,now()+interval '14 minutes')`,
+    [randomUUID(), persona, owner, randomUUID(), secret],
+  );
+  await db.query(
+    `INSERT INTO gestao_token_grant_v2(id,profile,originator_kind,originator_id,originator_version,persona_id,grant_enc)
+     VALUES($1,'persona','persona_token',$2,1,$3,$4)`,
+    [randomUUID(), token, persona, secret],
+  );
+  await db.query(
+    "INSERT INTO gestao_user_oauth_v2(id_hash,tipo,expires_at,conteudo_enc) VALUES($1,'transaction',now()+interval '15 minutes',$2)",
+    [old.sha256Hex(randomUUID()), secret],
+  );
   const store = new PostgresPersonaVaultRotationStore(url.toString());
   const rotation = new PersonaVaultRotation(store, current);
   const snapshot = async () => {
@@ -145,15 +159,15 @@ async function fixture() {
   return { db, name, url, rotation, snapshot, credential, library };
 }
 
-it("simulação não modifica cifras, jobs ou chave ativa; aplicação em lotes preserva toda metadata e 15 campos", async () => {
+it("simulação não modifica cifras, jobs ou chave ativa; aplicação em lotes preserva metadata e cifras de gestão", async () => {
   const f = await fixture(),
     before = await f.snapshot();
   const simulated = await f.rotation.run({ apply: false, keyId: "rotated", batchSize: 1 });
   expect(simulated).toMatchObject({
     mode: "simulation",
     status: "simulated",
-    changed: 16,
-    checked: 16,
+    changed: 19,
+    checked: 19,
   });
   expect(await f.snapshot()).toEqual(before);
   expect((await f.db.query("SELECT * FROM persona_vault_rotation_v2")).rowCount).toBe(0);
@@ -209,7 +223,7 @@ it("simulação não modifica cifras, jobs ou chave ativa; aplicação em lotes 
     resumeId: paused.runId,
     batchSize: 1,
   });
-  expect(complete).toMatchObject({ status: "completed", changed: 16, checked: 16 });
+  expect(complete).toMatchObject({ status: "completed", changed: 19, checked: 19 });
   const after = await f.snapshot();
   for (const target of PERSONA_VAULT_TARGETS) {
     const sort = (rows: Record<string, unknown>[]) =>
@@ -280,7 +294,7 @@ it("simulação não modifica cifras, jobs ou chave ativa; aplicação em lotes 
       confirmDatabase: f.name,
       resumeId: paused.runId,
     }),
-  ).toMatchObject({ status: "completed", changed: 16 });
+  ).toMatchObject({ status: "completed", changed: 19 });
 });
 
 it("corrupção, chave ausente e inventário incompleto recusam antes de gravar", async () => {
@@ -349,7 +363,7 @@ it("lock é exclusivo e interrupção real de conexão desfaz lote; retomada usa
       confirmDatabase: f.name,
       resumeId: paused.runId,
     }),
-  ).toMatchObject({ status: "completed", changed: 16 });
+  ).toMatchObject({ status: "completed", changed: 19 });
 });
 
 it("CLI pausa e retoma em novo processo, não registra segredos e não reutiliza ID de chave", async () => {
@@ -501,5 +515,5 @@ it("operador de login dedicado rotaciona com grants mínimos sem administrar tok
       new PostgresPersonaVaultRotationStore(url.toString()),
       current,
     ).run({ apply: true, keyId: "rotated", confirmDatabase: f.name, batchSize: 1 }),
-  ).toMatchObject({ status: "completed", changed: 16 });
+  ).toMatchObject({ status: "completed", changed: 19 });
 });

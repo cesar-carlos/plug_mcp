@@ -38,7 +38,7 @@ const guardedCommand = () => ({
     ],
   },
 });
-const fixture = () => {
+const fixture = (protectedBatch?: number) => {
   let capability = true;
   const policy: ClientTokenPolicy = {
     allTables: true,
@@ -63,6 +63,7 @@ const fixture = () => {
         ? {
             version: 1,
             structureGuard: 1,
+            protectedBatch,
             maxSteps: 32,
             maxAffectedRows: 100000,
             timeoutMs: 300000,
@@ -113,6 +114,33 @@ const fixture = () => {
   };
 };
 describe("lançamento pela credencial da fonte e transporte real REST", () => {
+  it.each([
+    [1, true, "insert", "sql.bulkInsert"],
+    [1, true, "update", "sql.executeBatch"],
+    [1, false, "insert", "sql.operation.execute"],
+    [undefined, true, "update", "sql.operation.execute"],
+    [2, true, "insert", "sql.operation.execute"],
+  ] as const)(
+    "seleciona uma única rota com contrato %s e aprovação %s para %s",
+    async (version, approved, effect, method) => {
+      const f = fixture(version);
+      const cmd = command();
+      const step =
+        effect === "insert"
+          ? { ...cmd.steps[0]!, effect, sql: 'INSERT INTO "orders" ("amount") VALUES (:amount)' }
+          : cmd.steps[0]!;
+      const plan = { ...cmd, maxAffectedRows: 2, steps: [step, { ...step, id: "second" }] };
+      await f.gateway.execute(trainingSource, plan, approved);
+      expect(f.operationRpc).toHaveBeenCalledTimes(1);
+      expect(f.operationRpc).toHaveBeenCalledWith(
+        expect.objectContaining({
+          method,
+          command: plan,
+          expectedSource: expect.objectContaining({ identityHash: trainingSource.identityHash }),
+        }),
+      );
+    },
+  );
   it.each(["executando", "cancelamento_solicitado"])(
     "recusa %s com conclusão sem repetir execução",
     async (state) => {
@@ -396,6 +424,43 @@ describe("lançamento pela credencial da fonte e transporte real REST", () => {
       expect(f.operationRpc).not.toHaveBeenCalled();
     },
   );
+  it("bloqueia lote sem identidade, INSERT incompatível e reenvio após confirmação perdida", async () => {
+    const fetcher = vi.fn(async () => {
+      throw new TypeError("ack");
+    });
+    const hub = new PlugServerRestAdapter(
+      "https://hub.fixture.test",
+      new SilentTestLogger(),
+      fetcher,
+    );
+    const cmd = command();
+    const base = {
+      accessToken: "jwt",
+      agentId: trainingSource.agentId,
+      clientToken: "technical",
+      sourcePhysicalId: "a".repeat(64),
+      reference: cmd,
+      command: cmd,
+    };
+    const expectedSource = {
+      version: 1 as const,
+      dialect: trainingSource.dialect,
+      identityHash: trainingSource.identityHash!,
+    };
+    await expect(hub.operationRpc({ ...base, method: "sql.executeBatch" })).rejects.toThrow();
+    await expect(
+      hub.operationRpc({ ...base, expectedSource, method: "sql.bulkInsert" }),
+    ).rejects.toThrow();
+    expect(fetcher).not.toHaveBeenCalled();
+    await expect(
+      hub.operationRpc({ ...base, expectedSource, method: "sql.executeBatch" }),
+    ).rejects.toMatchObject({
+      retryable: false,
+      details: { outcome_unknown: true },
+      stage: "sql.executeBatch",
+    });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
   it("não repete erro de transporte e não recomenda reenvio", async () => {
     const fetcher = vi.fn(async () => {
       throw new TypeError("network lost");
@@ -423,58 +488,62 @@ describe("lançamento pela credencial da fonte e transporte real REST", () => {
     });
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
-  it("envia v1 sem paginação e preserva campos nulos no retorno", async () => {
-    let sent: Record<string, unknown> = {};
-    const cmd = guardedCommand();
-    const fetcher: typeof fetch = async (_url, options) => {
-      sent = JSON.parse(String(options?.body));
-      return new Response(
-        JSON.stringify({
-          response: {
-            item: {
-              result: {
-                operationId: cmd.operationId,
-                directlyAffectedRows: null,
-                state: "resultado_desconhecido",
+  it.each(["sql.operation.execute", "sql.executeBatch"] as const)(
+    "envia %s sem paginação e preserva campos nulos no retorno",
+    async (method) => {
+      let sent: Record<string, unknown> = {};
+      const cmd = guardedCommand();
+      const fetcher: typeof fetch = async (_url, options) => {
+        sent = JSON.parse(String(options?.body));
+        return new Response(
+          JSON.stringify({
+            response: {
+              item: {
+                result: {
+                  operationId: cmd.operationId,
+                  directlyAffectedRows: null,
+                  state: "resultado_desconhecido",
+                },
               },
             },
-          },
-        }),
-        { status: 200 },
+          }),
+          { status: 200 },
+        );
+      };
+      const hub = new PlugServerRestAdapter(
+        "https://hub.fixture.test",
+        new SilentTestLogger(),
+        fetcher,
       );
-    };
-    const hub = new PlugServerRestAdapter(
-      "https://hub.fixture.test",
-      new SilentTestLogger(),
-      fetcher,
-    );
-    expect(
-      await hub.operationRpc({
-        accessToken: "jwt",
-        agentId: trainingSource.agentId,
-        clientToken: "technical",
-        sourcePhysicalId: "a".repeat(64),
-        expectedSource: {
-          version: 1,
-          dialect: trainingSource.dialect,
-          identityHash: trainingSource.identityHash!,
+      expect(
+        await hub.operationRpc({
+          accessToken: "jwt",
+          agentId: trainingSource.agentId,
+          clientToken: "technical",
+          sourcePhysicalId: "a".repeat(64),
+          expectedSource: {
+            version: 1,
+            dialect: trainingSource.dialect,
+            identityHash: trainingSource.identityHash!,
+          },
+          method,
+          reference: cmd,
+          command: cmd,
+        }),
+      ).toMatchObject({ directlyAffectedRows: null });
+      expect(sent.command).toMatchObject({
+        method,
+        params: {
+          contractVersion: 1,
+          ...(method === "sql.executeBatch" ? { protectedOperation: 1 } : {}),
+          sourcePhysicalId: "a".repeat(64),
+          client_token: "technical",
+          database: trainingSource.database,
+          expectedStructure: cmd.expectedStructure,
         },
-        method: "sql.operation.execute",
-        reference: cmd,
-        command: cmd,
-      }),
-    ).toMatchObject({ directlyAffectedRows: null });
-    expect(sent.command).toMatchObject({
-      method: "sql.operation.execute",
-      params: {
-        contractVersion: 1,
-        sourcePhysicalId: "a".repeat(64),
-        client_token: "technical",
-        database: trainingSource.database,
-        expectedStructure: cmd.expectedStructure,
-      },
-    });
-    expect(JSON.stringify(sent)).not.toContain("execution_mode");
-    expect(JSON.stringify(sent)).not.toContain("page_size");
-  });
+      });
+      expect(JSON.stringify(sent)).not.toContain("execution_mode");
+      expect(JSON.stringify(sent)).not.toContain("page_size");
+    },
+  );
 });

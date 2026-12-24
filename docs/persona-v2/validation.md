@@ -135,6 +135,10 @@ Rodada de 24/10: [avaliador v2 e recuperação nativa](validation/2026-10-24-con
 
 [Falha reproduzida no cofre concorrente do agente — 2026-10-20](validation/2026-10-20-agent-vault-concurrency-failure.md).
 
+Os dois registros do cofre descrevem a execução de outubro. A fixture Dart
+e o executor PowerShell foram retirados do MCP. Para reproduzir essa rodada,
+consulte a versão do repositório usada na época.
+
 [Bootstrap desktop nativo recompilado — 2026-10-20](validation/2026-10-20-native-desktop-bootstrap.md).
 
 [Correção da origem do hub na fixture candidata — 2026-10-20](validation/2026-10-20-candidate-hub-origin.md).
@@ -482,9 +486,9 @@ os hashes abaixo identificam os arquivos finais desta frente, não um release.
   MCP aprovados. Não foi iniciado o app desktop operacional; não havia app
   conectado para hot reload. O companion foi iniciado novo em cada rodada.
 
-Comando completo: `scripts/with-project-node.ps1 node node_modules/vitest/vitest.mjs
-run --config vitest.persona-chain.config.ts`, com PERSONA_CHAIN_MANIFEST e
-FLUTTER_BIN explicitamente vinculados à fixture. Na rodada final dirigida foi
+O comando equivalente na estrutura atual é
+`scripts/with-project-node.ps1 node node_modules/vitest/vitest.mjs run --config tests/config/vitest.persona-chain.config.ts`,
+com PERSONA_CHAIN_MANIFEST e FLUTTER_BIN explicitamente vinculados à fixture. Na rodada final dirigida foi
 acrescentado `-t SQL.gen`. O wrapper operacional equivalente e os pré-requisitos
 estão em [cadeia isolada](homologation-chain.md).
 

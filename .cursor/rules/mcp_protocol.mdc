@@ -1,75 +1,21 @@
 ---
-description: "Contrato MCP por runtime e isolamento das respostas"
-globs: ["src/infrastructure/mcp/**/*.ts", "src/application/**/*.ts"]
+description: "Protocolo MCP, descoberta, isolamento e resposta por runtime"
+globs:
+  [
+    "src/infrastructure/mcp/**/*.ts",
+    "src/application/persona-v2/runtime*.ts",
+    "src/application/persona-v2/training-*.ts",
+    "src/application/persona-v2/*tools*.ts",
+  ]
 alwaysApply: false
 ---
 
 # Protocolo MCP
 
-obter_skill de consulta entrega queryGuidance.pagination atual separada da
-referência commonTraining publicada. Não depender de leitura prévia do guia,
-reescrever pacote/hash ou ampliar autoridade; validar entrega pelo transporte MCP.
-
-Treinamento de paginação com CTE distingue resumo por grupos de total escalar:
-grupos paginados ordenam por aliases externos simples sem prefixo e preservam
-desempate/opções; total escalar dispensa paginação. Regressão deve manter recusas
-de alias ausente/posição numérica, sem relaxar escopo ou ampliar publicações.
-
-Na v2, recusa de permissão por tool não implica reconexão OAuth. Reconferir
-autenticação antes do challenge; falha de infraestrutura não comprova token
-inválido. Preservar erro/supportId, recusa e ausência de retry da operação.
-authorizationReason usa enumeração local fechada; não copiar mensagem, token,
-SQL ou conteúdo remoto para logs. Saúde OAuth no console é somente metadado
-local, sem renovar ou alterar autoridade/fingerprint.
-
-Diagnóstico de AGREGACAO_INSEGURA local registra somente aggregationReason
-enumerado e supportId, sem SQL, aliases, nomes físicos, valores ou detalhes livres.
-Preservar as recusas de grão/cardinalidade; categoria não autoriza retry.
-
-Falha INVALID_SQL do motor preserva sqlReason enumerado junto ao supportId,
-sem mensagem nativa ou identificadores. Diagnóstico ausente/desconhecido permanece
-explícito; não inferir causa da paginação nem promover falha HTTP/protocolo a SQL.
-
 Escolher o runtime antes de alterar tools/resources. `AGENTS.md` define a transição.
 Não misturar os contratos de mesmo nome entre as duas entradas.
 
 ## Persona-v2
-
-- APIs de pacote preservam a exclusão entre variante portátil e conexão ChatGPT.
-  Comparação de contratos JSON usa conteúdo canônico sem relaxar valores, arrays
-  ou hashes dos arquivos; reordenação de chaves não é divergência semântica.
-  CLI e APIs compartilham validação de configuração. Leitura do pacote é limitada
-  por descritor, com identidade reconferida; falha não ecoa conteúdo/caminho.
-  Comparação pós-deploy exige snapshot novo e SHA esperado; não comprova servidor
-  vivo ou instalação no cliente e não substitui conferência do servidor/worker.
-  Inventário recusado não fornece URL/versão ao diagnóstico. Falha de fechamento
-  conserva o erro principal e marca cleanupFailed; nunca retorna sucesso incerto.
-  Manifestos de treinamento presentes são validados independentemente do outro
-  lado e exigem todos os tópicos únicos com hashes coerentes. Ausência opcional
-  não autoriza ignorar manifesto inválido nem aceitar lacunas iguais nos dois lados.
-
-- Integrações externas distinguem status HTTP, erro RPC, falha da ferramenta e
-  resposta/catálogo incompatível por categoria local e supportId. Nunca copiar
-  message/data remotos nem interpretar 401 externo como reconexão OAuth do MCP.
-
-- Anexos preservam a falha principal quando a limpeza também falha; registrar
-  somente cleanupFailed e supportId, sem payload secundário. Download conserva
-  diagnóstico seguro do hub, sem transformar falha remota em reconexão OAuth.
-
-- Wrappers usam a allowlist central de diagnóstico para preservar RPC, SQLSTATE
-  e errno reconhecidos até a resposta/log. Não apagar categorias seguras nem
-  repassar mensagem, endereço ou cause nativa ao consumidor.
-
-- Tratamento de erro preserva fase, motivo de transporte enumerado, deriva de
-  identidade/estrutura e outcome_unknown booleano verdadeiro. Mensagens fixas
-  distinguem saturação, timeout, rede e resposta inválida; nunca usar texto remoto
-  como orientação. Resultado desconhecido exige journal, sem reenvio. Exceção não
-  classificada informa causa indeterminada e supportId, sem inventar expiração ou sucesso.
-
-- Pacote v2 documenta ferramentas de treinamento delegado como condicionais;
-  ausência por falta de permissão não invalida o catálogo básico. Validação do
-  pacote continua recusando ferramentas desconhecidas. Prazo humano, runner e
-  aprovação de lançamentos não são substituídos pelas skills do plugin.
 
 - `obter_capacidades` reflete serviços ligados ao endpoint atual, distinguindo
   Bearer de OAuth e consulta externa de ação. Não anunciar serviço ausente nem
@@ -82,94 +28,22 @@ Não misturar os contratos de mesmo nome entre as duas entradas.
 - Base/guia públicos não concedem execução. Bearer inválido não vira bootstrap.
 - Tools/resources/listagem verificam concessões da persona e dependências vigentes.
   Resources privados usam personaId, fonteId e slug conforme contrato.
-- Busca lexical e `obter_grafo_conhecimento` leem o snapshot concedido, com
-  proveniência e paginação; não abrem catálogo, aprovam fatos ou autorizam SQL.
-  Índice reconstruível e cursor cifrado não reservam autoridade. Relação N:N
-  mantém o caminho declarado, sem habilitar JOIN direto entre extremidades.
-- SELECT usa `fonteId`, `skillIds`, `params` e `options.pageSize`;
-  origem ambígua é recusada. Validação só executa envelope vazio.
-- `criar_rascunho_de_template` importa somente versões/hashes exatos com treinar,
-  fonte concedida, teto/consentimento e papel editorial vigente no catálogo.
-  Não navega pela biblioteca, devolve linhas de dataset ou herda autoridade.
-  Exemplos adicionais exigem seleção explícita e parâmetros compatíveis.
-- `compor_inspecoes_estrutura` exige treinar/delegação/consentimento e fonte
-  concedida. Recebe IDs, nunca fatos do consumidor; preserva origem/menor validade,
-  sem publicar, adotar ou executar. Contrato em shared-knowledge.md.
+
 - Cruzamentos e operações são interfaces próprias ligadas à composição v2.
   Preparação não executa; aprovação ocorre pelo responsável no navegador.
-- `conciliar_acao_externa` consulta somente reconciliationCheck publicado, com
-  chave original e autoridade vigente; não recebe destino/parâmetro livre.
-  Evidência separada não altera receipt nem permite reenvio. Ausência é inconclusiva.
-- Setups de fonte são tools condicionais a gerenciar_fontes e delegação vigente
-  do hub; OAuth exige seleção explícita. Argumentos nunca contêm segredos.
-  Devolver link completo ao responsável para autenticação humana no navegador;
-  cadastro não amplia token e rotação não reassocia treinamento.
+
 - Base e instruções v2 em `src/application/persona-v2/training-base.ts` e
   `dialect-guide.ts`. Contratos em `docs/persona-v2/`.
 
+- [Consentimento da persona](../../docs/implementacao/oauth.md) e [gestão do Hub](../../docs/features/gestao-plug-server/README.md) são independentes.
+- Descoberta, exemplos, guias e instruções · [treinamento](../../docs/implementacao/treinamento.md) e [plugin](../../docs/implementacao/plugin.md).
+- Para a operação da tool, consulte o [tema correspondente](../../docs/implementacao/README.md). Mesma autoridade por listagem, leitura, resource e chamada.
+
 ## Entrada legada explícita
 
-- Bootstrap oferece guias/prompts e `registrar_acesso({})`; pacote/persona exigem
-  Bearer de um acesso. Tools de credenciais retornam setupUrl/expiresAt.
-- Sessão legada fixa usuário/acesso; outro Bearer exige outra sessão. Protocolo
-  moderno recompõe contexto por requisição. Notificações não atravessam acessos.
-- `consultar_dados` exige pergunta e usa pacote publicado, com SQL/modelo/IR ou
-  exemplo confirmado. IR v2 de consulta não é a geração persona-v2.
-- `obter_skill`/resources usam snapshot ativo; publicação exige preview/hash/CAS.
-  Inspeção não emite handle; exportação tem os mesmos portões da consulta.
-  V2: criar_anexo_consulta exige contrato JSON e exportacao explícitos publicados/
-  concedidos. obter_anexo e anexo:// revalidam consumidor/concessão/fonte/policy,
-  revisão física e estrutura, sem enumeração ou nova consulta de negócio.
-  Binário exige contrato/capability separados e format=binary na criação;
-  resource usa MIME efetivo, sem conteúdo inline/enumeração ou conversão.
-  Contrato: docs/persona-v2/attachments.md.
-- `/mcp/chatgpt` exige OAuth desde initialize e preserva isolamento da concessão;
-  `/mcp` mantém Bearer manual. `docs/auth/chatgpt-oauth.md`.
+[Bootstrap, tools e OAuth por acesso](../../docs/implementacao/legado.md#protocolo-e-catálogo).
 
 ## Respostas e erros
-
-Na v2, `listar_padroes`/`obter_padrao` usam publicações concedidas e recortes
-adotados; não expõem o catálogo completo. `propor_conhecimento`,
-`obter_proposta_conhecimento` e `registrar_exemplo_sql` exigem `treinar`,
-delegação/consentimento vigentes; propostas compartilhadas exigem também papel
-no catálogo. Não publicam, executam SQL ou aprovam significado. Curadoria de
-catálogo permanece no console autenticado. Ver contrato compartilhado v2.
-
-`propor_particularidade_fisica` e `obter_proposta_particularidade` exigem a mesma
-autoridade administrativa e acesso remoto vigente à base. Fixam o perfil adotado
-pela skill concedida; não recebem catálogo arbitrário nem concedem navegação.
-Revisão/incorporação é humana no console e modifica apenas rascunho do perfil.
-
-`registrar_feedback_conhecimento` e `obter_feedback_conhecimento` exigem item e
-publicação ainda concedidos, sem captura automática ou navegação pela fila.
-Os guias por dialeto da persona-v2 usam o contrato MCP de paginação diretamente. Um pedido dos primeiros N termina ao reunir N linhas ordenadas. Truncamento não autoriza avançar e falha de paginação não autoriza trocar para TOP.
-
-queryContract.pagination exemplifica a primeira página e a continuação com o tamanho efetivamente retornado. Sem metadados de paginação, não inferir continuação.
-
-Os tópicos sql e knowledge de obter_treinamento_base compartilham queryKnowledgeWorkflow e relationshipPaths. Busca e grafo localizam conhecimento concedido; a execução usa o contrato da publicação.
-
-O guia SQL v2 diferencia total escalar, resumo agrupado e ranking paginado. Orienta filtros tipados sobre colunas e desempate pelo grão do grupo, sem presumir índices físicos.
-
-Falha técnica ao resolver o Bearer no MCP retorna 503 sem WWW-Authenticate; o cliente preserva a conexão.
-
-O relato aceita as etapas protocol, authentication e request emitidas pelo MCP e conserva o supportId original.
-
-Nos logs de MCP_PROTOCOL_ERROR, protocolOrigin distingue parser HTTP, erro RPC, resultado de ferramenta e validação de entrada do SDK. Só registrar ferramenta da requisição se estiver registrada e campo de primeiro nível declarado no schema. Mensagem do SDK, argumentos e caminhos livres ficam fora dos logs. Quando validar_consulta ou consultar_dados rejeita options, o MCP devolve rejectedField e motivo derivado do schema sem valores nem chaves livres e orientação para omitir o objeto ou corrigir suas chaves e paginação. Preserva supportId e retryable:false. Uma consulta paginada sem metadados de continuação não comprova completude.
-
-`reportar_erro_interacao` é explícita: a IA envia a pergunta, a categoria, o
-erro e as tools executadas, sem SQL, parâmetros, linhas ou segredos. O primeiro
-envio com supportId fica imutável. Não treina, não autoriza retry e não amplia
-concessões. A listagem administrativa não abre fila para o consumidor.
-`obter_revisoes_conhecimento` mostra somente prazos/avisos das origens expostas;
-não entrega justificativas/autores do catálogo nem reserva execução.
-Publicação v2 exige plano de revisão futuro definido pelo humano no console,
-vinculado ao conteúdo exato. A tool não aceita data escolhida pela IA. Worker
-separado registra notificações internas; leitura não aprova nem suspende.
-
-Persona-v2: `/mcp/chatgpt` exige access OAuth desde initialize, scope
-`se7e:persona`, perfil opaco por persona e revogação terminal apenas da conexão
-atual, mediante solicitação humana. `/mcp` mantém token manual. Não transportar
-`obter_contexto_sessao` nem identidades legadas. Contrato: `docs/persona-v2/oauth.md`.
 
 Preservar code/message/hint/source/stage; erro MCP sinaliza isError e não vaza
 stack, SQL interno ou segredo. `sql` é validador; `sql_engine` é o GDBR via agente;
@@ -177,24 +51,5 @@ stack, SQL interno ou segredo. `sql` é validador; `sql_engine` é o GDBR via ag
 Não reescrever SQL por invalid_payload, HTTP 429/503 ou falha de transporte.
 Não transformar ausência de dados, recusa ou incompletude em sucesso equivalente.
 
-Referências: `docs/mcp/tools.md`, `docs/mcp/error-mapping.md` e contratos v2.
-
-Na v2, falhas capturadas pelo executor de tools incluem supportId UUID gerado
-pelo servidor e correlacionado com log de metadados. Preservar somente detalhes
-diagnósticos de lista permitida; nunca encaminhar texto bruto do hub, SQL,
-parâmetros ou segredos. A resposta não autoriza retry automático.
-
-Logs de falhas de tools v2 usam errorCode para o código diagnóstico; code
-continua protegido pela redação de segredos. Testar com o logger Pino real,
-incluindo correlação supportId e ausência de payloads e segredos.
-
-Validação SQL distingue alias único de saída no ORDER BY simples de referência
-física. A expressão projetada continua validada; não ampliar aliases a WHERE/ON
-ou expressões de ordenação. Rankings parciais não comprovam classificação global.
-Falhas OAuth e de download usam X-Support-Id com metadados seguros. Indisponibilidade temporária não pede reconexão. A listagem administrativa aceita supportId exato dentro da persona, inclusive após vencer o texto.
-
-Use details.authorizationReason: access_expired permite refresh automático; grant_revoked ou grant_expired exige nova autorização no navegador; permission_denied exige revisar a concessão; authentication_unavailable exige aguardar. Não sugira reconexão somente pelo código genérico.
-
-Em consultar_dados, informe em skillIds somente as skills necessárias ao SELECT. Se uma skill publicada cobre a pergunta, use apenas seu ID. A combinação compara todas as colunas compartilhadas dos pacotes. Usos equivalentes em ordens diferentes são compatíveis; divergência real de classificação, usos ou finalidade exige revisão antes de combinar.
-
-Conflito entre políticas de coluna usa a mesma comparação na prévia administrativa e na execução. Correlacionar o supportId somente a IDs de publicação, revisões, índice da coluna e categorias de divergência.
+Aplicar [correlação e mapeamento por etapa](../../docs/implementacao/diagnostico.md)
+e [falhas do Hub](plug_server_client.mdc#falhas) ao mudar mensagens ou logs.

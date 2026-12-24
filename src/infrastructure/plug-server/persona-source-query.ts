@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { DomainError } from "../../domain/errors/domain-error.js";
 import { expectedSourceFor } from "../../domain/persona-v2/source-discovery.js";
 import type { CryptoPort } from "../../domain/ports/crypto.port.js";
@@ -128,6 +129,36 @@ export class PersonaSourceQuery implements SourceQueryGatewayPort {
     };
     return {
       policyFingerprint: fingerprint,
+      executePublishedReads: async (reads, timeoutMs) => {
+        const dispatch = this.hub.executePublishedReads?.bind(this.hub);
+        if (!dispatch)
+          throw new PersonaV2Error("CAPABILITY_UNAVAILABLE", "Lote protegido indisponível.");
+        try {
+          return await this.sessions.observe(accessToken, () =>
+            dispatch({
+              accessToken,
+              agentId: source.agentId,
+              clientToken,
+              database: source.database,
+              expectedSource: expectedSourceFor(source),
+              timeoutMs,
+              reads: reads.map((item) => ({
+                ...item,
+                sql: item.sql.replace(/^(select|with)[ \t\r\n]+/i, "$1 "),
+              })),
+            }),
+          );
+        } catch (error) {
+          if (identityMismatch(error)) {
+            await this.credentials.invalidateIdentity?.(source);
+            throw new PersonaV2Error(
+              "STALE_AUTHORIZATION",
+              "Identidade divergente na leitura agrupada.",
+            );
+          }
+          throw error;
+        }
+      },
       revalidate,
       inspectSchema: async (inspection) => {
         if (!this.hub.describeSchema)
@@ -168,11 +199,33 @@ export class PersonaSourceQuery implements SourceQueryGatewayPort {
         await revalidate();
         return result;
       },
-      execute: async (sql, params, options, expectedStructure) => {
+      execute: async (sql, params, options, expectedStructure, bindCancellation) => {
         await revalidate();
+        const requestId = randomUUID();
+        const release = bindCancellation?.(async (check) => {
+          if (!this.hub.cancelSql)
+            throw new PersonaV2Error("CAPABILITY_UNAVAILABLE", "Cancelamento indisponível.");
+          return this.hub.cancelSql({
+            accessToken,
+            clientToken,
+            agentId: source.agentId,
+            requestId,
+            beforeSend: async () => {
+              await revalidate();
+              const fresh = await this.credentials.find(source.personaId, source.credentialId);
+              if (
+                fresh?.version !== credential.version ||
+                this.crypto.decrypt(fresh.clientTokenEnc) !== clientToken
+              )
+                throw new PersonaV2Error("STALE_AUTHORIZATION", "Credencial alterada.");
+              await check();
+            },
+          });
+        });
         try {
           return await this.sessions.observe(accessToken, () =>
             this.hub.executeSql({
+              ...(bindCancellation ? { queryRequestId: requestId } : {}),
               accessToken,
               agentId: source.agentId,
               clientToken,
@@ -198,6 +251,8 @@ export class PersonaSourceQuery implements SourceQueryGatewayPort {
             );
           }
           throw error;
+        } finally {
+          release?.();
         }
       },
     };

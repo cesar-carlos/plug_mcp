@@ -1,7 +1,8 @@
 import type pg from "pg";
-import type {
-  EphemeralCleanupCounts,
-  PersonaEphemeralWorkerPort,
+import {
+  emptyEphemeralCleanupCounts,
+  type EphemeralCleanupCounts,
+  type PersonaEphemeralWorkerPort,
 } from "../../../domain/ports/persona-ephemeral-worker.port.js";
 import {
   EPHEMERAL_CLEANUP_BATCH_SIZE,
@@ -9,18 +10,61 @@ import {
 } from "../../../application/persona-v2/ephemeral-worker.js";
 import { claimWorkerLease } from "./worker-lease.js";
 
+export interface EphemeralOauthFamily {
+  readonly grantTable: "oauth_concessao_v2" | "gestao_token_grant_v2";
+  readonly recordGrantColumn: "concessao_id" | "grant_id";
+  readonly recordOwnerColumn: "persona_id" | "user_id";
+  readonly grantOwnerColumn: "persona_id" | "user_id";
+}
+
+export interface EphemeralExpiryTable {
+  readonly key: keyof Omit<EphemeralCleanupCounts, "reviewBindings" | "outboxMetadata">;
+  readonly table: string;
+  readonly id: string;
+  readonly family?: EphemeralOauthFamily;
+}
+
 // Closed internal inventory: neither table names nor predicates come from consumers.
-const expiryTables = [
-  ["setups", "setup_v2", "code_hash"],
-  ["oauthRecords", "oauth_registro_v2", "id_hash"],
-  ["publicationPreviews", "publicacao_preview_v2", "hash"],
-  ["structurePreviews", "structure_preview_v2", "hash"],
-  ["physicalPreviews", "physical_profile_preview_v2", "hash"],
-  ["knowledgeCurationPreviews", "knowledge_curation_preview_v2", "hash"],
-  ["physicalCurationPreviews", "physical_curation_preview_v2", "hash"],
-  ["interactionTexts", "interaction_error_text_v2", "id"],
-  ["attachments", "persona_attachment_v2", "handle_hash"],
-] as const;
+export const EPHEMERAL_EXPIRY_TABLES: readonly EphemeralExpiryTable[] = [
+  { key: "setups", table: "setup_v2", id: "code_hash" },
+  {
+    key: "oauthRecords",
+    table: "oauth_registro_v2",
+    id: "id_hash",
+    family: {
+      grantTable: "oauth_concessao_v2",
+      recordGrantColumn: "concessao_id",
+      recordOwnerColumn: "persona_id",
+      grantOwnerColumn: "persona_id",
+    },
+  },
+  { key: "publicationPreviews", table: "publicacao_preview_v2", id: "hash" },
+  { key: "structurePreviews", table: "structure_preview_v2", id: "hash" },
+  { key: "physicalPreviews", table: "physical_profile_preview_v2", id: "hash" },
+  { key: "knowledgeCurationPreviews", table: "knowledge_curation_preview_v2", id: "hash" },
+  { key: "physicalCurationPreviews", table: "physical_curation_preview_v2", id: "hash" },
+  { key: "interactionTexts", table: "interaction_error_text_v2", id: "id" },
+  { key: "attachments", table: "persona_attachment_v2", id: "handle_hash" },
+  { key: "gestaoPreviews", table: "gestao_fonte_preview_v2", id: "id" },
+  {
+    key: "gestaoUserOauthRecords",
+    table: "gestao_user_oauth_v2",
+    id: "id_hash",
+    family: {
+      grantTable: "gestao_token_grant_v2",
+      recordGrantColumn: "grant_id",
+      recordOwnerColumn: "user_id",
+      grantOwnerColumn: "user_id",
+    },
+  },
+];
+
+/** Bound OAuth rows stay until both record and grant `expires_at` pass; `consumed_at` is not a TTL. */
+export function ephemeralOauthFamilyGuardSql(table: string, family: EphemeralOauthFamily): string {
+  return `AND (${family.recordGrantColumn} IS NULL OR EXISTS
+                (SELECT 1 FROM ${family.grantTable} g WHERE g.${family.grantOwnerColumn}=${table}.${family.recordOwnerColumn}
+                 AND g.id=${table}.${family.recordGrantColumn} AND g.expires_at<=LEAST($1::timestamptz,clock_timestamp())))`;
+}
 
 export class PostgresPersonaEphemeralWorker implements PersonaEphemeralWorkerPort {
   constructor(private readonly pool: pg.Pool) {}
@@ -57,27 +101,10 @@ export class PostgresPersonaEphemeralWorker implements PersonaEphemeralWorkerPor
       ) {
         throw new Error("Ephemeral worker lease expired.");
       }
-      const counts: EphemeralCleanupCounts = {
-        setups: 0,
-        oauthRecords: 0,
-        publicationPreviews: 0,
-        structurePreviews: 0,
-        physicalPreviews: 0,
-        knowledgeCurationPreviews: 0,
-        physicalCurationPreviews: 0,
-        reviewBindings: 0,
-        interactionTexts: 0,
-        attachments: 0,
-        outboxMetadata: 0,
-      };
-      for (const [key, table, id] of expiryTables) {
+      const counts = emptyEphemeralCleanupCounts();
+      for (const { key, table, id, family } of EPHEMERAL_EXPIRY_TABLES) {
         // Spent codes/refresh tokens still identify an active family after their own expiry.
-        const familyGuard =
-          key === "oauthRecords"
-            ? `AND (concessao_id IS NULL OR EXISTS
-                (SELECT 1 FROM oauth_concessao_v2 g WHERE g.persona_id=${table}.persona_id
-                 AND g.id=${table}.concessao_id AND g.expires_at<=LEAST($1::timestamptz,clock_timestamp())))`
-            : "";
+        const familyGuard = family ? ephemeralOauthFamilyGuardSql(table, family) : "";
         const result = await db.query(
           `DELETE FROM ${table} WHERE ${id} IN
            (SELECT ${id} FROM ${table} WHERE expires_at<=LEAST($1::timestamptz,clock_timestamp())

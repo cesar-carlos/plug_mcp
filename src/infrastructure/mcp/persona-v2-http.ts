@@ -1,3 +1,5 @@
+import { PERSONA_MANAGEMENT_GUIDANCE } from "../../application/persona-v2/gestao/persona-management.js";
+import { publishedReadSchema } from "../../application/persona-v2/published-read-batch.js";
 import { queryTransportContext } from "../../application/persona-v2/query-transport-context.js";
 import { personaAuthenticationFailure } from "./persona-v2-authentication-error.js";
 import type { LoggerPort } from "../../domain/ports/logger.port.js";
@@ -48,6 +50,16 @@ import { chatGptOAuthChallenge } from "../oauth/challenge.js";
 import { personaOAuthTools } from "./persona-v2-oauth-tools.js";
 import { externalPreparationSchema } from "../../application/persona-v2/external-actions.js";
 import type { PersonaTemporarySetups } from "../../application/persona-v2/setup.js";
+import {
+  GESTAO_PERSONA_TOOL_NAMES,
+  ACTION_REQUEST_TOOLS,
+  consultarResultadoCadastroFonteSchema,
+  iniciarCadastroFonteSchema,
+} from "../../application/persona-v2/gestao/persona-tool-schemas.js";
+import {
+  registerGestaoPersonaTools,
+  type GestaoPersonaMcpSurface,
+} from "./persona-v2-gestao-tools.js";
 import { tokenIssuanceSchema } from "../../domain/persona-v2/token-issuance.js";
 import {
   externalCallSchema,
@@ -120,6 +132,7 @@ export const createPersonaV2McpHandler = (
   logger?: LoggerPort,
   interactionErrors?: PersonaInteractionErrors,
   pdfReports?: PersonaPdfReports,
+  gestaoPersona?: GestaoPersonaMcpSurface,
 ) => {
   const origin = new URL(publicBaseUrl).origin;
   const handle = async (req: Request, res: Response): Promise<void> => {
@@ -170,6 +183,16 @@ export const createPersonaV2McpHandler = (
       }
     }
     const sourceAdministrationVisible = !!identity && !!setups && (await setups.visible(identity));
+    const rpc = req.body as { method?: unknown; params?: { name?: unknown } } | null;
+    const managementRequest =
+      rpc?.method === "initialize" ||
+      rpc?.method === "tools/list" ||
+      (rpc?.method === "tools/call" &&
+        [...GESTAO_PERSONA_TOOL_NAMES, ...ACTION_REQUEST_TOOLS].some(
+          (n) => n === rpc.params?.name,
+        ));
+    const gestaoSession =
+      managementRequest && identity && gestaoPersona ? await gestaoPersona.resolve(identity) : null;
     const tokenSetupVisible =
       !!identity && !!setups && (await setups.visible(identity, "gerenciar_tokens"));
     const integrationSetupVisible =
@@ -180,8 +203,7 @@ export const createPersonaV2McpHandler = (
       if (!identity) throw new PersonaV2Error("AUTHORIZATION_DENIED", "Autenticação necessária.");
       return identity;
     };
-    const envelope = req.body as
-      { method?: unknown; params?: { name?: unknown } } | null | undefined;
+    const envelope = rpc;
     let applicationFailure: CorrelatedToolFailure | undefined;
     let toolContext: ProtocolToolContext | undefined;
     const handler = createMcpHandler(
@@ -192,7 +214,12 @@ export const createPersonaV2McpHandler = (
             version: "0.2.0",
             icons: personaBrandIcons(origin),
           },
-          { instructions: PERSONA_V2_INSTRUCTIONS },
+          {
+            instructions:
+              gestaoSession && !gestaoSession.isolated
+                ? PERSONA_V2_INSTRUCTIONS + "\n" + PERSONA_MANAGEMENT_GUIDANCE
+                : PERSONA_V2_INSTRUCTIONS,
+          },
         );
         // Capture only names declared by this request's authorized server.
         const register = baseServer.registerTool.bind(baseServer);
@@ -490,11 +517,25 @@ export const createPersonaV2McpHandler = (
               "iniciar_cadastro_fonte",
               {
                 description:
-                  "Abre setup temporário para o responsável cadastrar base no navegador. Não envie credenciais por chat.",
-                inputSchema: z.strictObject({}),
+                  "Abre setup temporário para o responsável cadastrar base no navegador. Objeto vazio preserva o cadastro sem vínculo. requestId, accountRef e agentId juntos amarram um pedido aprovado, validado no servidor. Não envie credenciais por chat.",
+                inputSchema: iniciarCadastroFonteSchema,
                 annotations: { ...annotations, readOnlyHint: false, idempotentHint: false },
               },
-              async () => run(() => setups.start(requireIdentity())),
+              async (input) => run(() => setups.startSourceCreate(requireIdentity(), input)),
+            );
+            server.registerTool(
+              "consultar_resultado_cadastro_fonte",
+              {
+                description:
+                  "Consulta o resultado local do setup pelo resultRef. Não recupera segredo nem concede a fonte. Fonte criada só aparece em listar_fontes com concessão.",
+                inputSchema: consultarResultadoCadastroFonteSchema,
+                annotations,
+              },
+              async (input) =>
+                run(async () => {
+                  const granted = (await catalog.sources(requireIdentity())).map((s) => s.id);
+                  return setups.inspectResult(input.resultRef, granted, requireIdentity());
+                }),
             );
             server.registerTool(
               "iniciar_rotacao_credenciais_fonte",
@@ -515,6 +556,9 @@ export const createPersonaV2McpHandler = (
                   }),
                 ),
             );
+          }
+          if (identity && gestaoPersona && gestaoSession) {
+            registerGestaoPersonaTools(server, gestaoSession, run, annotations);
           }
           if (setups && integrationSetupVisible) {
             server.registerTool(
@@ -1054,6 +1098,46 @@ export const createPersonaV2McpHandler = (
               },
               async ({ fonteId }) => run(() => queries.verify(requireIdentity(), fonteId)),
             );
+            server.registerTool(
+              "reservar_consulta",
+              {
+                description:
+                  "Reserva por 30 segundos uma referência de uso único para SELECT individual cancelável na mesma instância. Informe fonteId e skillIds idênticos em consultar_dados. Não executa SQL nem reserva acesso.",
+                inputSchema: z.strictObject({
+                  fonteId: z.uuid(),
+                  skillIds: sourceQuerySchema.shape.skillIds.unwrap(),
+                }),
+                annotations: { ...annotations, readOnlyHint: false, idempotentHint: false },
+              },
+              async (input) => run(() => queries.reserve(requireIdentity(), input)),
+            );
+            server.registerTool(
+              "cancelar_consulta",
+              {
+                description:
+                  "Após confirmação explícita do usuário, solicita uma vez o cancelamento da própria consulta em curso com a referência de reservar_consulta. Não confirma rollback nem permite reenvio.",
+                inputSchema: z.strictObject({ consultaId: z.uuid(), confirmar: z.literal(true) }),
+                annotations: {
+                  ...annotations,
+                  readOnlyHint: false,
+                  idempotentHint: false,
+                  destructiveHint: true,
+                  openWorldHint: true,
+                },
+              },
+              async (input) => run(() => queries.cancel(requireIdentity(), input.consultaId)),
+            );
+            server.registerTool(
+              "consultar_publicacoes_em_lote",
+              {
+                description:
+                  "Consulta de 2 a 4 modelos publicados da mesma fonte em uma requisição. Use skillId e publicationId de listar_skills. Sem SQL adaptado, escrita ou snapshot simultâneo. Limites totais compartilhados.",
+                inputSchema: publishedReadSchema,
+                annotations: { ...annotations, openWorldHint: true },
+              },
+              async (input, extra) =>
+                run(() => queries.readBatch(requireIdentity(), input, extra.mcpReq.signal)),
+            );
             for (const validation of [false, true])
               server.registerTool(
                 validation ? "validar_consulta" : "consultar_dados",
@@ -1061,15 +1145,23 @@ export const createPersonaV2McpHandler = (
                   description: validation
                     ? "Valida SQL no pacote publicado de uma fonte e executa somente envelope vazio. Não aprova semântica."
                     : "Executa SELECT somente na fonte e nas publicações concedidas; fonteId obrigatório quando houver ambiguidade.",
-                  inputSchema: sourceQuerySchema,
+                  inputSchema: validation
+                    ? sourceQuerySchema
+                    : sourceQuerySchema.extend({ consultaId: z.uuid().optional() }),
                   annotations: { ...annotations, openWorldHint: true },
                 },
                 async (input, extra) =>
                   run(() => {
                     const identity = requireIdentity();
+                    const { consultaId, ...query } = input as z.infer<typeof sourceQuerySchema> & {
+                      consultaId?: string;
+                    };
                     return queryTransportContext.run(
                       { personaId: identity.personaId, signal: extra.mcpReq.signal },
-                      () => queries.run(identity, input, validation),
+                      () =>
+                        consultaId
+                          ? queries.runReserved(identity, query, consultaId)
+                          : queries.run(identity, query, validation),
                     );
                   }),
               );

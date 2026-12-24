@@ -3,42 +3,29 @@ import type {
   AdministrativeSessionPort,
 } from "../../../domain/ports/persona-v2.port.js";
 import type { CryptoPort } from "../../../domain/ports/crypto.port.js";
+import { MemoryOpaqueSessions } from "./opaque-sessions.js";
 
 /** Hub JWT remains server-side, only a hash of the opaque browser ID is indexed. */
 export class MemoryAdministrativeSessions implements AdministrativeSessionPort {
-  private readonly sessions = new Map<string, AdministrativeSession>();
+  private readonly inner: MemoryOpaqueSessions<AdministrativeSession>;
 
-  constructor(
-    private readonly crypto: CryptoPort,
-    private readonly capacity = 1000,
-  ) {}
+  constructor(crypto: CryptoPort, capacity = 1000) {
+    this.inner = new MemoryOpaqueSessions(crypto, capacity);
+  }
 
   create(session: AdministrativeSession): string {
-    const now = Date.now();
-    for (const [key, value] of this.sessions) {
-      if (value.expiresAt.getTime() <= now) {
-        this.sessions.delete(key);
-      }
-    }
-    if (this.sessions.size >= this.capacity) {
-      throw new Error("Limite de sessões administrativas atingido.");
-    }
-    const id = this.crypto.randomToken(32);
-    this.sessions.set(this.crypto.sha256Hex(id), session);
-    return id;
+    return this.inner.create(session);
   }
 
   find(opaqueId: string, now: Date): AdministrativeSession | null {
-    const key = this.crypto.sha256Hex(opaqueId);
-    const session = this.sessions.get(key);
-    if (!session || session.expiresAt <= now) {
-      this.sessions.delete(key);
-      return null;
-    }
-    return session;
+    return this.inner.find(opaqueId, now);
+  }
+
+  replace(opaqueId: string, session: AdministrativeSession, now: Date): boolean {
+    return this.inner.replace(opaqueId, session, now);
   }
 
   remove(opaqueId: string): void {
-    this.sessions.delete(this.crypto.sha256Hex(opaqueId));
+    this.inner.remove(opaqueId);
   }
 }

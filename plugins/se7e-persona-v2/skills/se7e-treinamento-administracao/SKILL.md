@@ -6,6 +6,9 @@ metadata:
   tools:
     [
       obter_contexto_persona,
+      listar_acoes_autorizadas,
+      solicitar_revisao_acao,
+      consultar_solicitacao_acao,
       diagnosticar_permissoes,
       obter_skill,
       listar_rascunhos,
@@ -70,3 +73,7 @@ Para ações externas solicitadas, leia o contrato de `listar_operacoes_externas
 Quando solicitado, `iniciar_cadastro_integracao` e `iniciar_rotacao_credenciais_integracao` abrem setups protegidos. Exigem gerenciar_integracoes, delegação vigente e consentimento OAuth aplicável. Informe o link ao responsável para credenciais e confirmação somente no navegador; não preencha o formulário. Setup não publica contrato, concede acesso ou executa a integração.
 
 Não peça senhas, tokens ou JWT na conversa. OAuth v2 delega somente o subconjunto consentido das capacidades do consumidor. Use somente ferramentas efetivamente descobertas; setups de fontes e rotação do próprio token seguem os requisitos acima. A rotação não autoriza emissão; a emissão limitada usa o setup próprio descrito acima. Integrações não são autorizadas por esses setups. Aprovação humana nunca é delegada pelo consentimento. Setups de integrações usam gerenciar_integracoes, consentimento e delegação vigentes; credencial própria somente no navegador. Ações externas seguem o fluxo separado acima, sem retry. A homologação pública dos provedores e as jornadas restantes do plano continuam pendentes. A conciliação treinada é explícita e nunca repete efeitos. A instalação privada do plugin no ChatGPT exige evidência própria, além dos testes locais.
+
+## Ações publicadas da instalação
+
+Quando a ferramenta estiver concedida, use `listar_acoes_autorizadas` para a conta e o agente selecionados. Só proponha a chave devolvida pelo catálogo. Em `solicitar_revisao_acao`, fixe um UUID de tentativa e informe ao responsável como conferir a solicitação em Minhas contas. A execução depende de validação e confirmação pelo Client no navegador. Nunca solicite credencial de ação pelo chat. Use `consultar_solicitacao_acao` com a mesma tentativa para conferir o estado local. Um envio não comprova a conclusão. Não repita uma ação após resposta incerta.

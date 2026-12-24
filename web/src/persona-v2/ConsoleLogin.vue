@@ -1,11 +1,22 @@
 <script setup lang="ts">
 import { ref, watch } from "vue";
+import { RouterLink } from "vue-router";
 import UiIcon from "./UiIcon.vue";
 import BrandLogo from "./BrandLogo.vue";
 import ThemeSelect from "./ThemeSelect.vue";
 import LoginArtwork from "./LoginArtwork.vue";
-const props = defineProps<{ busy: boolean; error: string; message: string }>();
+import PublicRegistration from "./gestao/PublicRegistration.vue";
+import type { LoginProfile } from "./gestao/types";
+const props = defineProps<{
+  busy: boolean;
+  error: string;
+  message: string;
+  managementAvailable: boolean;
+}>();
 const revealed = ref(false);
+const signup = ref(
+  typeof window !== "undefined" && new URLSearchParams(window.location.search).has("revisao"),
+);
 watch(
   () => props.busy,
   () => {
@@ -14,6 +25,7 @@ watch(
 );
 const email = defineModel<string>("email", { required: true });
 const password = defineModel<string>("password", { required: true });
+const profile = defineModel<LoginProfile>("profile", { required: true });
 const emit = defineEmits<{ submit: [] }>();
 </script>
 <template>
@@ -27,9 +39,41 @@ const emit = defineEmits<{ submit: [] }>();
     </div>
     <div class="login-content">
       <ThemeSelect />
-      <form class="login-form" @submit.prevent="emit('submit')">
+      <PublicRegistration
+        v-if="managementAvailable && signup"
+        :profile="profile"
+        @close="signup = false"
+      />
+      <form v-else class="login-form" @submit.prevent="emit('submit')">
         <h2>Boas-vindas</h2>
-        <p>Entre com sua conta Client</p>
+        <fieldset
+          v-if="managementAvailable || profile === 'management'"
+          class="login-profile"
+          :disabled="busy"
+        >
+          <legend>Perfil de entrada</legend>
+          <label class="login-profile-option">
+            <input v-model="profile" type="radio" name="login-profile" value="client" />
+            <span
+              ><strong>Cliente</strong
+              ><span class="field-help">Conta Client, personas e bases</span></span
+            >
+          </label>
+          <label class="login-profile-option">
+            <input v-model="profile" type="radio" name="login-profile" value="management" />
+            <span
+              ><strong>Gestão do servidor</strong
+              ><span class="field-help">Conta User, sem Client ou persona</span></span
+            >
+          </label>
+        </fieldset>
+        <p>
+          {{
+            profile === "management"
+              ? "Entre com a conta User. Não é necessário Client ou persona."
+              : "Entre com sua conta Client"
+          }}
+        </p>
         <p v-if="error" role="alert" class="error area-error" tabindex="-1">{{ error }}</p>
         <p v-if="message" role="status" class="notice">{{ message }}</p>
         <label
@@ -64,6 +108,15 @@ const emit = defineEmits<{ submit: [] }>();
         <button class="login-submit" :disabled="busy">
           {{ busy ? "Entrando…" : "Entrar" }}<UiIcon name="arrow" />
         </button>
+        <p v-if="managementAvailable" class="login-public-links">
+          <button type="button" class="secondary" :disabled="busy" @click="signup = true">
+            Criar conta ou recuperar acesso
+          </button>
+          <RouterLink to="/revisao-acesso">Abrir revisão recebida por e-mail</RouterLink>
+        </p>
+        <p class="field-help">
+          Informe credenciais apenas nesta página. Não compartilhe senhas ou códigos em conversas.
+        </p>
       </form>
     </div>
   </div>

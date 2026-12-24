@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { assertTokenIssuance } from "../../../src/domain/persona-v2/token-issuance.js";
+import {
+  assertTokenIssuance,
+  tokenIssuanceManagement,
+} from "../../../src/domain/persona-v2/token-issuance.js";
+import type { GestaoVinculoAuthorization } from "../../../src/domain/persona-v2/gestao-authorization.js";
+import { PersonaV2Error } from "../../../src/domain/persona-v2/model.js";
 import type { AuthorizationSnapshot, Permissions } from "../../../src/domain/persona-v2/model.js";
 import type { OwnerDelegation } from "../../../src/domain/ports/persona-security.port.js";
 
@@ -72,7 +77,7 @@ const proposal = {
 
 describe("concessões limitadas de emissão", () => {
   it("permite redução conservando classificação por uso e aprovação", () => {
-    expect(() => assertTokenIssuance(proposal, state, identity, owner, now)).not.toThrow();
+    expect(() => assertTokenIssuance(proposal, state, identity, owner, now, [])).not.toThrow();
   });
   it.each(["campo", "escrita", "aprovação", "limite"])("recusa ampliação de %s", (kind) => {
     const p = structuredClone(proposal);
@@ -88,7 +93,7 @@ describe("concessões limitadas de emissão", () => {
     if (kind === "limite") {
       p.permissions.queryLimits = { maxRows: 101 };
     }
-    expect(() => assertTokenIssuance(p, state, identity, owner, now)).toThrow();
+    expect(() => assertTokenIssuance(p, state, identity, owner, now, [])).toThrow();
   });
   it("aplica teto menor de OAuth e prazo do access sem herdar permissões omitidas", () => {
     expect(() =>
@@ -98,6 +103,7 @@ describe("concessões limitadas de emissão", () => {
         { ...identity, grant: { id: "grant", expiresAt: now.getTime() + 1000 } },
         owner,
         now,
+        [],
       ),
     ).toThrow();
     expect(() =>
@@ -118,7 +124,41 @@ describe("concessões limitadas de emissão", () => {
         identity,
         owner,
         now,
+        [],
       ),
     ).toThrow();
+  });
+});
+
+describe("omissão de gestão na emissão", () => {
+  const later = new Date(now.getTime() + 600000);
+  const issuer: readonly GestaoVinculoAuthorization[] = [
+    {
+      accountLinkId: "22222222-2222-4222-8222-222222222222",
+      accountLinkVersion: 1,
+      hubOrigin: "https://hub.fixture.test",
+      hubClientId: "filial-sul",
+      actions: ["consultar", "solicitar"],
+      agentIds: [],
+      newAgentIds: "allowed",
+      expiresAt: later,
+    },
+  ];
+
+  it("omissão no setup não concede nem herda gestão do originador", () => {
+    const projected = tokenIssuanceManagement(issuer);
+    expect(projected.grants).toEqual([]);
+    expect(projected.delegation).toEqual([]);
+    expect(() => assertTokenIssuance(proposal, state, identity, owner, now, issuer)).not.toThrow();
+    expect(() =>
+      assertTokenIssuance(proposal, state, identity, owner, now, issuer, issuer, issuer),
+    ).not.toThrow();
+  });
+
+  it("recusa ampliar gestão omitindo o teto do originador", () => {
+    expect(() => tokenIssuanceManagement([], issuer)).toThrow(PersonaV2Error);
+    expect(() =>
+      assertTokenIssuance(proposal, state, identity, owner, now, [], issuer, issuer),
+    ).toThrow(PersonaV2Error);
   });
 });

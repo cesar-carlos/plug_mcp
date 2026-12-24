@@ -139,6 +139,10 @@ export class PostgresPersonaOAuthConnections implements PersonaOAuthConnectionTr
     );
     if (changed.rowCount !== 1) throw new PersonaV2Error("OPERATION_CONFLICT", "Conexão alterada.");
     await this.db.query(
+      "UPDATE gestao_consent_v2 SET revoked_at=$3 WHERE id=$1 AND profile='persona' AND originator_kind='persona_token' AND originator_id=$2 AND revoked_at IS NULL",
+      [id, row.token_id, changed.rows[0]!.revoked_at],
+    );
+    await this.db.query(
       "INSERT INTO audit_v2(id,persona_id,token_id,oauth_grant_id,evento,origem,sucesso,resource_version) VALUES($1,$2,$3,$4,'oauth.revoked','admin',true,$5)",
       [randomUUID(), persona, row.token_id, id, row.token_version],
     );

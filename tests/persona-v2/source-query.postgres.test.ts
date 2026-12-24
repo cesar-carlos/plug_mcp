@@ -142,6 +142,7 @@ const hub: PlugServerGatewayPort = {
     if (!account || password !== "source-password") throw new Error("bad source credentials");
     return { accessToken: `jwt-${account}`, refreshToken: `refresh-${account}` };
   }),
+  getClientProfile: vi.fn(async () => ({ clientId: "fixture-client", active: true })),
   refresh: vi.fn(),
   requestAgentAccess: vi.fn(),
   putClientToken: vi.fn(),
@@ -169,7 +170,49 @@ const hub: PlugServerGatewayPort = {
     }),
   ),
   executeSql: execute,
+  executePublishedReads: vi.fn<NonNullable<PlugServerGatewayPort["executePublishedReads"]>>(
+    async (input) =>
+      Promise.all(
+        input.reads.map((item) =>
+          execute({
+            ...input,
+            ...item,
+            options: { maxRows: item.maxRows, timeoutMs: input.timeoutMs },
+          }),
+        ),
+      ),
+  ),
 };
+it("F08 autoriza todos os modelos antes de um único envio e preserva limites e ordem", async () => {
+  const read = vi.mocked(hub.executePublishedReads!);
+  const { id, skillId, publicationId } = sources[0]!;
+  const item = { skillId, publicationId, params: { minimum: 0 } };
+  const send = (second: unknown) =>
+    tool(
+      { fonteId: id, itens: [item, second], maxRows: 5 },
+      bearer,
+      "consultar_publicacoes_em_lote",
+    );
+  const before = read.mock.calls.length;
+  for (const invalid of [
+    { ...item, sql: "SELECT 1" },
+    { ...item, publicationId: randomUUID() },
+    { ...item, params: { other: 3 } },
+    { ...item, skillId: sources[1]!.skillId },
+  ]) {
+    expect((await send(invalid)).isError).toBe(true);
+    expect(read.mock.calls.length).toBe(before);
+  }
+  const result = await send({ ...item, params: { minimum: 999999 } });
+  expect(result.isError).not.toBe(true);
+  expect(result.value).toMatchObject({
+    fonteId: id,
+    mesmoSnapshot: false,
+    resultados: [{ fonteId: id }, { rows: [] }],
+  });
+  expect(read.mock.calls.length).toBe(before + 1);
+  expect(read.mock.calls.at(-1)![0]).toMatchObject({ reads: [{ maxRows: 2 }, { maxRows: 2 }] });
+});
 const post = (path: string, body: object) =>
   request(runtime.app)
     .post(path)
@@ -389,6 +432,60 @@ beforeAll(async () => {
     bearer: "",
   };
   cross.bearer = await issueCross();
+});
+
+it("R017 limita o cancelamento à mesma consulta, token e credencial, com confirmação única", async () => {
+  const source = sources[0]!;
+  const first = await issue([source]),
+    second = await issue([source]);
+  const target = { fonteId: source.id, skillIds: [source.skillId] };
+  const ref = await tool(target, first.bearer, "reservar_consulta");
+  expect(ref.isError).toBeFalsy();
+  const { consultaId } = ref.value as { consultaId: string };
+  const args = { consultaId, confirmar: true };
+  const input = { ...target, consultaId, params: { minimum: 0 } };
+  const run = execute.getMockImplementation()!;
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const sent = vi.fn();
+  hub.cancelSql = async (call) => {
+    await call.beforeSend();
+    sent(call.requestId, call.clientToken);
+    return true;
+  };
+  const count = execute.mock.calls.length;
+  execute.mockImplementationOnce(async (value) => {
+    await gate;
+    return run(value);
+  });
+  const pending = tool(input, first.bearer);
+  try {
+    await vi.waitFor(() => expect(execute.mock.calls.length).toBe(count + 1), { timeout: 5000 });
+    const dispatched = execute.mock.calls[count]![0];
+    expect(dispatched.queryRequestId).toBeTruthy();
+    expect(dispatched.queryRequestId).not.toBe(consultaId);
+    expect((await tool(input, first.bearer)).isError).toBe(true);
+    expect((await tool(args, second.bearer, "cancelar_consulta")).isError).toBe(true);
+    expect(sent).not.toHaveBeenCalled();
+    const results = await Promise.all([
+      tool(args, first.bearer, "cancelar_consulta"),
+      tool(args, first.bearer, "cancelar_consulta"),
+    ]);
+    expect(results.filter((item) => item.isError)).toHaveLength(1);
+    expect(results.find((item) => !item.isError)?.value).toEqual({
+      estado: "confirmado_pelo_agente",
+      reenvio: false,
+    });
+    expect(sent).toHaveBeenCalledExactlyOnceWith(dispatched.queryRequestId, dispatched.clientToken);
+  } finally {
+    release();
+    await pending;
+    delete hub.cancelSql;
+  }
+  expect((await tool(args, first.bearer, "cancelar_consulta")).isError).toBe(true);
+  expect(execute.mock.calls.length).toBe(count + 1);
 });
 
 it("editor de cruzamento usa casos CAS, relatórios atuais e isolamento sem aprovar pelo HTTP", async () => {

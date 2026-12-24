@@ -14,9 +14,11 @@ const permissionReview = (title: string, p: Permissions): string => {
       .join("; ") || "Sem redução adicional nesta camada; prevalecem os tetos vigentes";
   return `<section><h3>${escapeHtml(title)}</h3><h4>Fontes (identificadores)</h4><ul>${list(p.sourceIds)}</ul><h4>Permissões administrativas</h4><ul>${list(p.administrative)}</ul><h4>Operações externas</h4><ul>${list(p.externalOperationIds)}</ul><h4>Skills</h4>${p.skills.map((s) => `<section><p>Skill: ${escapeHtml(s.skillId)} · comandos: ${escapeHtml(s.effects.join(", "))} · aprovação adicional: ${s.requireHumanApproval ? "sim" : "não (a exigida pela skill permanece)"}</p><ul>${list(s.capabilities)}</ul><p>Consulta: ${escapeHtml(limits(s.queryLimits))}</p><p>Operação: ${escapeHtml(limits(s.operationLimits))}</p><p>Cruzamento: ${escapeHtml(limits(s.federationLimits))}</p></section>`).join("") || "<p>Nenhuma</p>"}<p>Limites globais de consulta: ${escapeHtml(limits(p.queryLimits))}</p><p>Limites globais de operação: ${escapeHtml(limits(p.operationLimits))}</p><p>Limites globais de cruzamento: ${escapeHtml(limits(p.federationLimits))}</p></section>`;
 };
+type SetupHttp = Pick<PersonaTemporarySetups, "inspect" | "complete">;
+
 export const registerPersonaSetupRoutes = (
   app: Express,
-  setups: PersonaTemporarySetups,
+  setups: SetupHttp,
   origin: string,
 ): void => {
   const page = (body: string) =>
@@ -85,6 +87,7 @@ if(form) {
       const field = (label: string, name: string, type = "text", max = 1024) =>
         `<label>${label}<input name="${name}" type="${type}" maxlength="${max}" autocomplete="off" required></label>`;
       const create = value.purpose === "source_create";
+      const bound = value.approvedAccess;
       const rotateToken = value.purpose === "token_rotate";
       const issueToken = value.purpose === "token_issue";
       const issuance = value.issuance;
@@ -103,9 +106,10 @@ if(form) {
       res.set("Referrer-Policy", "same-origin");
       res.type("html").send(
         page(`<p>${integration ? "Configurar credencial de integração" : issueToken ? "Emitir token com concessões limitadas" : rotateToken ? "Rotacionar o token originador desta conexão" : create ? "Cadastrar uma nova base" : "Rotacionar credenciais da mesma base"}. O responsável deve autenticar novamente. O link dura até 15 minutos e não concede novas permissões ao consumidor.</p>
+      ${bound ? `<p>Pedido aprovado vinculado. Conta: ${escapeHtml(bound.accountRef)}. Agente: ${escapeHtml(bound.agentId)}. Pedido: ${escapeHtml(bound.requestId)}. Confirme no navegador; a IA não preenche credenciais.</p>` : ""}
       <p id="setup-status" role="status"></p><form data-expires-at="${value.expiresAt.getTime()}" method="post" action="/app/setup/${escapeHtml(String(req.params.code))}">${hiddenField("csrf", "")}
       <fieldset><legend>Responsável da persona</legend>${field("E-mail do responsável", "ownerEmail", "email", 320)}${field("Senha do responsável", "ownerPassword", "password")}</fieldset>
-      ${create ? `<fieldset><legend>Identificação da base</legend>${field("Nome", "name", "text", 200)}${field("Finalidade", "purpose", "text", 5000)}${field("Ambiente", "environment", "text", 100)}${field("AGENT_ID", "agentId", "text", 36)}<label>DIALETO<select name="dialect"><option value="mssql">SQL Server</option><option value="postgres">PostgreSQL</option><option value="sybase">SQL Anywhere</option></select></label></fieldset>` : ""}
+      ${create ? `<fieldset><legend>Identificação da base</legend>${field("Nome", "name", "text", 200)}${field("Finalidade", "purpose", "text", 5000)}${field("Ambiente", "environment", "text", 100)}${bound ? `<label>AGENT_ID<input name="agentId" type="text" maxlength="36" value="${escapeHtml(bound.agentId)}" readonly required></label>` : field("AGENT_ID", "agentId", "text", 36)}<label>DIALETO<select name="dialect"><option value="mssql">SQL Server</option><option value="postgres">PostgreSQL</option><option value="sybase">SQL Anywhere</option></select></label></fieldset>` : ""}
       ${integration ? integrationForm : issueToken && issuance ? `<h2>Revisão da proposta</h2><p>Consumidor: ${escapeHtml(issuance.name)}</p><p>Validade: ${escapeHtml(issuance.expiresAt)}</p>${permissionReview("Concessões do novo token", issuance.permissions)}${permissionReview("Teto para delegar a terceiros", issuance.delegation)}<p>Confirme exatamente esta proposta. Para alterar, solicite um novo link. O token solicitante permanece válido. O novo Bearer aparece somente aqui, uma vez.</p><label><input type="checkbox" name="confirmed" value="issue" required>Confirmo a emissão com estas concessões e validade.</label>` : rotateToken ? '<p>O Bearer anterior e todas as conexões OAuth derivadas serão invalidados imediatamente. Permissões e validade serão preservadas. O novo token será exibido uma única vez aqui por 60 segundos; não envie pelo chat. Se perder a resposta, rotacione novamente pelo console autenticado.</p><label><input type="checkbox" name="confirmed" value="rotate" required>Confirmo a rotação do token e a revogação das conexões derivadas.</label>' : `<fieldset><legend>Credenciais da base</legend>${field("CLIENT_EMAIL", "email", "email", 320)}${field("CLIENT_PASSWORD", "password", "password")}${field("CLIENT_TOKEN", "clientToken", "password", 8192)}</fieldset><p>Banco, motor e identidade serão confirmados pelo plug_server e plug_agente.</p>`}
       <button type="submit">${integration ? "Salvar credencial" : issueToken ? "Emitir token" : rotateToken ? "Rotacionar token" : create ? "Cadastrar base" : "Rotacionar credenciais"}</button></form><script src="/app/setup-client.js" defer></script>`),
       );

@@ -8,13 +8,17 @@ O comando legado `vault:rotate` não cobre o domínio v2.
 
 ## Escopo e proteção
 
-O inventário fechado cobre dezesseis colunas em onze tabelas: três credenciais da
-fonte, credencial da integração, delegação do responsável, payload SQL,
-payload/result externo, destino/segredo de outbox, contexto de setup, registro
-OAuth, payload da biblioteca editorial, destino/segredo de notificações e
-payload cifrado dos anexos compartilhados. Anexos mantêm handle por hash,
-origem, consumidor e prazo; recifrar não autoriza nem estende download.
+O inventário fechado cobre vinte e três colunas em dezesseis tabelas: três
+credenciais da fonte, credencial da integração, delegação do responsável,
+payload SQL, payload/result externo, destino/segredo de outbox, contexto de
+setup, registro OAuth, payload da biblioteca editorial, destino/segredo de
+notificações, payload cifrado dos anexos compartilhados, consultas salvas,
+jobs PDF, contexto temporário de prévia de gestão, prova cifrada de concessão
+de gestão e registro OAuth de User. Anexos mantêm handle por hash, origem,
+consumidor e prazo; recifrar não autoriza nem estende download.
 Valores nulos permanecem nulos.
+Prévia e concessão de gestão usam tabelas próprias; o JSON estrito de
+`permissoes` da persona permanece sem campos novos.
 Não abre o ERP, hub, agente ou serviço externo e não importa cifras legadas.
 Cofre v2 exige envelope AES-GCM `v2.<keyId>...`; formato v1 é recusado.
 
@@ -71,6 +75,9 @@ GRANT SELECT, UPDATE(conteudo_enc) ON oauth_registro_v2 TO persona_v2_vault_oper
 GRANT SELECT, UPDATE(payload_enc) ON knowledge_library_version_v2 TO persona_v2_vault_operator;
 GRANT SELECT, UPDATE(destino_enc, segredo_enc) ON persona_notification_endpoint_v2 TO persona_v2_vault_operator;
 GRANT SELECT, UPDATE(payload_enc) ON persona_attachment_v2 TO persona_v2_vault_operator;
+GRANT SELECT, UPDATE(contexto_enc) ON gestao_fonte_preview_v2 TO persona_v2_vault_operator;
+GRANT SELECT, UPDATE(grant_enc) ON gestao_token_grant_v2 TO persona_v2_vault_operator;
+GRANT SELECT, UPDATE(conteudo_enc) ON gestao_user_oauth_v2 TO persona_v2_vault_operator;
 ```
 
 O DBA concede a associação ao login escolhido fora deste exemplo. UPDATE nas

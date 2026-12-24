@@ -1,7 +1,7 @@
 ---
 description: "Legibilidade, responsabilidade e tratamento de falhas"
-globs: ["src/**/*.ts", "tests/**/*.ts"]
-alwaysApply: true
+globs: ["src/**/*.ts", "tests/**/*.ts", "scripts/**/*.ts", "web/src/**/*.ts", "web/src/**/*.vue"]
+alwaysApply: false
 ---
 
 # Padrões de código

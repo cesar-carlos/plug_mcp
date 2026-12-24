@@ -4,6 +4,25 @@ import { assertDelegation, permissionsContainedBy } from "./authorization.js";
 import { PersonaV2Error, type AuthorizationSnapshot, type ConsumerIdentity } from "./model.js";
 import type { OwnerDelegation } from "../ports/persona-security.port.js";
 import { pareceSegredoEmTexto } from "../entities/parece-segredo.js";
+import { assertGestaoDelegation, type GestaoVinculoAuthorization } from "./gestao-authorization.js";
+
+/**
+ * Omissão da gestão pedida é zero poder, nunca cópia do teto do originador.
+ * O chamador informa o teto vigente; default `[]` no teto ignoraria a contenção.
+ */
+export const tokenIssuanceManagement = (
+  issuerManagement: readonly GestaoVinculoAuthorization[],
+  requestedManagement?: readonly GestaoVinculoAuthorization[],
+  requestedManagementDelegation?: readonly GestaoVinculoAuthorization[],
+): {
+  readonly grants: readonly GestaoVinculoAuthorization[];
+  readonly delegation: readonly GestaoVinculoAuthorization[];
+} => {
+  const grants = requestedManagement ?? [];
+  const delegation = requestedManagementDelegation ?? [];
+  assertGestaoDelegation(grants, delegation, issuerManagement);
+  return { grants, delegation };
+};
 
 export const tokenIssuanceSchema = z.strictObject({
   name: z.string().trim().min(1).max(200),
@@ -19,8 +38,12 @@ export const assertTokenIssuance = (
   identity: ConsumerIdentity,
   ownerDelegation: OwnerDelegation,
   now: Date,
+  issuerManagement: readonly GestaoVinculoAuthorization[],
+  requestedManagement?: readonly GestaoVinculoAuthorization[],
+  requestedManagementDelegation?: readonly GestaoVinculoAuthorization[],
 ): void => {
   assertDelegation(proposal.permissions, proposal.delegation, state.token);
+  tokenIssuanceManagement(issuerManagement, requestedManagement, requestedManagementDelegation);
   const expiresAt = new Date(proposal.expiresAt).getTime();
   const ceiling = Math.min(
     ownerDelegation.expiresAt.getTime(),

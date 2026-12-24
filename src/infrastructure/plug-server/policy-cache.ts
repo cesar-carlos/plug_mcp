@@ -31,6 +31,10 @@ export class CachedPlugGateway implements PlugServerGatewayPort {
     return this.inner.login(email, password);
   }
 
+  getClientProfile(accessToken: string): Promise<{ clientId: string; active: boolean }> {
+    return this.inner.getClientProfile(accessToken);
+  }
+
   refresh(refreshToken: string): Promise<PlugHubTokens> {
     return this.inner.refresh(refreshToken);
   }

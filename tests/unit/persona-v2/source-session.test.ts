@@ -234,3 +234,88 @@ it("descarta login em voo invalidado e não remove o login novo ao finalizar o a
   expect(await manager.getAccessToken(source)).toBe("current");
   expect(login).toHaveBeenCalledTimes(2);
 });
+
+it("V22: confere o Client no login técnico antes do JWT e inclui a versão do vínculo no cache", async () => {
+  const crypto = new NodeCryptoAdapter("a".repeat(64));
+  const { trainingSource: source } = await import("../../helpers/persona-v2-training.js");
+  const credentials = {
+    find: async () => ({
+      id: source.credentialId,
+      personaId: source.personaId,
+      version: 1,
+      emailEnc: crypto.encrypt("filial@fixture.test"),
+      passwordEnc: crypto.encrypt("fixture"),
+      clientTokenEnc: crypto.encrypt("fixture"),
+    }),
+  };
+  let clientId = "filial-sul";
+  let identityRevision = 1;
+  const login = vi.fn(async () => ({ accessToken: `jwt:${clientId}`, refreshToken: "r" }));
+  const getClientProfile = vi.fn(async () => ({ clientId, active: true }));
+  const identity = {
+    sourceClient: async () => ({
+      fonteId: source.id,
+      personaId: source.personaId,
+      hubOrigin: "https://hub.fixture.test",
+      hubClientId: "filial-sul",
+      identityRevision,
+      verifiedAt: new Date(),
+    }),
+  };
+  const manager = new SourceTokenManager(
+    credentials,
+    { login, getClientProfile },
+    crypto,
+    Date.now,
+    identity,
+  );
+  expect(await manager.getAccessToken(source)).toBe("jwt:filial-sul");
+  expect(await manager.getAccessToken(source)).toBe("jwt:filial-sul");
+  expect(login).toHaveBeenCalledTimes(1);
+  expect(getClientProfile).toHaveBeenCalledTimes(1);
+  clientId = "matriz";
+  manager.invalidate(source.credentialId);
+  await expect(manager.getAccessToken(source)).rejects.toMatchObject({
+    code: "STALE_AUTHORIZATION",
+  });
+  expect(login).toHaveBeenCalledTimes(2);
+  clientId = "filial-sul";
+  identityRevision = 2;
+  expect(await manager.getAccessToken(source)).toBe("jwt:filial-sul");
+  expect(login).toHaveBeenCalledTimes(3);
+});
+
+it("revalida o Client persistido na credencial antes do cache e descarta login tardio", async () => {
+  const crypto = new NodeCryptoAdapter("a".repeat(64));
+  const { trainingSource: source } = await import("../../helpers/persona-v2-training.js");
+  let client = "sul";
+  const credentials = {
+    find: async () => ({
+      id: source.credentialId,
+      personaId: source.personaId,
+      version: source.credentialVersion,
+      emailEnc: crypto.encrypt("fixture"),
+      passwordEnc: crypto.encrypt("fixture"),
+      clientTokenEnc: crypto.encrypt("fixture"),
+      clientBinding: { hubClientId: client, identityRevision: 1 },
+    }),
+  };
+  const hub = {
+    login: vi.fn(async () => ({ accessToken: "fixture", refreshToken: "fixture" })),
+    getClientProfile: vi.fn(async () => ({ clientId: "sul", active: true })),
+  };
+  const manager = new SourceTokenManager(credentials, hub, crypto);
+  await manager.getAccessToken(source);
+  client = "norte";
+  await expect(manager.getAccessToken(source)).rejects.toMatchObject({
+    code: "STALE_AUTHORIZATION",
+  });
+  hub.getClientProfile.mockImplementationOnce(async () => {
+    client = "sul";
+    return { clientId: "norte", active: true };
+  });
+  await expect(manager.getAccessToken(source)).rejects.toMatchObject({
+    code: "STALE_AUTHORIZATION",
+  });
+  expect(hub.login).toHaveBeenCalledTimes(3);
+});

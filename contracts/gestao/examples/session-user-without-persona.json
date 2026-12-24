@@ -1,0 +1,18 @@
+{
+  "id": "session-user-without-persona",
+  "description": "User proprietário entra em Gestão sem Client e sem persona.",
+  "session": {
+    "sessionId": "sessao_gestao_user_sem_persona",
+    "kind": "gestao_user",
+    "perfil": "gestao",
+    "hubOrigin": "https://hub.test.example",
+    "subjectId": "33333333-3333-4333-8333-333333333333",
+    "papel": "user",
+    "estado": "ativa",
+    "expiresAt": "2026-12-22T22:15:00.000-04:00",
+    "tokenVersion": 4,
+    "personaId": null,
+    "additionalAccount": null
+  },
+  "error": null
+}

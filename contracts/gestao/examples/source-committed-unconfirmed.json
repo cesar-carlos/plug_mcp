@@ -1,0 +1,30 @@
+{
+  "id": "source-committed-unconfirmed",
+  "description": "Gravação local confirmada sem resposta HTTP; conferir tentativa, não reenviar.",
+  "previa": {
+    "attemptId": "99999999-9999-4999-8999-999999999905",
+    "personaId": "55555555-5555-4555-8555-555555555555",
+    "expectedClientId": "22222222-2222-4222-8222-222222222222",
+    "observedClientId": "22222222-2222-4222-8222-222222222222",
+    "agentId": "44444444-4444-4444-8444-444444444444",
+    "database": "VENDAS",
+    "dialect": "postgres",
+    "identityHash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "revision": 1,
+    "estado": "committed_unconfirmed",
+    "existingSourceId": "abababab-abab-4aba-8aba-abababababa2"
+  },
+  "resultado": {
+    "attemptId": "99999999-9999-4999-8999-999999999905",
+    "sourceId": "abababab-abab-4aba-8aba-abababababa2",
+    "committed": true,
+    "responseLost": true,
+    "nextAction": "conferir"
+  },
+  "error": {
+    "code": "GESTAO_OUTCOME_UNKNOWN",
+    "httpStatus": 503,
+    "supportId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb4",
+    "retry": false
+  }
+}

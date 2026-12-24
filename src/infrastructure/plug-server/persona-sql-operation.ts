@@ -153,6 +153,7 @@ export class PersonaSqlOperationGateway implements SqlOperationGatewayPort {
         accessToken,
         clientToken,
         agentId: source.agentId,
+        protectedBatch: caps.protectedBatch === 1,
         expectedSource: expectedSourceFor(source),
         sourcePhysicalId: this.crypto.sha256Hex(
           JSON.stringify([new URL(this.hubOrigin).origin, source.identityHash]),
@@ -163,12 +164,24 @@ export class PersonaSqlOperationGateway implements SqlOperationGatewayPort {
   async verifyCapabilitiesAndPolicy(source: Source, command: SqlOperationCommand): Promise<void> {
     await this.gate(source, command);
   }
-  async execute(source: Source, command: SqlOperationCommand): Promise<OperationReceipt> {
+  async execute(
+    source: Source,
+    command: SqlOperationCommand,
+    clientApproved = false,
+  ): Promise<OperationReceipt> {
     const carrier = await this.gate(source, command);
+    // Select once. All three routes consume the exact same approved command and journal.
+    const inserts = command.steps.every((step) => step.effect === "insert");
+    const useBatch =
+      clientApproved && carrier.protectedBatch && (inserts || command.steps.length > 1);
     const raw = await this.sessions.observe(carrier.accessToken, () =>
       this.transport.operationRpc({
         ...carrier,
-        method: "sql.operation.execute",
+        method: useBatch
+          ? inserts
+            ? "sql.bulkInsert"
+            : "sql.executeBatch"
+          : "sql.operation.execute",
         reference: command,
         command,
       }),

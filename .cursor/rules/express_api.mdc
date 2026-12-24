@@ -18,6 +18,20 @@ Requisitos de navegador e segredos em `security.mdc`.
   exigidas pela entrada, sem DDL.
 - V2: console `/app`, sessão administrativa Client/cookie HttpOnly de 15 minutos,
   CSRF e rotas `/api/admin`; contrato em `docs/persona-v2/onboarding.md`.
+  Gestão User usa `/api/gestao` e `/mcp/gestao` sob ativação explícita conforme
+  [configuração](../../docs/features/gestao-plug-server/progresso.md#acesso-administrativo-por-ia). Cookie e CSRF da gestão
+  são separados do Client. Redução de token do proprietário exige versão
+  atual e subconjunto estrito, sem renovar prazo, segredo ou prova remota.
+  OAuth de gestão usa allowlist, recurso, escopo e emissor próprios.
+  Preparação exige permissão explícita e revisão no navegador, com revalidação
+  da rodada e versão. OAuth exige também consentimento das duas ações e
+  validade do acesso. Rotação exige reautenticação e invalida derivados.
+  Permissões multicliente usam prova H03 cifrada por conta, versão, ações
+  e agentes. OAuth de persona exige seleção separada por conexão, vinculada
+  à concessão local exata. Omissão não concede gestão. Apenas o formulário
+  de consentimento da persona admite 160 KiB e 3100 parâmetros.
+  Vincular várias contas à persona exige sessão Client, CSRF e identidade
+  ativa verificada no Hub. Vínculo não concede ferramentas automaticamente.
   Contexto administrativo/CSRF perdido após reinício exige `ADMIN_SESSION_EXPIRED`
   (401) e novo login, sem replay de gravações. CSRF ausente/incorreto para sessão
   conhecida permanece 403; não relaxar Host/Origin nem persistir segredos para
@@ -56,3 +70,7 @@ O log conserva também o supportId entregue, etapa/origem enumeradas e detalhes
 de transporte por allowlist. Não registrar mensagem, hint ou objeto remoto livre.
 Timeout do bridge não é recusa de autoridade. Não devolver mensagem nativa,
 corpo ou detalhes livres do hub; não disparar retry ou rotação de credenciais.
+
+## Gestão do Hub
+
+A opção PERSONA_V2_MANAGEMENT_WEB exige destino local ou test-server. Separar cookies e CSRF de Client e Gestão. Revalidar a conta selecionada no Hub e manter decisões humanas no navegador. Não registrar hooks de fixtures na composição real. Ver [índice de gestão](../../docs/features/gestao-plug-server/README.md).

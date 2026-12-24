@@ -128,6 +128,11 @@ beforeAll(async () => {
         res.end(JSON.stringify({ accessToken: "source-jwt", refreshToken: "fixture-refresh" }));
         return;
       }
+      if (req.method === "GET" && req.url === "/api/v1/client-auth/me") {
+        expect(req.headers.authorization).toBe("Bearer source-jwt");
+        res.end(JSON.stringify({ client: { id: "fixture-source", status: "active" } }));
+        return;
+      }
       if (req.method === "GET") {
         const agentId = req.url?.match(/^\/api\/v1\/client\/me\/agents\/([0-9a-f-]{36})$/)?.[1];
         expect(agentId).toBeDefined();

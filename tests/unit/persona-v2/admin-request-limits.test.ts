@@ -5,7 +5,12 @@ import { randomUUID } from "node:crypto";
 import { createPersonaAdministrationApp } from "../../../src/infrastructure/http/persona-v2-admin.js";
 import type { PersonaAdministration } from "../../../src/application/persona-v2/administration.js";
 import { NodeCryptoAdapter } from "../../../src/infrastructure/crypto/node-crypto.adapter.js";
-import { TOKEN_JSON_BYTES } from "../../../src/domain/persona-v2/admin-request-limits.js";
+import {
+  ADMIN_JSON_BYTES,
+  TOKEN_JSON_BYTES,
+  UPLOAD_BYTES,
+  adminBodyLimitBytes,
+} from "../../../src/domain/persona-v2/admin-request-limits.js";
 import { SilentTestLogger } from "../../helpers/silent-logger.js";
 
 const personaId = randomUUID(),
@@ -52,6 +57,20 @@ function fixture() {
   }
   return { administration, agent, login, logger };
 }
+
+describe("limites HTTP por rota da etapa M02", () => {
+  it("não amplia o teto JSON comum ao distinguir upload e token", () => {
+    expect(ADMIN_JSON_BYTES).toBe(64 * 1024);
+    expect(adminBodyLimitBytes("/api/gestao/login", "POST")).toBe(ADMIN_JSON_BYTES);
+    expect(adminBodyLimitBytes("/api/admin/contas/autenticar", "POST")).toBe(ADMIN_JSON_BYTES);
+    expect(adminBodyLimitBytes("/api/admin/personas/" + personaId + "/tokens", "POST")).toBe(
+      TOKEN_JSON_BYTES,
+    );
+    expect(adminBodyLimitBytes("/api/admin/client-auth/thumbnail", "POST")).toBe(UPLOAD_BYTES);
+    expect(UPLOAD_BYTES).toBeGreaterThan(ADMIN_JSON_BYTES);
+    expect(UPLOAD_BYTES).not.toBe(TOKEN_JSON_BYTES);
+  });
+});
 
 describe("limites HTTP administrativos de tokens", () => {
   it("correlaciona excesso com bytes seguros e ignora identificador enviado pelo cliente", async () => {
@@ -143,7 +162,7 @@ describe("limites HTTP administrativos de tokens", () => {
     },
   );
 
-  it.each(["/api/admin/login", "/api/admin/personas", `${base}/${tokenId}/revogar`, "/mcp"])(
+  it.each(["/api/admin/personas", `${base}/${tokenId}/revogar`, "/mcp"])(
     "preserva 64 KiB em %s",
     async (path) => {
       const f = fixture();
@@ -152,6 +171,30 @@ describe("limites HTTP administrativos de tokens", () => {
       expect(response.body).toMatchObject({ error: { code: "REQUEST_TOO_LARGE" } });
     },
   );
+
+  it("recusa origem cruzada no login antes de interpretar o corpo", async () => {
+    const f = fixture();
+    const response = await f.agent
+      .post("/api/admin/login")
+      .set("Host", "localhost")
+      .set("Origin", "https://evil.example")
+      .send({ content: "a".repeat(65536), password: "secret-fixture", email: "a@b.c" });
+    expect(response.status).toBe(403);
+    expect(response.body).toMatchObject({ error: { code: "ORIGIN_DENIED" } });
+    expect(f.administration.login).not.toHaveBeenCalled();
+  });
+
+  it("aplica 64 KiB no login somente após a origem válida", async () => {
+    const f = fixture();
+    const response = await f.agent
+      .post("/api/admin/login")
+      .set("Host", "localhost")
+      .set("Origin", "http://localhost")
+      .send({ content: "a".repeat(65536) });
+    expect(response.status).toBe(413);
+    expect(response.body).toMatchObject({ error: { code: "REQUEST_TOO_LARGE" } });
+    expect(f.administration.login).not.toHaveBeenCalled();
+  });
 
   it("o limite maior não contorna sessão/CSRF", async () => {
     const f = fixture();

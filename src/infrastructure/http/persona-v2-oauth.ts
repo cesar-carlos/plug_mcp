@@ -2,6 +2,7 @@ import type { LoggerPort } from "../../domain/ports/logger.port.js";
 import { randomUUID } from "node:crypto";
 import { createHash } from "node:crypto";
 import { consentScript, consentStyle } from "./persona-v2-consent-ui.js";
+import { accountChoices, accountFields, selectedAccounts } from "./persona-v2-account-consent.js";
 import express, { type Express, type Request, type Response } from "express";
 import { z } from "zod";
 import { administrativePermissionSchema } from "../../domain/persona-v2/administrative-permissions.js";
@@ -102,6 +103,9 @@ export const registerPersonaOAuthRoutes = (
 ): void => {
   const { issuer, resource } = oauth.policy;
   const origin = new URL(issuer).origin;
+  const standardForm = express.urlencoded({ extended: false, limit: "32kb", parameterLimit: 2000 });
+  // Up to 10 accounts × 105 explicit choices, each scoped by a grant UUID.
+  const consentForm = express.urlencoded({ extended: false, limit: "160kb", parameterLimit: 3100 });
   const route =
     (action: (req: Request, res: Response) => Promise<void> | void) =>
     async (req: Request, res: Response) => {
@@ -185,7 +189,10 @@ export const registerPersonaOAuthRoutes = (
   app.use(
     root,
     createRateLimiter({ windowMs: 60000, max: 60 }),
-    express.urlencoded({ extended: false, limit: "32kb", parameterLimit: 2000 }),
+    (req, res, next) => {
+      const parse = req.method === "POST" && req.path === "/consent" ? consentForm : standardForm;
+      parse(req, res, next);
+    },
     (_req, res, next) => {
       res.set({
         "Cache-Control": "no-store",
@@ -254,7 +261,7 @@ export const registerPersonaOAuthRoutes = (
         .type("html")
         .send(
           page(
-            `<style>${consentStyle}</style><p class="hint">Etapa 2 de 2 · Revise o acesso</p><div class="consent-persona"><img src="${escapeHtml(iconSrc)}" alt="" width="48" height="48"><p>Persona<br><strong>${escapeHtml(result.persona)}</strong></p></div><p>Escolha o que o ChatGPT poderá acessar. Nada será autorizado até você confirmar.</p><details class="consent-group"><summary>Como funcionam as permissões?</summary><p class="consent-help">Selecione explicitamente as concessões. Sem seleção, a conexão terá apenas o contexto da persona. Fontes e dependências da skill precisam estar selecionadas. Administração depende da delegação vigente e das opções selecionadas; aprovação humana não é delegada. Cada seleção preserva os limites do token e da publicação; o consentimento não os amplia.</p></details><form method="post" action="${root}/consent">${hiddenField("transaction", body.transaction)}${hiddenField("csrf", result.csrf)}${choices(result.permissions, labels)}<p class="hint">Revise os grupos selecionados antes de confirmar. Marcar todos afeta somente o grupo escolhido e não seleciona dependências em outros grupos.</p><div class="actions"><button name="confirmed" value="yes" type="submit">Confirmar conexão</button><button class="secondary" name="confirmed" value="no" type="submit" formnovalidate>Cancelar</button></div></form><script>${consentScript}</script>`,
+            `<style>${consentStyle}</style><p class="hint">Etapa 2 de 2 · Revise o acesso</p><div class="consent-persona"><img src="${escapeHtml(iconSrc)}" alt="" width="48" height="48"><p>Persona<br><strong>${escapeHtml(result.persona)}</strong></p></div><p>Escolha o que o ChatGPT poderá acessar. Nada será autorizado até você confirmar.</p><details class="consent-group"><summary>Como funcionam as permissões?</summary><p class="consent-help">Selecione explicitamente as concessões. Sem seleção, a conexão terá apenas o contexto da persona. Fontes e dependências da skill precisam estar selecionadas. Administração depende da delegação vigente e das opções selecionadas; aprovação humana não é delegada. Cada seleção preserva os limites do token e da publicação; o consentimento não os amplia.</p></details><form method="post" action="${root}/consent">${hiddenField("transaction", body.transaction)}${hiddenField("csrf", result.csrf)}${choices(result.permissions, labels)}${accountChoices(result.clientManagement)}<p class="hint">Revise os grupos selecionados antes de confirmar. Marcar todos afeta somente o grupo escolhido e não seleciona dependências em outros grupos.</p><div class="actions"><button name="confirmed" value="yes" type="submit">Confirmar conexão</button><button class="secondary" name="confirmed" value="no" type="submit" formnovalidate>Cancelar</button></div></form><script>${consentScript}</script>`,
           ),
         );
     }),
@@ -283,6 +290,7 @@ export const registerPersonaOAuthRoutes = (
           skills: ids,
           external: ids,
           managedIntegrations: ids,
+          clientManagement: accountFields,
           query_maxRows: limitField(QUERY_LIMITS.maxRows),
           query_maxBytes: limitField(QUERY_LIMITS.maxBytes),
           query_timeoutMs: limitField(QUERY_LIMITS.timeoutMs),
@@ -306,6 +314,9 @@ export const registerPersonaOAuthRoutes = (
               external: body.external,
               managedIntegrations: body.managedIntegrations,
               administrative: body.administrative,
+              ...(body.clientManagement.length
+                ? { clientManagement: selectedAccounts(body.clientManagement) }
+                : {}),
               ...([
                 body.query_maxRows,
                 body.query_maxBytes,

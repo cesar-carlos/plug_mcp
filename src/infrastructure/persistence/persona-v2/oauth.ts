@@ -10,6 +10,7 @@ import type {
 } from "../../../domain/ports/persona-oauth.port.js";
 import { permissionsSchema } from "./permissions-schema.js";
 import { PostgresPersonaTransaction } from "./repository.js";
+import { PostgresGestaoVinculoStore } from "./gestao-vinculos.js";
 
 const recordSchema = z.strictObject({
   hash: z.string().regex(/^[a-f0-9]{64}$/),
@@ -34,6 +35,7 @@ const recordSchema = z.strictObject({
     })
     .optional(),
   permissions: permissionsSchema.optional(),
+  clientGrantIds: z.array(z.uuid()).min(1).max(10).readonly().optional(),
   state: z.string().max(4096).optional(),
   nonceHash: z
     .string()
@@ -89,10 +91,13 @@ const read = async (
 };
 
 class Unit implements PersonaOAuthUnit {
+  readonly gestaoVinculos: PostgresGestaoVinculoStore;
   constructor(
     private readonly db: pg.PoolClient,
     private readonly crypto: CryptoPort,
-  ) {}
+  ) {
+    this.gestaoVinculos = new PostgresGestaoVinculoStore(db, crypto);
+  }
   record(hash: string): Promise<PersonaOAuthRecord | null> {
     return read(this.db, hash, this.crypto, true);
   }
@@ -143,6 +148,10 @@ class Unit implements PersonaOAuthUnit {
       [identity.personaId, identity.tokenId, identity.grant.id, now],
     );
     if (result.rowCount === 1) {
+      await this.db.query(
+        "UPDATE gestao_consent_v2 SET revoked_at=$3 WHERE id=$1 AND profile='persona' AND originator_kind='persona_token' AND originator_id=$2 AND revoked_at IS NULL",
+        [identity.grant.id, identity.tokenId, now],
+      );
       await this.db.query(
         "INSERT INTO audit_v2(id,persona_id,token_id,evento,origem,sucesso,resource_version,oauth_grant_id) VALUES($1,$2,$3,'oauth.revoked','oauth',true,$4,$5)",
         [

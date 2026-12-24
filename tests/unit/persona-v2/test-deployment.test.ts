@@ -6,6 +6,26 @@ import { describe, expect, it } from "vitest";
 import { testConfig } from "../../../src/config/env.js";
 import { assertPersonaDeployment } from "../../../src/config/persona-deployment.js";
 
+it("exige ativação independente e HTTPS para OAuth de gestão e bloqueia preparação sem leituras", () => {
+  const clients = { "https://chat.fixture.test/client": ["https://chat.fixture.test/cb"] };
+  const config = testConfig({ PERSONA_V2_MANAGEMENT_WEB: true, PERSONA_V2_OAUTH_CLIENTS: clients });
+  expect(() => testConfig({ PERSONA_V2_MANAGEMENT_OAUTH_CLIENTS: clients })).toThrow(/HTTPS/);
+  expect(config.PERSONA_V2_MANAGEMENT_OAUTH_CLIENTS).toEqual({});
+  expect(config.PERSONA_V2_MANAGEMENT_PREPARE).toBe(false);
+  expect(() => assertPersonaDeployment({ ...config, PERSONA_V2_MANAGEMENT_PREPARE: true })).toThrow(
+    /leituras/,
+  );
+  expect(() =>
+    assertPersonaDeployment({ ...config, PERSONA_V2_MANAGEMENT_OAUTH_CLIENTS: clients }),
+  ).toThrow(/leituras/);
+  expect(() =>
+    testConfig({
+      PERSONA_V2_MANAGEMENT_OAUTH_CLIENTS: {
+        "https://chat.fixture.test/client": ["http://insecure.test/cb"],
+      },
+    }),
+  ).toThrow();
+});
 const revision = "a".repeat(40);
 const imageId = `sha256:${"b".repeat(64)}`;
 const configuration = {
@@ -24,6 +44,16 @@ it("binds the client destination to the accepted image revision", () => {
     PERSONA_V2_ACCEPTED_REVISION: revision,
   });
   expect(() => assertPersonaDeployment(client)).not.toThrow();
+  expect(client.PERSONA_V2_MANAGEMENT_WEB).toBe(false);
+  expect(() =>
+    assertPersonaDeployment({ ...client, PERSONA_V2_MANAGEMENT_OWNER_READS: true }),
+  ).toThrow(/gestão web/);
+  expect(() => assertPersonaDeployment({ ...client, PERSONA_V2_MANAGEMENT_WEB: true })).toThrow(
+    /Gestão web/,
+  );
+  expect(() =>
+    assertPersonaDeployment(testConfig({ ...configuration, PERSONA_V2_MANAGEMENT_WEB: true })),
+  ).not.toThrow();
   for (const overrides of [
     { GIT_SHA: undefined },
     { PERSONA_V2_ACCEPTED_REVISION: "b".repeat(40) },

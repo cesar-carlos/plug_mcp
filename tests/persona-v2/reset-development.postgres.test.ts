@@ -19,6 +19,21 @@ it("resets only the marked isolated v2 database and preserves migrations", async
   url.pathname = `/${name}`;
   await admin.connect();
   await admin.query(`CREATE DATABASE "${name}"`);
+  // Closing a client socket can precede the backend leaving pg_stat_activity.
+  // Wait outside the reset transaction. Never retry the reset or kill a session.
+  const waitForDisconnect = async () => {
+    await expect
+      .poll(
+        async () => {
+          const sessions = await admin.query("SELECT pid FROM pg_stat_activity WHERE datname=$1", [
+            name,
+          ]);
+          return sessions.rowCount;
+        },
+        { timeout: 3000, interval: 25 },
+      )
+      .toBe(0);
+  };
   const query = async (sql: string) => {
     const client = new pg.Client({ connectionString: url.toString() });
     await client.connect();
@@ -26,6 +41,7 @@ it("resets only the marked isolated v2 database and preserves migrations", async
       return await client.query(sql);
     } finally {
       await client.end();
+      await waitForDisconnect();
     }
   };
   const options = {
@@ -75,12 +91,14 @@ it("resets only the marked isolated v2 database and preserves migrations", async
     const other = new pg.Client({ connectionString: url.toString() });
     await other.connect();
     try {
-      await expect(resetDevelopmentPersonaData(options)).rejects.toThrow();
+      await expect(resetDevelopmentPersonaData(options)).rejects.toThrow(/conexões abertas/);
     } finally {
       await other.end();
+      await waitForDisconnect();
     }
     const simulated = await resetDevelopmentPersonaData({ ...options, apply: false });
     expect(simulated.mode).toBe("simulated");
+    await waitForDisconnect();
     const cli = spawnSync(
       process.execPath,
       [
@@ -104,7 +122,7 @@ it("resets only the marked isolated v2 database and preserves migrations", async
       BEGIN RAISE EXCEPTION 'isolated rollback probe'; END $$;
       CREATE TRIGGER reset_fixture_fail AFTER TRUNCATE ON responsavel
       FOR EACH STATEMENT EXECUTE FUNCTION reset_fixture_fail()`);
-    await expect(resetDevelopmentPersonaData(options)).rejects.toThrow();
+    await expect(resetDevelopmentPersonaData(options)).rejects.toThrow(/isolated rollback probe/);
     expect((await query("SELECT * FROM responsavel")).rowCount).toBe(1);
     await query(
       "DROP TRIGGER reset_fixture_fail ON responsavel; DROP FUNCTION reset_fixture_fail()",
@@ -120,6 +138,7 @@ it("resets only the marked isolated v2 database and preserves migrations", async
       await client.end();
     }
     await applyPersonaMigrations(url.toString());
+    await waitForDisconnect();
     expect((await resetDevelopmentPersonaData(options)).mode).toBe("applied");
   } finally {
     await admin.query(`DROP DATABASE "${name}"`);

@@ -1,0 +1,12 @@
+{
+  "id": "capability-unavailable",
+  "description": "Recurso de gestão indisponível; não degradar para API genérica.",
+  "perfil": "admin_global",
+  "fields": ["capability"],
+  "error": {
+    "code": "GESTAO_UNAVAILABLE",
+    "httpStatus": 503,
+    "supportId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb9",
+    "retry": false
+  }
+}

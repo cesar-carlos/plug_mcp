@@ -28,6 +28,9 @@ export const PERSONA_VAULT_TARGETS = [
     keys: ["id"],
     fields: ["request_key_enc", "payload_enc", "result_enc"],
   },
+  { table: "gestao_fonte_preview_v2", keys: ["id"], fields: ["contexto_enc"] },
+  { table: "gestao_token_grant_v2", keys: ["id"], fields: ["grant_enc"] },
+  { table: "gestao_user_oauth_v2", keys: ["id_hash"], fields: ["conteudo_enc"] },
 ] as const;
 export type VaultTarget = (typeof PERSONA_VAULT_TARGETS)[number];
 export interface VaultRotationJob {

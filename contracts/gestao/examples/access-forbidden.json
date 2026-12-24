@@ -1,0 +1,19 @@
+{
+  "id": "access-forbidden",
+  "description": "403 isolado; não inferir revogação nem reabrir.",
+  "pedido": null,
+  "comprovante": {
+    "attemptId": "66666666-6666-4666-8666-666666666606",
+    "requestId": "77777777-7777-4777-8777-777777777701",
+    "revision": 3,
+    "estado": "forbidden",
+    "nextAction": "nenhuma",
+    "supportId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa8"
+  },
+  "error": {
+    "code": "GESTAO_FORBIDDEN",
+    "httpStatus": 403,
+    "supportId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa8",
+    "retry": false
+  }
+}

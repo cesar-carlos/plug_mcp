@@ -7,7 +7,12 @@ export interface SqlOperationTransportPort {
     clientToken: string;
     sourcePhysicalId: string;
     expectedSource?: ExpectedSource;
-    method: "sql.operation.execute" | "sql.operation.get" | "sql.operation.cancel";
+    method:
+      | "sql.bulkInsert"
+      | "sql.executeBatch"
+      | "sql.operation.execute"
+      | "sql.operation.get"
+      | "sql.operation.cancel";
     reference: { operationId: string; fingerprint: string; database: string };
     command?: SqlOperationCommand;
   }): Promise<unknown>;

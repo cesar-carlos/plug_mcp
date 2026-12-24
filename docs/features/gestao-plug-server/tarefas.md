@@ -2,19 +2,19 @@
 
 [Plano](../gestao-plug-server.md) · [Mapa da API](api.md) · [Contratos](contratos.md) · [Validação](validacao.md)
 
-Use uma tarefa por agente de implementação. **Comece por P00** para fixar interfaces, exemplos e donos dos arquivos comuns. Seis frentes podem iniciar em seguida. Reutilizar agentes conforme as dependências forem concluídas.
+Use uma tarefa por agente. Localize a [ficha pelo ID](README.md) e confirme o estado da integração antes de reabrir um cartão. A sequência abaixo descreve as dependências do plano original. P00 já possui [interfaces e exemplos](interfaces.md).
 
 ## Como distribuir o trabalho
 
 1. O coordenador registra em um quadro externo ou em uma única cópia controlada desta tabela o ID, responsável, estado, revisão de entrada, resultado e impedimentos. Os demais agentes devolvem evidência por tarefa. Evitar que todos editem o mesmo arquivo.
-2. Cada agente lê `AGENTS.md` e as regras do repositório que vai alterar, este plano, as linhas da sua tarefa no mapa e os cenários de validação. Conferir a revisão real. Identificar contratos alterados desde a análise. Não sobrescrever mudanças de terceiros.
+2. Cada agente lê `AGENTS.md` e as regras do repositório que vai alterar, a ficha e as linhas da sua tarefa no mapa e na matriz de validação. Conferir a revisão real. Identificar contratos alterados desde a análise. Não sobrescrever mudanças de terceiros.
 3. Respeitar as dependências da tabela. Antecipar protótipos e testes com exemplos congelados é possível. Só marcar a integração após testar os componentes reais correspondentes. Um simulador não comprova o contrato remoto.
 4. Entregar implementação, testes positivos e negativos, regressão específica por falha, schemas, instruções, documentação e regras afetadas. Alterações em arquivos comuns são encaminhadas ao responsável de integração. Falha de contrato retorna ao responsável por ele e aos consumidores afetados.
 5. Usar bases, portas, diretórios de saída e serviços descartáveis separados. Não compartilhar banco de teste com agentes simultâneos. Para isolar um agente em um worktree do MCP, seguir o [fluxo Git do projeto](../../../.cursor/rules/git_workflow.mdc) e executar os comandos a partir da raiz desse worktree. Não criar branches, publicar ou alterar outros projetos por inferência deste plano. O trabalho em cada projeto depende do acesso e escopo atribuídos ao agente.
 
 ### Instrução para entregar a um agente
 
-> Assuma a tarefa `<ID>` do plano `docs/features/gestao-plug-server.md` do `plug_mcp`. Na pasta `docs/features/gestao-plug-server/`, leia o cartão em `tarefas.md`, as linhas da tarefa em `api.md` e os cenários de `validacao.md`. Consulte `contratos.md` e as regras locais. Confira revisões, dependências e arquivos reservados. Trabalhe só no escopo atribuído. Implemente, teste e devolva as evidências indicadas na seção final. Se faltar uma capacidade externa, identifique o responsável e mantenha o caso aberto. Não faça commit, push ou deploy sem solicitação explícita.
+> Assuma `<ID>` para resolver `<cenário>` em `<repositório e revisão>`. Comece em `docs/features/gestao-plug-server/README.md` e siga a ficha do módulo. Consulte a linha da tarefa em `tarefas.md`, as operações `<H/R>` de `api.md` e os cenários `<V>` de `validacao.md` aplicáveis. Respeite as regras locais e os responsáveis por arquivos comuns. Confirme se o cenário usa o fluxo integrado ou a composição isolada. Entregue o ajuste, a regressão, o resultado dos testes e o que continuar pendente. Não publique sem pedido explícito.
 
 Substituir `<ID>` pelo código da tarefa e indicar as revisões e repositórios atribuídos. Os IDs de tarefa usam dois dígitos, como `H01`. Os de operação usam três, como `H001`. Tarefas transversais podem ter somente cenários V e nenhum ID próprio de operação.
 

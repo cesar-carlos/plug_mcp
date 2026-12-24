@@ -36,6 +36,18 @@ const contextSchema = z.strictObject({
   expiresAt: z.iso.datetime(),
   sourceId: z.uuid().optional(),
   sourceVersion: z.number().int().positive().optional(),
+  resultRef: z.uuid().optional(),
+  approvedAccess: z
+    .strictObject({
+      localGrantId: z.uuid().optional(),
+      roundId: z.uuid().optional(),
+      requestId: z.uuid(),
+      accountRef: z.string().min(16).max(128),
+      agentId: z.uuid(),
+      clientId: z.uuid(),
+      revision: z.number().int().positive(),
+    })
+    .optional(),
 });
 export class PostgresPersonaSecurity implements PersonaSecurityTransaction {
   constructor(
@@ -197,6 +209,8 @@ export class PostgresPersonaSecurity implements PersonaSecurityTransaction {
             ...(v.issuance ? { issuance: v.issuance } : {}),
             ...(v.integration ? { integration: v.integration } : {}),
             ...(v.sourceId ? { sourceId: v.sourceId, sourceVersion: v.sourceVersion } : {}),
+            ...(v.resultRef ? { resultRef: v.resultRef } : {}),
+            ...(v.approvedAccess ? { approvedAccess: v.approvedAccess } : {}),
           }),
         ),
       ],
@@ -223,6 +237,22 @@ export class PostgresPersonaSecurity implements PersonaSecurityTransaction {
         event,
         event === "setup.created" ? "mcp" : "admin",
       ],
+    );
+  }
+  async invalidateManagementOriginator(
+    kind: "persona_token" | "gestao_token",
+    originatorId: string,
+    now: Date,
+  ): Promise<void> {
+    await this.db.query(
+      `UPDATE gestao_token_grant_v2 SET revoked_at=COALESCE(revoked_at,$3)
+       WHERE originator_kind=$1 AND originator_id=$2 AND revoked_at IS NULL`,
+      [kind, originatorId, now],
+    );
+    await this.db.query(
+      `UPDATE gestao_consent_v2 SET revoked_at=COALESCE(revoked_at,$3)
+       WHERE originator_kind=$1 AND originator_id=$2 AND revoked_at IS NULL`,
+      [kind, originatorId, now],
     );
   }
 }

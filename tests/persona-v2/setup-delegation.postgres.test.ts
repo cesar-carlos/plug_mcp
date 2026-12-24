@@ -181,6 +181,9 @@ beforeEach(async () => {
   remoteRevoked = false;
   remoteUnavailable = false;
   vi.clearAllMocks();
+  await createPersonaFixture(delegation);
+});
+async function createPersonaFixture(authority: PersonaOwnerDelegation) {
   session = (await admin.login(ownerInput.email, ownerInput.password)).sessionId;
   const persona = await admin.createPersona(session, {
     name: "Persona fixture",
@@ -202,8 +205,8 @@ beforeEach(async () => {
     tokenId: token.tokenId,
     tokenVersion: 1,
   };
-  await delegation.create(session, persona.id, 0);
-});
+  await authority.create(session, persona.id, 0);
+}
 const emptyPermissions: Permissions = {
   sourceIds: [],
   skills: [],
@@ -4700,4 +4703,134 @@ it("ação intersecta OAuth e refresh não estende preparação ou troca sua ori
   await db.query("UPDATE oauth_concessao_v2 SET revoked_at=$2 WHERE id=$1", [grantId, now]);
   await expect(f.actions.get(refreshed, actionRef(a))).rejects.toThrow();
   expect(f.effects()).toBe(1);
+});
+
+it("V24: comprovante só do originador, durável após reinício e sem concessão de fonte", async () => {
+  const { r, code, csrf } = await link();
+  expect(await setups.inspectResult(r.resultRef, [], identity)).toMatchObject({
+    status: "pending",
+    granted: false,
+  });
+  const result = await setups.complete(code, csrf, ownerInput, sourceInput);
+  expect(result).toHaveProperty("sourceId");
+  const restarted = new PersonaTemporarySetups(services, delegation, admin, maintenance, origin);
+  expect(await restarted.inspectResult(r.resultRef, [], identity)).toMatchObject({
+    status: "committed",
+    granted: false,
+    sourceId: "sourceId" in result ? result.sourceId : undefined,
+  });
+  const other = await admin.issueToken(session, {
+    personaId: identity.personaId,
+    name: "outro",
+    permissions: { ...emptyPermissions, administrative: ["gerenciar_fontes"] },
+    delegation: emptyPermissions,
+    expiresAt: null,
+  });
+  await expect(
+    restarted.inspectResult(r.resultRef, [], { ...identity, tokenId: other.tokenId }),
+  ).rejects.toMatchObject({ code: "AUTHORIZATION_DENIED" });
+});
+
+it("V06: setup vinculado revalida Client e revisão após verificar credenciais, antes de persistir", async () => {
+  clientId = randomUUID();
+  const authority = new PersonaOwnerDelegation(
+    services,
+    admin,
+    {
+      ...hub,
+      create: async (...args) => ({ ...(await hub.create(...args)), clientId }),
+      verify: async (...args) => ({ ...(await hub.verify(...args)), clientId }),
+    },
+    origin,
+  );
+  await createPersonaFixture(authority);
+  const pair = {
+    localGrantId: randomUUID(),
+    agentId: sourceInput.agentId,
+    accountRef: "acct_filial_sul_opaque01",
+    requestId: randomUUID(),
+    clientId,
+    roundId: randomUUID(),
+    revision: 1,
+    estado: "approved" as const,
+  };
+  let rejectCommit = false;
+  const bound = new PersonaTemporarySetups(services, authority, admin, maintenance, origin, {
+    readApprovedFor: async (who, input) => {
+      expect(who).toEqual(identity);
+      expect(input).toEqual({
+        agentId: pair.agentId,
+        accountRef: pair.accountRef,
+        requestId: pair.requestId,
+      });
+      // The real lookup hits the network. No application transaction may be held here.
+      await db.query("SELECT id FROM persona WHERE id=$1 FOR UPDATE NOWAIT", [identity.personaId]);
+      return { ...pair };
+    },
+    assertApprovedFor: async (who, binding, tx) => {
+      expect(who).toEqual(identity);
+      expect(binding.localGrantId).toBe(pair.localGrantId);
+      expect(await tx.authorization(who)).not.toBeNull();
+      if (rejectCommit) throw Error("concessão revogada sob lock");
+    },
+  });
+  const started = await bound.startSourceCreate(identity, {
+    agentId: pair.agentId,
+    accountRef: pair.accountRef,
+    requestId: pair.requestId,
+  });
+  const u = new URL(started.url);
+  const complete = () =>
+    bound.complete(u.pathname.split("/").at(-1)!, u.hash.slice(1), ownerInput, sourceInput);
+  const proof = {
+    database: "fixture",
+    dialect: "mssql" as const,
+    identityHash: "f".repeat(64),
+    verifiedAt: now.toISOString(),
+    active: true,
+    clientId: pair.clientId,
+  };
+  const wrong = { ...proof, clientId: randomUUID() };
+  await expect(
+    bound.complete(u.pathname.split("/").at(-1)!, u.hash.slice(1), ownerInput, {
+      ...sourceInput,
+      agentId: randomUUID(),
+    }),
+  ).rejects.toMatchObject({ code: "AUTHORIZATION_DENIED" });
+  expect(sourceVerifier.verify).not.toHaveBeenCalled();
+  const previous = pair.localGrantId;
+  pair.localGrantId = randomUUID();
+  await expect(complete()).rejects.toMatchObject({ code: "STALE_AUTHORIZATION" });
+  expect(sourceVerifier.verify).not.toHaveBeenCalled();
+  pair.localGrantId = previous;
+  sourceVerifier.verify.mockResolvedValueOnce(wrong);
+  await expect(complete()).rejects.toMatchObject({ code: "AUTHORIZATION_DENIED" });
+  sourceVerifier.verify.mockImplementationOnce(async () => {
+    pair.revision++;
+    return proof;
+  });
+  await expect(complete()).rejects.toMatchObject({ code: "STALE_AUTHORIZATION" });
+  expect((await bound.inspectResult(started.resultRef, [], identity)).status).toBe("pending");
+  expect(await admin.listSources(session, identity.personaId)).toEqual([]);
+  pair.revision--;
+  rejectCommit = true;
+  sourceVerifier.verify.mockResolvedValueOnce(proof);
+  await expect(complete()).rejects.toThrow("concessão revogada sob lock");
+  expect(await admin.listSources(session, identity.personaId)).toEqual([]);
+  rejectCommit = false;
+  sourceVerifier.verify.mockResolvedValueOnce(proof);
+  const completed = await complete();
+  if (!("sourceId" in completed)) throw Error("cadastro incompleto");
+  expect(sourceVerifier.verify).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      agentId: pair.agentId,
+      expectedClientId: clientId,
+    }),
+  );
+  expect(
+    await repository.transaction({ personaIds: [identity.personaId], tokenIds: [] }, (tx) =>
+      tx.gestaoFonte!.sourceClient(identity.personaId, completed.sourceId),
+    ),
+  ).toMatchObject({ hubClientId: clientId });
+  await expect(complete()).rejects.toThrow();
 });

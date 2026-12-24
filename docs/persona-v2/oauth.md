@@ -98,6 +98,11 @@ Registrar somente URLs reais do ambiente autorizado; não incluir segredos.
 | `/oauth/persona-v2/revoke`                          | Revoga a família do access/refresh apresentado; resposta idempotente     |
 | `/api/admin/oauth`                                  | Disponibilidade e endereço no console; sessão Client e CSRF obrigatórios |
 
+`/mcp/gestao` e `/mcp/gestao/chatgpt` com escopo `se7e:gestao` estão nomeados em
+[interfaces P00](../features/gestao-plug-server/interfaces.md). M06 está ligado apenas na composição isolada. A opção de gestão web não habilita esse emissor.
+Não sobrepor o recurso ou o issuer da persona. Token de gestão não acessa skills,
+fontes ou SQL.
+
 O issuer é `PUBLIC_BASE_URL`; resource/audience é exatamente seu
 `/mcp/chatgpt`. Validar cliente e redirect via allowlist e documento CIMD HTTPS,
 sem redirects de metadata, com classificação DNS, IP fixado, limite de resposta
@@ -577,3 +582,17 @@ genérico, por si só, não justifica pedir reconexão.
 | `grant_revoked` ou `grant_expired` | Solicite nova autorização no navegador.          |
 | `permission_denied`                | Revise a concessão.                              |
 | `authentication_unavailable`       | Aguarde a recuperação do serviço.                |
+
+## Conexão administrativa do proprietário
+
+A conexão independente usa o recurso `/mcp/gestao/chatgpt`, emissor `/oauth/gestao` e escopo `se7e:gestao`. Descoberta em `/.well-known/oauth-protected-resource/mcp/gestao/chatgpt` e `/.well-known/oauth-authorization-server/oauth/gestao`. A lista de aplicativos autorizados é exclusiva desta entrada. Veja a [configuração de gestão](../features/gestao-plug-server/progresso.md#oauth-administrativo).
+
+No navegador, o proprietário apresenta o token administrativo, confere o aplicativo e escolhe as ações e os agentes. O fluxo usa código de autorização com PKCE S256. O aplicativo não recebe o token manual. O consentimento restringe os agentes e consultas já permitidos. Preparar decisões requer habilitação no servidor, permissão no token e seleção explícita de `listar_solicitacoes_recebidas` e `preparar_decisao_de_acesso`. O link de revisão vence no máximo com o acesso OAuth que o gerou. A confirmação humana revalida o vínculo, a versão e a rodada. O recurso recusa credenciais de persona ou o Bearer manual.
+
+A área de gestão mostra conexões vigentes e permite revogar uma delas. Rotacionar ou revogar o originador ou reduzir suas permissões invalida as conexões da versão anterior. A renovação depende da autorização atual no Hub. O [teste PostgreSQL](../../tests/persona-v2/gestao-owner-oauth.postgres.test.ts) cobre reinício, redução, revogação e reutilização de refresh. A [integração HTTP](../../tests/homologation/gestao-web-postgres.test.ts) usa um Hub local e simula a validação externa de metadados do aplicativo.
+
+## Contas Client no consentimento da persona
+
+Com a gestão habilitada, o segundo passo de autorização oferece as [contas já concedidas ao token](../features/gestao-plug-server/persona-runtime.md). Selecione a conta, a consulta, os agentes e as ações necessárias. Nada vem marcado, inclusive ao selecionar todas as fontes ou skills. Omitir a seleção deixa a conexão sem gestão. Aprovar um pedido continua sendo uma decisão humana.
+
+A oferta de gestão fica no registro temporário cifrado. O consentimento associa o ID da conexão às concessões locais imutáveis, versões dos vínculos, agentes, ações e prazos na transação que gera o código. Uma concessão substituída exige novo consentimento. Desvinculação remove a conta dos consentimentos afetados. Revogar uma permissão de um token mantém os demais tokens e as outras contas da conexão. Um ID excluído no consentimento não pode ser solicitado como novo se estiver no conjunto original.

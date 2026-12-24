@@ -5,6 +5,12 @@ alwaysApply: true
 
 # Fluxo Git
 
+- Use `npm run worktree:add -- nome [ref]` para worktrees temporários do MCP.
+  O comando usa HEAD destacado e grava em `../plug_worktrees/plug_mcp/<nome>`
+  em relação ao checkout principal. Para clones e worktrees de outros projetos,
+  use a pasta irmã `../plug_worktrees/<repositório>/<nome>`. Nunca crie esses
+  ambientes dentro do MCP, nem em pastas ignoradas pelo Git.
+
 - Não crie branch Git sem solicitação explícita do usuário, por exemplo ao nomear a
   branch ou instruir claramente sua criação.
 - Trabalhe na branch atual por padrão, salvo quando o usuário indicar outro fluxo.

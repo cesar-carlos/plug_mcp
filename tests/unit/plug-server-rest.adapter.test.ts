@@ -348,6 +348,7 @@ it.each([1, 2, null])("não presume suporte estrutural para capability %s", asyn
               sqlOperations: {
                 version: 1,
                 structureGuard: version,
+                protectedBatch: version,
                 maxSteps: 32,
                 maxAffectedRows: 100000,
                 timeoutMs: 300000,
@@ -364,6 +365,7 @@ it.each([1, 2, null])("não presume suporte estrutural para capability %s", asyn
   expect(result.sourceSchema).toBe(version === 1 ? 1 : null);
   expect(result.sourceConstraints).toBe(version === 1 ? 1 : null);
   expect(result.sqlOperations?.structureGuard).toBe(version === 1 ? 1 : undefined);
+  expect(result.sqlOperations?.protectedBatch).toBe(version === 1 ? 1 : undefined);
 });
 
 const captureExecuteSql = async (

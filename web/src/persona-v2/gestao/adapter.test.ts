@@ -1,0 +1,129 @@
+import { describe, expect, it, vi } from "vitest";
+import type { GestaoJson } from "./adapter";
+import { ConsoleRequestError } from "../model";
+import { createFixtureGestaoPort, createHttpGestaoPort, readPage } from "./adapter";
+import { GESTAO_CONTRACT_EXAMPLES } from "./contracts";
+
+describe("adaptador estreito M02/M03", () => {
+  it("preserva o responsável ao receber contas adicionais e trata logout sem confirmação", async () => {
+    const response = {
+      ownerClientId: "owner",
+      contas: [{ accountRef: "opaque", clientId: "real", active: true }],
+    };
+    const api = vi
+      .fn<GestaoJson>()
+      .mockResolvedValueOnce(response)
+      .mockResolvedValueOnce(response)
+      .mockResolvedValueOnce({ remote: "unconfirmed" });
+    const port = createHttpGestaoPort(api as GestaoJson);
+    expect(await port.authenticateAdditionalAccount("test@fixture.test", "test")).toBeUndefined();
+    expect(await port.listAccounts()).toMatchObject([
+      { accountRef: "owner", role: "owner" },
+      { accountRef: "opaque", role: "additional", clientId: "real", status: "active" },
+    ]);
+    expect(await port.logout("management")).toMatchObject({ remoteRevoked: false });
+  });
+  it("reusa a mesma tentativa e não substitui o responsável", async () => {
+    const port = createFixtureGestaoPort();
+    const first = await port.submitRequest({
+      attemptId: GESTAO_CONTRACT_EXAMPLES.pendingAttempt.attemptId,
+      accountRef: "acct-sul",
+      agentId: "agent-vendas",
+      action: "request",
+      requestId: "req-sul-vendas",
+      expectedRevision: 3,
+    });
+    const second = await port.submitRequest({
+      attemptId: GESTAO_CONTRACT_EXAMPLES.pendingAttempt.attemptId,
+      accountRef: "acct-sul",
+      agentId: "agent-vendas",
+      action: "request",
+      requestId: "req-sul-vendas",
+      expectedRevision: 3,
+    });
+    expect(second).toEqual(first);
+    const session = await port.login("client", "ana@matriz.test", "secret");
+    expect(session.ownerAccount?.accountRef).toBe("acct-matriz");
+    expect(session.actingAccountRef).toBe("acct-sul");
+    const extra = await port.authenticateAdditionalAccount("sul@filial.test", "secret");
+    expect(extra?.role).toBe("additional");
+    expect(session.ownerAccount?.role).toBe("owner");
+  });
+
+  it("distingue User sem persona e mapeia serviço ausente", async () => {
+    const fixture = createFixtureGestaoPort();
+    const user = await fixture.login("management", "lia@gestao.test", "secret");
+    expect(user.profile).toBe("management");
+    expect(user.ownerAccount).toBeNull();
+    const http = createHttpGestaoPort(async () => {
+      throw new ConsoleRequestError("missing", "UI_FIXTURE_API_NOT_MOCKED", 503);
+    });
+    await expect(http.login("management", "lia@gestao.test", "secret")).rejects.toMatchObject({
+      code: "GESTAO_UNAVAILABLE",
+    });
+  });
+
+  it("página incompleta não vira lista vazia e GET de revisão não decide", async () => {
+    const port = createFixtureGestaoPort();
+    const page = await port.listClientRequests("acct-sul", {
+      status: "",
+      agentId: "",
+      accountRef: "acct-sul",
+      query: "incomplete",
+    });
+    expect(page.complete).toBe(false);
+    expect(page.items).toEqual([]);
+    const review = await port.reviewPublicLink("codigo-email");
+    expect(review.status).toBe("pending");
+    const inbox = await port.listInbox({
+      status: "pending",
+      agentId: "",
+      accountRef: "",
+      query: "",
+    });
+    expect(inbox.items[0]?.status).toBe("pending");
+  });
+
+  it("omite complete como incompleto e não copia e-mail legado para emailMasked", async () => {
+    const emptyFilters = { status: "" as const, agentId: "", accountRef: "", query: "" };
+    expect(readPage({ items: [] }, emptyFilters).complete).toBe(false);
+    expect(readPage({ items: [], complete: true }, emptyFilters).complete).toBe(true);
+    expect(readPage({ items: [], complete: false }, emptyFilters).complete).toBe(false);
+    const http = createHttpGestaoPort(async <T>(url: string): Promise<T> => {
+      if (url === "/api/admin/login") {
+        return { csrfToken: "csrf-legacy", expiresAt: "2026-12-22T23:00:00.000Z" } as T;
+      }
+      return { items: [] } as T;
+    });
+    const session = await http.login("client", "claro@exemplo.test", "secret");
+    expect(session.actor.emailMasked).toBe("");
+    expect(session.actor.emailMasked).not.toBe("claro@exemplo.test");
+    const page = await http.listInbox(emptyFilters);
+    expect(page.complete).toBe(false);
+    expect(
+      readPage(
+        {
+          items: [{ requestId: "req-1", agentId: "agent-1", status: "pending" }],
+          complete: true,
+        },
+        emptyFilters,
+      ).items,
+    ).toEqual([]);
+    expect(
+      readPage(
+        {
+          items: [
+            {
+              requestId: "req-1",
+              accountRef: "client-hub-id",
+              agentId: "agent-1",
+              status: "pending",
+            },
+          ],
+          complete: true,
+        },
+        emptyFilters,
+      ).items,
+    ).toHaveLength(1);
+  });
+});

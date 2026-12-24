@@ -3,22 +3,58 @@ import type { PlugServerGatewayPort } from "../../domain/ports/plug-server-gatew
 import { PersonaV2Error } from "../../domain/persona-v2/model.js";
 import { requireDurableSource } from "../../domain/persona-v2/source-discovery.js";
 
+const ACCOUNT_MISMATCH = "A conta autenticada não é a solicitante selecionada.";
+
 export class PersonaSourceVerifier implements SourceVerificationPort {
   constructor(
     private readonly hub: Pick<
       PlugServerGatewayPort,
-      "login" | "getAgentAccessStatus" | "getClientTokenPolicy" | "describeSource"
+      | "login"
+      | "getClientProfile"
+      | "getAgentAccessStatus"
+      | "getClientTokenPolicy"
+      | "describeSource"
     >,
   ) {}
   async verify(
     input: Parameters<SourceVerificationPort["verify"]>[0],
   ): ReturnType<SourceVerificationPort["verify"]> {
     const tokens = await this.hub.login(input.email, input.password);
+    const profile = await this.hub.getClientProfile(tokens.accessToken);
+    if (!profile.clientId) {
+      throw new PersonaV2Error(
+        "CAPABILITY_UNAVAILABLE",
+        "Perfil Client da fonte não informou um ID.",
+      );
+    }
+    if (!profile.active) {
+      throw new PersonaV2Error("AUTHORIZATION_DENIED", "Client da fonte inativo.");
+    }
+    if (input.expectedClientId !== undefined && input.expectedClientId !== profile.clientId) {
+      throw new PersonaV2Error("AUTHORIZATION_DENIED", ACCOUNT_MISMATCH, {
+        authorizationReason: "identity_invalid",
+        hint: "SOURCE_ACCOUNT_MISMATCH",
+      });
+    }
     const access = await this.hub.getAgentAccessStatus(tokens.accessToken, input.agentId);
+    if (access.state === "revoked") {
+      throw new PersonaV2Error("AUTHORIZATION_DENIED", "Acesso ao agente foi revogado.", {
+        source: "client_agent_access",
+        hint: "ACCESS_REVOKED",
+      });
+    }
+    if (access.state === "pending") {
+      throw new PersonaV2Error(
+        "AUTHORIZATION_DENIED",
+        "ClientAgentAccess da fonte ainda está pendente.",
+        { source: "client_agent_access", hint: "ACCESS_PENDING" },
+      );
+    }
     if (access.state !== "approved") {
       throw new PersonaV2Error(
         "AUTHORIZATION_DENIED",
         "ClientAgentAccess da fonte não está aprovado.",
+        { source: "client_agent_access" },
       );
     }
     const policy = await this.hub.getClientTokenPolicy({
@@ -72,6 +108,8 @@ export class PersonaSourceVerifier implements SourceVerificationPort {
       dialect: proof.dialect,
       identityHash: proof.identityHash,
       verifiedAt: proof.verifiedAt,
+      clientId: profile.clientId,
+      active: profile.active,
     };
   }
 }

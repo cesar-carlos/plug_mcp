@@ -327,6 +327,20 @@ worker. A verificação pós-deploy confere também a imagem e o isolamento do
 renderer. A [habilitação experimental](pdf-reports.md#habilitação-experimental)
 preserva as concessões e exige verificação separada do download no cliente.
 
+### Transição da gestão 0057 para 0060
+
+O pacote anterior, limitado a 0059, não autoriza a nova expansão. Se a instalação já estiver em 0059, prepare essa revisão com apenas a tabela adicional 0060 no diretório de expansão e siga o procedimento de expansão simples. Para a origem 0057, siga as duas etapas abaixo.
+
+Mantenha `PERSONA_V2_MANAGEMENT_WEB` desligada durante a coexistência de versões. Drene os processos antigos e confira a compatibilidade do Hub com H03 antes de habilitar a gestão. As ofertas temporárias de consentimento por conta passam a conter identificadores de concessão. Antes de retornar ao binário anterior, desative a gestão e aguarde as ofertas em andamento expirarem (até 15 minutos). Não apague registros nem reverta o esquema.
+
+A revisão de preparação usa a aplicação de `b5b286a74f9d48b8deabcdd15fcef6f13b8814b9`, com as 57 migrações originais. A imagem deve conter o verificador atualizado, a regressão do pacote e os arquivos 0058, 0059 e 0060 em `migrations/persona-v2/expand/`. Esses arquivos ficam fora do bootstrap nessa versão. A aplicação de destino promove os mesmos bytes ao diretório principal. Não publicar a aplicação nova diretamente sobre 0057. As versões anteriores à preparação recusam o histórico expandido.
+
+1. No checkout de promoção, execute `npm run management:prepare -- gestao-prepare-0057` uma vez. O comando cria um worktree destacado na pasta irmã, sem commit, push ou deploy. Confira o diff, inclusive arquivos novos. O destino deve ser novo. Se a base ativa tiver mudanças adicionais, interrompa e revise a preparação para preservá-las.
+2. Instale as dependências e compile os dois checkouts com `npm ci` e `npm run build`. Use `NODE_ENV=test` e `PERSONA_V2_TEST_DATABASE_URL` local com sufixo `_test` para executar `npm run management:rehearse` no checkout de promoção. Um caminho explícito pode ser passado depois de `--`. O ensaio cria e remove um banco aleatório, testa prontidão HTTP durante a expansão, quatro ciclos do worker, retorno ao binário preparado e execução sem mudanças. A suíte PostgreSQL cobre trava, rotação e falha na segunda migração.
+3. Publique primeiro a preparação em revisão separada seguindo a CI do test-server. Confirme que servidor e worker preparados estão saudáveis e que a imagem está retida para rollback. Mantenha as opções de gestão desligadas. Não inicie rotação do cofre entre as duas entregas.
+4. Publique a promoção somente após confirmar o plano da imagem ativa. A [autorização do pacote](../../src/infrastructure/persistence/persona-v2/migration-package.ts) fixa o histórico completo, nomes e checksums. O comando `expand` exige exclusão mútua com migração e rotação e obtém os locks com `NOWAIT`. Grava as três linhas de histórico junto com o DDL. Contenção ou erro cancela a transação e o deploy preserva o servidor anterior. Confira as causas antes de uma nova tentativa. Nunca use o migrador offline como alternativa com tráfego ativo.
+5. Valide HTTPS e worker antes de habilitar gestão. Em falha posterior, volte à imagem preparada sem reverter SQL. Mantenha os recursos novos desativados e confira os vínculos de fontes antes de permitir operações. A checagem local não certifica o proxy nem a operação do destino.
+
 ### Expansão online em duas versões
 
 Exclusiva do banco de controle do test-server. O primeiro deploy do protocolo

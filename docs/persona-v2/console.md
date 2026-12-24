@@ -506,6 +506,54 @@ conferir a última ação após entrar. Edições não salvas são descartadas c
 contexto; não há renovação automática nem persistência de segredos no navegador.
 Requisições de catálogo e persona têm contextos separados; logout cancela ambos.
 
+### Gestão do plug_server por perfil
+
+O [índice de gestão](../features/gestao-plug-server/README.md) reúne os fluxos de conta
+e o caminho integrado de cada módulo. [F07](../features/gestao-plug-server/f07.md)
+trata da revisão de ações pelo Client em **Minhas contas**. [F08](../features/gestao-plug-server/f08.md)
+usa as consultas e operações publicadas da persona. [F09](../features/gestao-plug-server/f09.md)
+exige conexão administrativa independente e papel Admin vigente.
+
+A sessão Client atual permanece em `/api/admin`. A entrada **Gestão do servidor**
+(`POST /api/gestao/login`) e contas adicionais dependem de
+`PERSONA_V2_MANAGEMENT_WEB=true` em ambiente local ou test-server com Hub compatível.
+O padrão é desligado. O destino clients recusa a opção. O console consulta
+`GET /api/gestao/disponibilidade` e exige capacidade explícita para exibir
+tokens de gestão. Uma sessão de gestão não acessa personas, SQL ou dados de negócio.
+
+Com a gestão web ativa, **Criar conta ou recuperar acesso** permite cadastrar
+Clientes e proprietários, reenviar pedidos e solicitar recuperação de senha de Cliente.
+Uma resposta 202 não comprova envio. Após o cadastro de Cliente com resposta 201,
+use **Consultar situação do cadastro** no mesmo navegador. O código de acompanhamento
+é independente da aprovação. Para receber links de revisão no console, configure
+a origem de retorno de e-mail do Hub. Abrir o link não confirma nenhuma alteração.
+O console guarda os códigos em memória por até 15 minutos e usa cookies HttpOnly.
+A troca de instância ou o reinício pode exigir abrir o link novamente.
+
+Em **Editar meu perfil e senha**, as mudanças afetam a conta da sessão principal.
+Em **Serviços da conta**, o proprietário pode decidir cadastros pendentes,
+bloquear ou reativar Clientes e revogar um vínculo de agente. O catálogo
+pessoal continua limitado ao proprietário mesmo se ele for administrador.
+Os diagnósticos separam a prontidão do Hub do estado dos módulos Redis.
+
+Em **Agentes**, selecione a conta Cliente e um agente autorizado para consultar
+os diagnósticos anunciados pela instalação ou gerenciar o token do vínculo.
+Consultar, gravar e limpar esse token exige autenticar novamente o mesmo Cliente.
+O valor exibido é ocultado após 30 segundos. A credencial técnica da base
+permanece independente. Sair de um ou mais agentes interrompe o acesso sem apagar
+o treinamento. Se o resultado ficar incerto, confira cada vínculo antes de agir.
+
+Após a migração 0059, habilitar também `PERSONA_V2_MANAGEMENT_OWNER_READS=true`
+permite ao proprietário emitir, restringir, rotacionar e revogar tokens para `/mcp/gestao`. O proprietário
+seleciona os agentes e quais listas a IA pode consultar, entre agentes e pedidos
+recebidos. Para reduzir o acesso, retire ações ou agentes e mantenha ao menos
+um de cada. Para remover todo o acesso, revogue o token. Se perder a confirmação,
+atualize a lista e confira o resultado antes de decidir o próximo passo.
+Se a preparação estiver habilitada, selecione também a consulta dos pedidos recebidos para permitir que a IA gere um link de revisão. A aprovação de pedidos continua no navegador. A aba de conexões OAuth permite revogar uma conexão individual. Na área de contas, vincule somente clientes autenticados e confira a persona antes de desvincular. Cada associação é independente do treinamento e das fontes.
+
+Em **Minhas contas**, escolha uma conta vinculada e conceda ao token da persona somente os agentes necessários. A consulta é obrigatória. Solicitar acesso, pedir acesso a identificadores novos e reenviar um pedido são opções independentes por conta. Para permitir identificadores novos, habilite também a solicitação de acesso. Revogar a permissão remove a conta dos consentimentos derivados daquele token e mantém as demais contas. Confira a [interface de permissões](../features/gestao-plug-server/interfaces.md#permissões-por-token-da-persona) e a
+[configuração e os limites](../features/gestao-plug-server/progresso.md#acesso-administrativo-por-ia).
+
 ## Ciclo de vida da persona
 
 A visão geral permite suspender/recuperar a persona com revisão dos efeitos e
@@ -1128,7 +1176,9 @@ foco visível, contraste do botão selecionado e reflow com fonte ampliada a 200
 Esses cenários não equivalem a uma auditoria integral de acessibilidade.
 Não expõe o diretório inteiro de distribuição.
 Vite copia os arquivos para `web/dist`, que o Dockerfile já empacota. Build e
-runtime não dependem da pasta externa. Não há service worker nem cache offline.
+runtime não dependem da pasta externa. Os assets não usam cache offline.
+A [inscrição Web Push](../features/gestao-plug-server/f05.md) usa serviço
+opcional em escopo próprio, sem interceptar a navegação ou armazenar APIs.
 O relatório da [imagem candidata local](validation/2026-10-19-candidate-distribution.md)
 é histórico e não certifica os mascotes adicionados posteriormente. A rodada de
 interface e assets atuais está no [registro local de 26/10](validation/2026-10-26-console-appearance.md).

@@ -5,6 +5,7 @@ defineProps<{
   busy: boolean;
   invalidField: (field: string) => boolean;
   replacementName?: string;
+  boundAgent?: { id: string; name: string };
 }>();
 const form = defineModel<SourceForm>("form", { required: true });
 const confirmed = defineModel<boolean>("replacementConfirmed", { required: true });
@@ -59,7 +60,11 @@ const emit = defineEmits<{
       <p v-if="invalidField('environment')" id="sources-environment-error" class="error">
         Revise este campo.
       </p>
-      <label
+      <p v-if="boundAgent" class="field-help">
+        Agente selecionado: {{ boundAgent.name }}. O identificador já veio da seleção; não é
+        necessário copiá-lo.
+      </p>
+      <label v-else
         >AGENT_ID<input
           v-model="form.agentId"
           data-error-field="sources:agentId"
@@ -67,7 +72,7 @@ const emit = defineEmits<{
           :aria-describedby="invalidField('agentId') ? 'sources-agentId-error' : undefined"
           required
       /></label>
-      <p v-if="invalidField('agentId')" id="sources-agentId-error" class="error">
+      <p v-if="!boundAgent && invalidField('agentId')" id="sources-agentId-error" class="error">
         Revise este campo.
       </p>
       <label

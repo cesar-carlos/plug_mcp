@@ -25,6 +25,7 @@ export interface ConsoleDirtySnapshot {
   externalTestsDirty: boolean;
   externalActionsDirty: boolean;
   integrationManagementDirty: boolean;
+  managementDirty: boolean;
 }
 
 export function consoleAreaDirty(area: ConsoleArea, flags: ConsoleDirtySnapshot): boolean {
@@ -69,6 +70,9 @@ export function consoleAreaDirty(area: ConsoleArea, flags: ConsoleDirtySnapshot)
       flags.externalTestsDirty || flags.externalActionsDirty || flags.integrationManagementDirty
     );
   }
+  if (area === "accounts" || area === "agents" || area === "inbox" || area === "gestao-profile") {
+    return flags.managementDirty;
+  }
   return false;
 }
 
@@ -95,7 +99,8 @@ export function personaWorkspaceDirty(flags: ConsoleDirtySnapshot): boolean {
     flags.operationActionsDirty ||
     flags.externalActionsDirty ||
     flags.tokenDirty ||
-    flags.anySourceEditorDirty
+    flags.anySourceEditorDirty ||
+    flags.managementDirty
   );
 }
 

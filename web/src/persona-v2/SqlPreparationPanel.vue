@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, shallowReactive, ref, watch } from "vue";
 import { SqlPreparationSession } from "./sql-preparation";
 import OperationScalarInput from "./OperationScalarInput.vue";
+import { fixedInsert, parseFixedInsert, MAX_IMPORT_BYTES } from "./fixed-insert";
 import { scalar } from "./operation-editor";
 import type { TypedScalar } from "../../../src/domain/persona-v2/operation";
 import { operationScalarSchema } from "../../../src/domain/persona-v2/operation-training";
@@ -28,6 +29,55 @@ const sqlByStep = ref<Record<string, string>>({});
 const selected = computed(() => session.choices.find((row) => row.skillId === skillId.value));
 const { error, errorSummary } = useErrorSummary();
 let live = true;
+let importVersion = 0;
+const importing = ref(false),
+  importNote = ref("");
+function resetImport() {
+  importVersion++;
+  importing.value = false;
+  importNote.value = "";
+}
+async function importParameters(event: Event) {
+  const field = event.target as HTMLInputElement;
+  const file = field.files?.[0];
+  field.value = "";
+  const choice = selected.value;
+  if (
+    !file ||
+    !choice ||
+    importing.value ||
+    session.busy ||
+    props.disabled ||
+    session.attempted ||
+    !fixedInsert(choice.training)
+  )
+    return;
+  const version = ++importVersion;
+  importing.value = true;
+  confirmed.value = false;
+  importNote.value = "";
+  error.value = "";
+  try {
+    if (!file.name.toLowerCase().endsWith(".json") || file.size > MAX_IMPORT_BYTES) throw Error();
+    const raw = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+    if (
+      !live ||
+      version !== importVersion ||
+      choice !== selected.value ||
+      props.disabled ||
+      session.attempted
+    )
+      return;
+    values.value = parseFixedInsert(choice.training, raw);
+    importNote.value = "Parâmetros preenchidos localmente. Confira cada valor antes de preparar.";
+  } catch {
+    if (live && version === importVersion)
+      error.value =
+        "Arquivo recusado. Use JSON UTF-8 de até 64 KiB com os parâmetros e tipos exatos da operação. Os campos anteriores foram preservados.";
+  } finally {
+    if (version === importVersion) importing.value = false;
+  }
+}
 watch(
   () => session.error,
   (v) => {
@@ -43,6 +93,7 @@ watch([values, confirmed, skillId], () => emit("dirty", !!skillId.value && !sess
   deep: true,
 });
 function clear() {
+  resetImport();
   session.invalidate();
   skillId.value = "";
   values.value = {};
@@ -53,6 +104,7 @@ function clear() {
 }
 watch(() => [props.personaId, props.bearer], clear, { flush: "sync" });
 watch(skillId, () => {
+  resetImport();
   values.value = Object.fromEntries(
     (selected.value?.training.parameters ?? []).map((p) => [p.name, scalar(p.type)]),
   );
@@ -79,7 +131,8 @@ async function load() {
   await session.run();
 }
 async function prepare() {
-  if (props.disabled || session.busy || !confirmed.value || !selected.value) return;
+  if (importing.value || props.disabled || session.busy || !confirmed.value || !selected.value)
+    return;
   try {
     const parameters: Record<string, TypedScalar> = {};
     for (const p of selected.value.training.parameters) {
@@ -132,7 +185,7 @@ async function prepare() {
       Nenhuma operação publicada está disponível para este token.
     </p>
     <form v-if="session.choices.length && !session.result" @submit.prevent="prepare">
-      <fieldset :disabled="disabled || session.busy || session.attempted">
+      <fieldset :disabled="importing || disabled || session.busy || session.attempted">
         <label
           >Operação publicada<select v-model="skillId" aria-label="Operação publicada">
             <option value="">Selecione</option>
@@ -152,6 +205,26 @@ async function prepare() {
                 : "humana"
             }}.
           </p>
+          <details v-if="fixedInsert(selected.training)">
+            <summary>Importar parâmetros de inserção por JSON</summary>
+            <p>
+              Use um objeto com os nomes dos campos abaixo. Informe inteiros, decimais, datas e
+              identificadores como texto. Use true ou false para booleanos e null somente quando
+              permitido.
+            </p>
+            <p>
+              A leitura substitui todos os campos localmente. A publicação fixa
+              {{ selected.training.steps.length }} etapa(s) de inserção. A aprovação humana é
+              obrigatória.
+            </p>
+            <label
+              >Arquivo JSON de até 64 KiB<input
+                type="file"
+                accept=".json,application/json"
+                @change="importParameters"
+            /></label>
+            <p v-if="importNote" role="status">{{ importNote }}</p>
+          </details>
           <div v-for="p in selected.training.parameters" :key="p.name">
             <p>
               {{ p.meaning }} {{ p.nullable ? "Aceita nulo." : "Obrigatório, não aceita nulo." }}

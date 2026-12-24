@@ -1,4 +1,5 @@
 import type { CryptoPort } from "../../domain/ports/crypto.port.js";
+import type { SourceIdentityBindingPort } from "../../domain/ports/gestao-fonte-identity.port.js";
 import type {
   PlugHubTokens,
   PlugServerGatewayPort,
@@ -33,15 +34,24 @@ const cacheDeadline = (token: string, now: number): number => {
   return now + 30_000;
 };
 
+const cacheKey = (
+  source: Source,
+  credentialId: string,
+  credentialVersion: number,
+  identityRevision: number,
+): string => `${source.personaId}:${credentialId}:${credentialVersion}:${identityRevision}`;
+
 /** Sessions and in-flight logins are scoped to credential identity + version, never owner/email. */
 export class SourceTokenManager {
   private readonly sessions = new Map<string, Session>();
   private readonly pending = new Map<string, { promise: Promise<string>; valid: boolean }>();
   constructor(
     private readonly credentials: SourceCredentialPort,
-    private readonly hub: Pick<PlugServerGatewayPort, "login">,
+    private readonly hub: Pick<PlugServerGatewayPort, "login"> &
+      Partial<Pick<PlugServerGatewayPort, "getClientProfile">>,
     private readonly crypto: CryptoPort,
     private readonly now: () => number = Date.now,
+    private readonly identity?: SourceIdentityBindingPort,
   ) {}
 
   /** A late rejection must not evict a newer JWT or replay the failed request. */
@@ -71,7 +81,21 @@ export class SourceTokenManager {
         "Credencial da fonte foi alterada ou removida.",
       );
     }
-    const key = `${source.personaId}:${credential.id}:${credential.version}`;
+    const binding = this.identity
+      ? await this.identity.sourceClient(source.personaId, source.id)
+      : credential.clientBinding;
+    if (this.identity && !binding) {
+      this.invalidate(source.credentialId);
+      throw new PersonaV2Error(
+        "STALE_AUTHORIZATION",
+        "Client da fonte exige confirmação explícita no vínculo.",
+      );
+    }
+    const identityRevision = binding?.identityRevision ?? 0;
+    const key =
+      cacheKey(source, credential.id, credential.version, identityRevision) +
+      ":" +
+      (binding?.hubClientId ?? "");
     const session = this.sessions.get(key);
     if (session && session.expiresAt > this.now()) {
       return session.tokens.accessToken;
@@ -86,8 +110,36 @@ export class SourceTokenManager {
         this.crypto.decrypt(credential.emailEnc),
         this.crypto.decrypt(credential.passwordEnc),
       );
+      if (binding && !this.hub.getClientProfile) {
+        throw new PersonaV2Error(
+          "CAPABILITY_UNAVAILABLE",
+          "Perfil Client da fonte indisponível para validar o login técnico.",
+        );
+      }
+      if (this.hub.getClientProfile) {
+        const profile = await this.hub.getClientProfile(tokens.accessToken);
+        if (!profile.active || !profile.clientId) {
+          throw new PersonaV2Error("AUTHORIZATION_DENIED", "Client da fonte inativo.");
+        }
+        if (binding && profile.clientId !== binding.hubClientId) {
+          this.invalidate(source.credentialId);
+          throw new PersonaV2Error(
+            "STALE_AUTHORIZATION",
+            "Login técnico não corresponde ao Client confirmado da fonte.",
+            { authorizationReason: "identity_invalid" },
+          );
+        }
+      }
       const current = await this.credentials.find(source.personaId, source.credentialId);
-      if (!attempt.valid || current?.version !== credential.version) {
+      const currentBinding = this.identity
+        ? await this.identity.sourceClient(source.personaId, source.id)
+        : current?.clientBinding;
+      if (
+        !attempt.valid ||
+        current?.version !== credential.version ||
+        currentBinding?.hubClientId !== binding?.hubClientId ||
+        (currentBinding?.identityRevision ?? 0) !== identityRevision
+      ) {
         throw new PersonaV2Error("STALE_AUTHORIZATION", "Credencial mudou durante autenticação.");
       }
       for (const [id, entry] of this.sessions) {

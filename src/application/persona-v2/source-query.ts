@@ -1,3 +1,10 @@
+import { QueryCancellations, type QueryControl } from "./query-cancellation.js";
+import {
+  publishedReadBatch,
+  type publishedReadSchema,
+  type ReadStep,
+  type PublishedReadOutput,
+} from "./published-read-batch.js";
 import { queryTransportContext } from "./query-transport-context.js";
 import { queryResponseBytes } from "./query-response-size.js";
 import { QueryTimings } from "./query-timings.js";
@@ -17,7 +24,10 @@ import { PersonaV2Error } from "../../domain/persona-v2/model.js";
 import { canonicalJson } from "../../domain/persona-v2/catalog.js";
 import { uniaoEscopos } from "../../domain/entities/escopo.js";
 import type { ParametroSkill } from "../../domain/entities/skill.js";
-import type { SourceQueryGatewayPort } from "../../domain/ports/source-query.port.js";
+import type {
+  CancellationDispatch,
+  SourceQueryGatewayPort,
+} from "../../domain/ports/source-query.port.js";
 import type { SqlExecuteResult } from "../../domain/ports/plug-server-gateway.port.js";
 import { assertSourcePagination, validateSourceSql } from "./source-sql.js";
 import { SourceExecutionError } from "../../domain/persona-v2/source-execution-error.js";
@@ -177,6 +187,27 @@ export function sourceParameterContracts(
 
 /** One source per SELECT. Publication validation precedes any hub/network work. */
 export class PersonaSourceQueries {
+  private readonly cancellations = new QueryCancellations();
+  async reserve(
+    identity: ConsumerIdentity,
+    input: { fonteId: string; skillIds: string[] },
+  ): Promise<{ consultaId: string; validadeSegundos: number }> {
+    await this.catalog.query(identity, input);
+    return this.cancellations.reserve(identity, input.fonteId, input.skillIds);
+  }
+  cancel(identity: ConsumerIdentity, id: string): ReturnType<QueryCancellations["cancel"]> {
+    return this.cancellations.cancel(identity, id);
+  }
+  async runReserved(
+    identity: ConsumerIdentity,
+    input: SourceQueryInput,
+    id: string,
+  ): Promise<SourceQueryResponse> {
+    return this.cancellations.run(identity, id, input.fonteId, input.skillIds, (control) =>
+      this.timings.run(() => this.runTimed(identity, input, false, undefined, undefined, control)),
+    );
+  }
+
   constructor(
     private readonly catalog: Pick<
       PersonaConsumerCatalog,
@@ -268,12 +299,43 @@ export class PersonaSourceQueries {
     return this.timings.run(() => this.runTimed(identity, raw, validation, internal, attachment));
   }
 
+  async readBatch(
+    identity: ConsumerIdentity,
+    input: z.infer<typeof publishedReadSchema>,
+    signal?: AbortSignal,
+  ): Promise<PublishedReadOutput> {
+    return publishedReadBatch(input, signal, (item, step) =>
+      this.timings.run(() =>
+        this.runTimed(
+          identity,
+          {
+            fonteId: input.fonteId,
+            skillIds: [item.skillId],
+            params: item.params ?? {},
+            options: {
+              maxRows: input.maxRows ?? 100,
+              maxBytes: input.maxBytes ?? 1048576,
+              timeoutMs: input.timeoutMs ?? 30000,
+            },
+          },
+          false,
+          undefined,
+          undefined,
+          undefined,
+          step,
+        ),
+      ),
+    );
+  }
+
   private async runTimed(
     identity: ConsumerIdentity,
     raw: SourceQueryInput,
     validation = false,
     internal?: FederationQueryContext,
     attachment?: AttachmentQueryContext,
+    control?: QueryControl,
+    batch?: ReadStep,
   ): Promise<SourceQueryResponse> {
     const started = Date.now();
     const input = sourceQuerySchema.parse(raw);
@@ -281,6 +343,7 @@ export class PersonaSourceQueries {
     const parentSignal = queryTransportContext.getStore()?.signal;
     const signal = AbortSignal.any([
       transport.signal,
+      ...(batch ? [batch.signal] : []),
       ...(internal?.signal ? [internal.signal] : []),
       ...(parentSignal ? [parentSignal] : []),
     ]);
@@ -308,7 +371,17 @@ export class PersonaSourceQueries {
     try {
       return await Promise.race([
         queryTransportContext.run({ personaId: identity.personaId, signal }, () =>
-          this.execute(identity, input, validation, started, armDeadline, internal, attachment),
+          this.execute(
+            identity,
+            input,
+            validation,
+            started,
+            armDeadline,
+            internal,
+            attachment,
+            control,
+            batch,
+          ),
         ),
         expired,
       ]);
@@ -398,6 +471,8 @@ export class PersonaSourceQueries {
     armDeadline: (timeoutMs: number) => void,
     internal?: FederationQueryContext,
     attachment?: AttachmentQueryContext,
+    control?: QueryControl,
+    batch?: ReadStep,
   ): Promise<SourceQueryResponse> {
     const evidence = await this.timings.measure("catalog", () =>
       this.catalog.query(identity, {
@@ -406,6 +481,21 @@ export class PersonaSourceQueries {
       }),
     );
     const { source, publications } = evidence;
+    if (
+      batch &&
+      (validation ||
+        internal ||
+        attachment ||
+        control ||
+        input.sql !== undefined ||
+        source.id !== input.fonteId ||
+        publications.length !== 1 ||
+        publications[0]?.id !== batch.publicationId)
+    )
+      throw new PersonaV2Error(
+        "STALE_AUTHORIZATION",
+        "A publicação da consulta mudou. Revise o lote.",
+      );
     const limits = queryLimits(evidence.executionLimits, input.options ?? {});
     if (attachment?.format === "binary" && limits.maxRows < 2) {
       throw new PersonaV2Error(
@@ -678,6 +768,8 @@ export class PersonaSourceQueries {
     // Structural proofs still execute on the agent connection; never replace that guard
     // with a cache hit. Volatile SQL, validation and federation also keep fresh execution.
     const reusable = !!(
+      !batch &&
+      !control &&
       this.reuse &&
       !attachment &&
       !validation &&
@@ -694,14 +786,45 @@ export class PersonaSourceQueries {
       assertDeadline();
       const result = await this.timings
         .measure("hub", () =>
-          lease.execute(
-            sqlParaOdbc(validation ? sqlValidacaoVazia(source.dialect, sql) : sql),
-            params,
-            validation
-              ? { maxRows: 1, timeoutMs: Math.max(1, deadline - Date.now()) }
-              : { ...options, timeoutMs: Math.max(1, deadline - Date.now()) },
-            expectedStructure,
-          ),
+          batch
+            ? batch.submit({
+                lease,
+                source,
+                limits,
+                suspend: async () => {
+                  await this.catalog.suspendStructuralQuery(identity, evidence);
+                },
+                read: {
+                  sql: sqlParaOdbc(sql),
+                  params,
+                  maxRows: limits.maxRows,
+                  ...(expectedStructure ? { expectedStructure } : {}),
+                },
+                check: async () => {
+                  await lease.revalidate();
+                  await this.catalog.revalidateQuery(identity, evidence);
+                },
+              })
+            : lease.execute(
+                sqlParaOdbc(validation ? sqlValidacaoVazia(source.dialect, sql) : sql),
+                params,
+                validation
+                  ? { maxRows: 1, timeoutMs: Math.max(1, deadline - Date.now()) }
+                  : { ...options, timeoutMs: Math.max(1, deadline - Date.now()) },
+                expectedStructure,
+                ...(control
+                  ? ([
+                      (dispatch: CancellationDispatch) =>
+                        control.bind(async (check) =>
+                          dispatch(async () => {
+                            await this.catalog.revalidateQuery(identity, evidence);
+                            assertDeadline();
+                            await check();
+                          }),
+                        ),
+                    ] as const)
+                  : []),
+              ),
         )
         .catch(async (error: unknown) => {
           if (

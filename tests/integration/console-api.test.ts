@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import request from "supertest";
 import { testConfig } from "../../src/config/env.js";
@@ -8,6 +9,7 @@ import { hashTreino } from "../../src/application/use-cases/shared/casos-treino.
 
 const agentA = "11111111-1111-4111-8111-111111111111";
 const agentB = "22222222-2222-4222-8222-222222222222";
+const suiteId = randomUUID();
 const origin = "http://127.0.0.1:3333";
 
 const register = async (
@@ -185,7 +187,7 @@ describe("console HTTP", () => {
         .send({
           csrf: form2.body.csrf,
           confirmado: "sim",
-          email: "client@example.com",
+          email: `client-${suiteId}@example.test`,
           senha: "short",
           agentId: agentA,
           dialeto: "sybase",
@@ -207,7 +209,7 @@ describe("console HTTP", () => {
         .send({
           csrf: form.body.csrf,
           confirmado: "sim",
-          email: "client@example.com",
+          email: `client-${suiteId}@example.test`,
           senha: "secret-pass",
           agentId: agentA,
           dialeto: "sybase",
@@ -233,7 +235,7 @@ describe("console HTTP", () => {
       expect(listed.body.acessos[0].agentId).toBe(agentA);
       expect(JSON.stringify(listed.body)).not.toContain("tok-sql-12345678");
 
-      const sibling = await register(app, useCases, plug, agentB, "other@example.com");
+      const sibling = await register(app, useCases, plug, agentB, `other-${suiteId}@example.test`);
       const idor = await request(app)
         .post("/app/api/acesso/verificar")
         .set("Authorization", `Bearer ${completed.body.token}`)
@@ -249,7 +251,13 @@ describe("console HTTP", () => {
     const plug = new FakePlugServer();
     const { app, close, useCases } = await compose(testConfig(), { plug });
     try {
-      const first = await register(app, useCases, plug, agentA, "persona-a@example.com");
+      const first = await register(
+        app,
+        useCases,
+        plug,
+        agentA,
+        `persona-a-${suiteId}@example.test`,
+      );
       plug.approve(agentB);
       const added = await request(app)
         .post("/app/api/setup/adicionar")
@@ -265,7 +273,7 @@ describe("console HTTP", () => {
         .send({
           csrf: form.body.csrf,
           confirmado: "sim",
-          email: "persona-a@example.com",
+          email: `persona-a-${suiteId}@example.test`,
           senha: "secret-pass",
           agentId: agentB,
           dialeto: "postgres",
@@ -303,7 +311,7 @@ describe("console HTTP", () => {
         .send({
           csrf: rotateForm.body.csrf,
           confirmado: "sim",
-          email: "persona-a@example.com",
+          email: `persona-a-${suiteId}@example.test`,
           senha: "secret-pass",
         });
       expect(rotated.status).toBe(200);

@@ -5,6 +5,30 @@ export const PLUG_SERVER_HTTP_TIMEOUT_MS_DEFAULT = 35_000;
 /** Teto do piso de login — evita hang se o env for 300s+. Não aplica a `sql.execute`. */
 export const PLUG_SERVER_HTTP_TIMEOUT_MS_MAX = 60_000;
 
+const oauthClients = z
+  .string()
+  .default("{}")
+  .transform((value, ctx): Record<string, string[]> => {
+    try {
+      const clients = z.record(z.url(), z.array(z.url()).min(1)).parse(JSON.parse(value));
+      for (const [id, redirects] of Object.entries(clients)) {
+        for (const raw of [id, ...redirects]) {
+          const url = new URL(raw);
+          if (url.protocol !== "https:" || url.username || url.password || url.hash) {
+            throw new Error("invalid_url");
+          }
+        }
+      }
+      return clients;
+    } catch {
+      ctx.addIssue({
+        code: "custom",
+        message: "Allowlist de clientes OAuth persona-v2 inválida.",
+      });
+      return {};
+    }
+  });
+
 const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(3333),
   HOST: z.string().min(1).default("127.0.0.1"),
@@ -15,6 +39,14 @@ const envSchema = z.object({
   LOG_LEVEL: z.string().default("info"),
   PUBLIC_BASE_URL: z.string().url().default("http://127.0.0.1:3333"),
   DATABASE_URL: z.string().optional(),
+  PERSONA_V2_MANAGEMENT_OWNER_READS: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
+  PERSONA_V2_MANAGEMENT_WEB: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
   PERSONA_V2_QUERY_CACHE_TTL_MS: z.coerce.number().int().min(0).max(60000).default(0),
   PERSONA_V2_REDIS_URL: z.string().default(""),
   PERSONA_V2_PDF_ENABLED: z
@@ -32,29 +64,37 @@ const envSchema = z.object({
     .min(1000)
     .max(3600000)
     .default(60000),
-  PERSONA_V2_OAUTH_CLIENTS: z
+  PERSONA_V2_OAUTH_CLIENTS: oauthClients,
+  PERSONA_V2_MANAGEMENT_OAUTH_CLIENTS: oauthClients,
+  PERSONA_V2_MANAGEMENT_ACTIONS: z
     .string()
-    .default("{}")
-    .transform((value, ctx): Record<string, string[]> => {
+    .max(65536)
+    .transform((raw, ctx): unknown => {
       try {
-        const clients = z.record(z.url(), z.array(z.url()).min(1)).parse(JSON.parse(value));
-        for (const [id, redirects] of Object.entries(clients)) {
-          for (const raw of [id, ...redirects]) {
-            const url = new URL(raw);
-            if (url.protocol !== "https:" || url.username || url.password || url.hash) {
-              throw new Error("invalid_url");
-            }
-          }
-        }
-        return clients;
+        return JSON.parse(raw);
       } catch {
-        ctx.addIssue({
-          code: "custom",
-          message: "Allowlist de clientes OAuth persona-v2 inválida.",
-        });
-        return {};
+        ctx.addIssue({ code: "custom", message: "Lista de ações inválida." });
+        return z.NEVER;
       }
-    }),
+    })
+    .pipe(
+      z
+        .array(
+          z.strictObject({
+            clientId: z.string().min(1).max(128),
+            agentId: z.string().regex(/^[a-zA-Z0-9._:-]{1,128}$/),
+            actionId: z.string().regex(/^[a-zA-Z0-9._:-]{1,128}$/),
+            definitionHash: z.string().regex(/^[a-f0-9]{64}$/),
+            label: z.string().trim().min(1).max(100),
+          }),
+        )
+        .max(100),
+    )
+    .optional(),
+  PERSONA_V2_MANAGEMENT_PREPARE: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
   CHATGPT_OAUTH_ENABLED: z
     .enum(["true", "false"])
     .default("false")
@@ -208,7 +248,11 @@ export const loadConfig = (overrides: Record<string, string | undefined> = {}): 
   const merged = { ...process.env, ...overrides };
   const parsed = envSchema.parse(merged);
   const publicBase = stripTrailingSlash(parsed.PUBLIC_BASE_URL);
-  if (parsed.CHATGPT_OAUTH_ENABLED || parsed.PERSONA_V2_OAUTH_ENABLED) {
+  if (
+    parsed.CHATGPT_OAUTH_ENABLED ||
+    parsed.PERSONA_V2_OAUTH_ENABLED ||
+    Object.keys(parsed.PERSONA_V2_MANAGEMENT_OAUTH_CLIENTS).length > 0
+  ) {
     const url = new URL(publicBase);
     if (
       url.protocol !== "https:" ||

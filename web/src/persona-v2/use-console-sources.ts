@@ -1,7 +1,9 @@
-import { computed, nextTick, reactive, ref, type ComputedRef, type Ref } from "vue";
+import { computed, nextTick, reactive, ref, watch, type ComputedRef, type Ref } from "vue";
 import { matchesSearch } from "./list-search";
 import { ConsoleRequestError, type Source } from "./model";
+import { applyCompatibleAgent, type SourceConnectionContext } from "./source-connection";
 import { emptySourceForm, isSourceFormDirty, type SourceForm } from "./source-form";
+import { useSourceConnection } from "./use-source-connection";
 
 export function useConsoleSources(
   sources: Ref<Source[]>,
@@ -12,6 +14,15 @@ export function useConsoleSources(
   path: () => string,
   message: Ref<string>,
   clearDependentEditors: () => void,
+  connection: {
+    context: Ref<SourceConnectionContext | undefined>;
+    resumeAttemptId: () => string | undefined;
+    personaId: () => string;
+  } = {
+    context: ref(undefined),
+    resumeAttemptId: () => undefined,
+    personaId: () => "",
+  },
 ): {
   sourceForm: SourceForm;
   sourceReplacement: Ref<{ id: string; version: number; name: string } | undefined>;
@@ -34,6 +45,7 @@ export function useConsoleSources(
   saveSource: (sourceId: string, input: unknown, rotate?: boolean) => Promise<void>;
   reloadSource: (sourceId: string) => Promise<void>;
   deleteSource: (sourceId: string, input: unknown) => Promise<void>;
+  sourceConnection: ReturnType<typeof useSourceConnection>;
 } {
   const sourceForm = reactive(emptySourceForm());
   const sourceReplacement = ref<{ id: string; version: number; name: string }>();
@@ -57,12 +69,44 @@ export function useConsoleSources(
       ),
     ),
   );
-  const sourceDirty = computed(() => isSourceFormDirty(sourceForm, !!sourceReplacement.value));
+  const sourceConnection = useSourceConnection({
+    api,
+    run,
+    personaId: connection.personaId,
+    context: () => connection.context.value,
+    resumeAttemptId: connection.resumeAttemptId,
+    replacing: () => !!sourceReplacement.value,
+    load,
+    storage: typeof window === "undefined" ? undefined : window.sessionStorage,
+  });
+  const sourceDirty = computed(
+    () =>
+      isSourceFormDirty(sourceForm, !!sourceReplacement.value) ||
+      sourceConnection.connectionDirty.value,
+  );
+
+  watch(
+    () => sourceConnection.savedSource.value?.id,
+    async (id) => {
+      if (!id) {
+        return;
+      }
+      highlightedSourceId.value = id;
+      sourceSearch.value = "";
+      message.value =
+        sourceConnection.phase.value === "existing"
+          ? "Base já cadastrada nesta persona. Confira o ID e a finalidade. O cadastro não publica nem amplia tokens."
+          : "Base conectada. O cadastro não publica, não autoriza consulta e não amplia tokens.";
+      await nextTick();
+      document.getElementById(`source-${id}`)?.focus();
+    },
+  );
 
   function resetSourceForm(): void {
     sourceReplacement.value = undefined;
     replacementConfirmed.value = false;
     Object.assign(sourceForm, emptySourceForm());
+    sourceConnection.clearConnection();
   }
 
   function remountSourceEditors(): void {
@@ -97,6 +141,7 @@ export function useConsoleSources(
     if (sourceReplacement.value && !replacementConfirmed.value) {
       return;
     }
+    applyCompatibleAgent(sourceForm, connection.context.value?.agentId);
     await run(async () => {
       const replacement = sourceReplacement.value;
       try {
@@ -263,5 +308,6 @@ export function useConsoleSources(
     saveSource,
     reloadSource,
     deleteSource,
+    sourceConnection,
   };
 }

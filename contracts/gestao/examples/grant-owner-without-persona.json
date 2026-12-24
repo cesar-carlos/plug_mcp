@@ -1,0 +1,23 @@
+{
+  "id": "grant-owner-without-persona",
+  "description": "Titular User sem persona; concessão de gestão isolada.",
+  "consentimento": {
+    "connectionId": "ccccccc1-cccc-4ccc-8ccc-ccccccccccc3",
+    "perfil": "gestao",
+    "personaId": null,
+    "selectedGrantIds": ["dddddddd-dddd-4ddd-8ddd-ddddddddddd3"],
+    "grants": [
+      {
+        "grantId": "dddddddd-dddd-4ddd-8ddd-ddddddddddd3",
+        "accountRef": "acct_gestao_user_opaque01",
+        "clientId": null,
+        "revision": 1,
+        "agentIds": ["44444444-4444-4444-8444-444444444444"],
+        "actions": ["consultar", "preparar_decisao"],
+        "newIds": false,
+        "expiresAt": "2027-01-22T22:00:00.000-04:00"
+      }
+    ]
+  },
+  "error": null
+}

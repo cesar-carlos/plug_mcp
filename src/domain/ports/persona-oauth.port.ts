@@ -4,6 +4,7 @@ import type {
   Permissions,
   PersonaOAuthGrant,
 } from "../persona-v2/model.js";
+import type { GestaoPersonaVinculoStore } from "./gestao-persona-vinculo.port.js";
 
 export interface PersonaOAuthBinding {
   clientId: string;
@@ -20,11 +21,14 @@ export interface PersonaOAuthRecord {
   binding: PersonaOAuthBinding;
   identity?: ConsumerIdentity;
   permissions?: Permissions;
+  /** Immutable management grants offered by the encrypted browser transaction. */
+  clientGrantIds?: readonly string[];
   state?: string;
   nonceHash?: string;
   csrfHash?: string;
 }
 export interface PersonaOAuthUnit {
+  readonly gestaoVinculos?: GestaoPersonaVinculoStore;
   record(hash: string): Promise<PersonaOAuthRecord | null>;
   put(record: PersonaOAuthRecord): Promise<void>;
   authorization(identity: ConsumerIdentity): Promise<AuthorizationSnapshot | null>;

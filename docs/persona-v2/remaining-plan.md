@@ -1,5 +1,11 @@
 # Plano de desenvolvimento da persona-v2
 
+Use este plano para escolher prioridades e identificar lacunas de aceite. Para
+um ajuste já definido, abra o [índice por tarefa](../implementacao/README.md).
+O [índice de gestão do Hub](../features/gestao-plug-server/README.md) separa
+os módulos e as evidências da integração. As seções datadas preservam o que
+foi observado em cada rodada.
+
 ## Qualidade das respostas da IA
 
 **Objetivo do ciclo** — Demonstrar que a IA responde a uma pergunta de negócio

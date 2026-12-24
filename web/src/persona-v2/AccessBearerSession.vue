@@ -5,6 +5,8 @@ import { BEARER_REVEAL_MS } from "./access-workspace";
 const props = defineProps<{
   disabled: boolean;
   generated?: boolean;
+  management?: boolean;
+  allowRotation?: boolean;
 }>();
 const bearer = defineModel<string>("bearer", { required: true });
 const emit = defineEmits<{
@@ -57,12 +59,20 @@ async function copyBearer(): Promise<void> {
     {{ generated && bearer ? "Token gerado — copie e guarde agora" : "Copiar ou usar token" }}
   </h3>
   <p v-if="bearer">
-    Copie o token e cole no aplicativo que vai acessar esta persona. Ao sair ou atualizar a página,
-    este valor será descartado e não poderá ser consultado novamente.
+    Copie o token e cole no aplicativo que vai acessar
+    {{ management ? "a gestão do servidor" : "esta persona" }}. Ao sair ou atualizar a página, este
+    valor será descartado e não poderá ser consultado novamente.
   </p>
   <template v-else>
     <p role="status"><strong>Nenhum token disponível para copiar nesta sessão.</strong></p>
-    <p>
+    <p v-if="management && allowRotation">
+      Se perdeu o segredo, abra <strong>Tokens cadastrados → Trocar segredo</strong>. A troca
+      invalida o valor anterior e as conexões OAuth derivadas.
+    </p>
+    <p v-else-if="management">
+      Se perdeu o segredo, revogue o token anterior e emita outro com as permissões necessárias.
+    </p>
+    <p v-else>
       A lista mostra os acessos cadastrados, mas não guarda o valor secreto. Se não o copiou, abra
       <strong>Tokens cadastrados → Editar → Gerar novo token</strong>. Isso invalida o valor
       anterior e os acessos derivados dele.

@@ -7,6 +7,7 @@ export interface SourceCredential {
   readonly emailEnc: string;
   readonly passwordEnc: string;
   readonly clientTokenEnc: string;
+  readonly clientBinding?: { readonly hubClientId: string; readonly identityRevision: number };
 }
 export interface SourceCredentialPort {
   find(personaId: string, credentialId: string): Promise<SourceCredential | null>;

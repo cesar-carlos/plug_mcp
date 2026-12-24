@@ -2,6 +2,17 @@ import type { AppConfig } from "./env.js";
 
 /** A test destination uses production protections; local fixtures keep their own settings. */
 export function assertPersonaDeployment(config: AppConfig): void {
+  if (
+    (config.PERSONA_V2_MANAGEMENT_PREPARE ||
+      Object.keys(config.PERSONA_V2_MANAGEMENT_OAUTH_CLIENTS).length) &&
+    !config.PERSONA_V2_MANAGEMENT_OWNER_READS
+  )
+    throw new Error("Preparação e OAuth administrativo exigem leituras do proprietário.");
+  if (config.PERSONA_V2_MANAGEMENT_OWNER_READS && !config.PERSONA_V2_MANAGEMENT_WEB)
+    throw new Error("Leitura delegada exige gestão web.");
+  if (config.PERSONA_V2_MANAGEMENT_WEB && config.PERSONA_V2_DEPLOYMENT === "clients") {
+    throw new Error("Gestão web ainda não homologada para clientes.");
+  }
   if (config.PERSONA_V2_DEPLOYMENT === "local") {
     if (config.NODE_ENV === "production") {
       throw new Error(

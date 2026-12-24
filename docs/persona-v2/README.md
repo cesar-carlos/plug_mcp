@@ -1,5 +1,9 @@
 # Persona-v2 — estado da refatoração
 
+Para manutenção, consulte a [ficha da funcionalidade](../implementacao/README.md)
+ou o [módulo de gestão do Hub](../features/gestao-plug-server/README.md).
+Este documento resume o estado da v2.
+
 As rodadas locais e publicações remotas estão no [índice de evidências](validation.md).
 A [rodada de observabilidade](validation/2026-11-08-observability.md) separa os
 testes isolados da conferência do servidor e worker após o deploy. A
@@ -55,21 +59,22 @@ Avaliação separada da IA: [contrato e execução do avaliador v2](consumer-eva
 
 ## Implementado em desenvolvimento
 
-| Área                     | Alcance entregue e contrato                                                                                                                                           |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Persona, fontes e tokens | Criação sem fonte, múltiplas bases, ciclo explícito, credenciais, concessões e administração delegada limitada. [Onboarding](onboarding.md).                          |
-| Conhecimento             | Inspeção, compatibilidade, padrões/perfis, curadoria, busca/grafo, feedback e revisão temporal. [Conhecimento compartilhado](shared-knowledge.md).                    |
-| Biblioteca editorial     | Templates, datasets, sementes SQL por consulta ou importação direta e DDL declarativo, sem executar arquivos ou herdar aprovação. [Biblioteca](knowledge-library.md). |
-| Treinamento e publicação | Rascunhos, casos/relatórios, preview/hash/CAS, prazo humano e publicação imutável. [Catálogo](catalog.md).                                                            |
-| Consultas e cruzamentos  | Fontes explícitas, campos/finalidades, limites redutíveis, combinação tipada e proveniência. [Consultas](source-queries.md), [cruzamentos](federation.md).            |
-| Operações SQL            | Preparação, aprovação, journal, execução transacional e conciliação sem reenvio incerto. [Operações](sql-operations.md).                                              |
-| Integrações              | Cadastro/gestão, descoberta MCP, importação OpenAPI, contratos publicados, consulta, ações e conciliação. [Integrações](external-integrations.md).                    |
-| Conexões                 | Bearer, OAuth próprio, setups temporários e pacote privado validado localmente. [OAuth](oauth.md), [plugin](plugin.md).                                               |
-| Console                  | Editores dos quatro tipos de skill, casos, publicação, preparações, execução autorizada, diagnóstico e histórico. [Console](console.md).                              |
-| Cache e anexos           | Cache/singleflight isolados, Redis, anexos JSON/binários cifrados e revalidação. [Cache](query-cache.md), [anexos](attachments.md).                                   |
-| Relatórios PDF           | Geração assíncrona opcional com contrato e concessão próprios. Download no ChatGPT ainda sem comprovação. [Relatórios PDF](pdf-reports.md).                           |
-| Manutenção               | Worker, leases, revisão, temporários, retenção, rotação de chaves e outbox. [Worker](review-worker.md), [cofre](vault-rotation.md), [outbox](outbox.md).              |
-| Distribuição             | Imagem candidata, migrations explícitas, reset restrito e verificações de evidência. [Candidata](candidate-distribution.md), [liberação](release-evidence.md).        |
+| Área                     | Alcance entregue e contrato                                                                                                                                                                                  |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Persona, fontes e tokens | Criação sem fonte, múltiplas bases, ciclo explícito, credenciais, concessões e administração delegada limitada. [Onboarding](onboarding.md).                                                                 |
+| Conhecimento             | Inspeção, compatibilidade, padrões/perfis, curadoria, busca/grafo, feedback e revisão temporal. [Conhecimento compartilhado](shared-knowledge.md).                                                           |
+| Biblioteca editorial     | Templates, datasets, sementes SQL por consulta ou importação direta e DDL declarativo, sem executar arquivos ou herdar aprovação. [Biblioteca](knowledge-library.md).                                        |
+| Treinamento e publicação | Rascunhos, casos/relatórios, preview/hash/CAS, prazo humano e publicação imutável. [Catálogo](catalog.md).                                                                                                   |
+| Consultas e cruzamentos  | Fontes explícitas, campos/finalidades, limites redutíveis, combinação tipada e proveniência. [Consultas](source-queries.md), [cruzamentos](federation.md).                                                   |
+| Operações SQL            | Preparação, aprovação, journal, execução transacional e conciliação sem reenvio incerto. [Operações](sql-operations.md).                                                                                     |
+| Gestão do plug_server    | Integração local por perfil e por token, com configuração própria. [Recursos por módulo](../features/gestao-plug-server/README.md) e [pendências de validação](../features/gestao-plug-server/progresso.md). |
+| Integrações              | Cadastro/gestão, descoberta MCP, importação OpenAPI, contratos publicados, consulta, ações e conciliação. [Integrações](external-integrations.md).                                                           |
+| Conexões                 | Bearer, OAuth próprio, setups temporários e pacote privado validado localmente. [OAuth](oauth.md), [plugin](plugin.md).                                                                                      |
+| Console                  | Editores dos quatro tipos de skill, casos, publicação, preparações, execução autorizada, diagnóstico e histórico. [Console](console.md).                                                                     |
+| Cache e anexos           | Cache/singleflight isolados, Redis, anexos JSON/binários cifrados e revalidação. [Cache](query-cache.md), [anexos](attachments.md).                                                                          |
+| Relatórios PDF           | Geração assíncrona opcional com contrato e concessão próprios. Download no ChatGPT ainda sem comprovação. [Relatórios PDF](pdf-reports.md).                                                                  |
+| Manutenção               | Worker, leases, revisão, temporários, retenção, rotação de chaves e outbox. [Worker](review-worker.md), [cofre](vault-rotation.md), [outbox](outbox.md).                                                     |
+| Distribuição             | Imagem candidata, migrations explícitas, reset restrito e verificações de evidência. [Candidata](candidate-distribution.md), [liberação](release-evidence.md).                                               |
 
 Essas capacidades têm limites documentados. Jornadas administrativas restantes,
 matriz ampliada, instalação real e aceite final continuam no plano restante.

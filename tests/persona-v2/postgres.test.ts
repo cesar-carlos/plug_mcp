@@ -309,6 +309,9 @@ describe("baseline persona-v2 e administração em PostgreSQL real", () => {
       { filename: "0055_oauth_profile_context.sql" },
       { filename: "0056_pdf_report_jobs.sql" },
       { filename: "0057_pdf_persona_metadata_quota.sql" },
+      { filename: "0058_gestao_stage2.sql" },
+      { filename: "0059_gestao_stage3.sql" },
+      { filename: "0060_gestao_action.sql" },
     ]);
     await expect(applyMigrations({ databaseUrl: urlFor(freshName) })).rejects.toThrow(
       "Runner legado recusado",

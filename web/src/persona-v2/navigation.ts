@@ -1,4 +1,5 @@
 import { createRouter, createWebHashHistory } from "vue-router";
+import type { LoginProfile } from "./gestao/types";
 
 export const consoleAreas = [
   { id: "personas", label: "Personas" },
@@ -12,8 +13,15 @@ export const consoleAreas = [
   { id: "history", label: "Histórico" },
   { id: "integrations", label: "Integrações" },
   { id: "catalog", label: "Catálogo compartilhado" },
+  { id: "accounts", label: "Minhas contas" },
+  { id: "agents", label: "Agentes e solicitações" },
+  { id: "inbox", label: "Solicitações" },
+  { id: "gestao-profile", label: "Meu perfil" },
 ] as const;
 export type ConsoleArea = (typeof consoleAreas)[number]["id"];
+export const publicConsoleRoutes = ["public-review"] as const;
+export type PublicConsoleRoute = (typeof publicConsoleRoutes)[number];
+
 export const consoleGroups: readonly { label: string; areas: readonly ConsoleArea[] }[] = [
   { label: "Início", areas: ["personas", "overview"] },
   { label: "Configuração", areas: ["sources", "integrations"] },
@@ -21,6 +29,33 @@ export const consoleGroups: readonly { label: string; areas: readonly ConsoleAre
   { label: "Acesso", areas: ["tokens"] },
   { label: "Uso", areas: ["queries", "operations", "history"] },
 ];
+
+export const clientGestaoGroups: readonly { label: string; areas: readonly ConsoleArea[] }[] = [
+  { label: "Conta", areas: ["accounts", "agents", "gestao-profile"] },
+];
+
+export const managementGroups: readonly { label: string; areas: readonly ConsoleArea[] }[] = [
+  { label: "Gestão", areas: ["inbox", "tokens", "gestao-profile"] },
+];
+
+export function navigationGroupsFor(
+  profile: LoginProfile | null,
+  ownerTokens = false,
+): readonly { label: string; areas: readonly ConsoleArea[] }[] {
+  if (profile === "management") {
+    return ownerTokens
+      ? managementGroups
+      : managementGroups.map((group) => ({
+          ...group,
+          areas: group.areas.filter((area) => area !== "tokens"),
+        }));
+  }
+  if (profile === "client") {
+    return [...clientGestaoGroups, ...consoleGroups];
+  }
+  return consoleGroups;
+}
+
 export const router = createRouter({
   history: createWebHashHistory(),
   routes: [
@@ -30,6 +65,11 @@ export const router = createRouter({
       name: id,
       component: { render: () => null },
     })),
+    {
+      path: "/revisao-acesso",
+      name: "public-review",
+      component: { render: () => null },
+    },
     { path: "/:pathMatch(.*)*", redirect: "/personas" },
   ],
 });

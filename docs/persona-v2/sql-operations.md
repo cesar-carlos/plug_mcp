@@ -6,7 +6,7 @@ a habilitação explícita de escrita no agente e a aprovação Client aplicáve
 O aceite integral para clientes continua pendente. A matriz ODBC de quatro
 motores é histórica. O escopo atual cobre PostgreSQL, SQL Server e SQL Anywhere.
 Consulte as [evidências](validation.md). Nunca substituir o contrato de operações
-por `sql.executeBatch`.
+por chamadas genéricas de lote.
 
 A [tela de operações](console.md#revisão-de-operações) oferece listagem limitada
 por cursor, revisão das etapas/parâmetros e aprovação humana do conteúdo exato.
@@ -295,6 +295,50 @@ da revalidação de entrega. `obter_operacao` consulta o journal quando o result
 local é desconhecido e pode registrar conclusão/rollback comprovados, sem novo
 execute. Sem prova, conserva o estado desconhecido. Conciliação por chave de
 negócio quando o próprio journal não resolve ainda está pendente.
+
+## Preencher uma inserção fixa por JSON
+
+Em **Preparar operação SQL**, carregue as operações concedidas ao token e
+escolha a publicação. **Importar parâmetros de inserção por JSON** aparece
+para contratos de parâmetros fixos com aprovação humana obrigatória e
+inserções de uma linha por etapa. As etapas precisam usar somente parâmetros
+de entrada ou o marcador da operação. O número de etapas vem da publicação.
+A importação só preenche o formulário e nunca executa comandos.
+
+### Transporte protegido de lotes
+
+Com aprovação humana registrada e negociação `sqlOperations.protectedBatch=1`,
+o MCP seleciona `sql.bulkInsert` para planos só de inserção e `sql.executeBatch`
+para outros planos com várias etapas. Ambos transportam uma única operação
+com `protectedOperation: 1`, `contractVersion: 1`, identidade da fonte,
+etapas ordenadas e a mesma expectativa estrutural treinada. O agente usa o
+executor transacional de operações, com a mesma autorização, limites,
+identidade de operação, fingerprint e registro persistente. Não há caminho
+BCP ou paralelo. A escolha ocorre antes do envio. Operações sem essa
+negociação ou sem aprovação humana obrigatória conservam a rota original
+`sql.operation.execute` e suas próprias exigências de autorização.
+
+A confirmação perdida exige `sql.operation.get` com a mesma referência.
+Cancelamento usa `sql.operation.cancel`. Nunca trocar a rota após erro,
+dividir o lote ou repetir uma escrita de resultado incerto. A confirmação
+de rollback depende do executor. O protocolo não garante atomicidade de
+efeitos externos à transação do banco.
+
+O navegador lê um arquivo JSON UTF-8 de até 64 KiB. Informe um objeto plano,
+com todos os nomes exatos, sem duplicatas ou campos adicionais. Use texto
+para inteiros, decimais, datas e UUIDs, booleanos JSON e nulo apenas quando
+permitido. Por exemplo, para dois parâmetros chamados `id` e `amount`,
+o conteúdo local seria `{"id":"123","amount":"45.90"}`. Confira os valores
+preenchidos. A escolha do arquivo não envia seus bytes, prepara ou executa
+a operação. A confirmação de preparação envia os parâmetros tipados pelo
+fluxo normal. A aprovação humana do Client permanece separada.
+
+Pela IA, confira a publicação e os tipos em `obter_skill`. Use
+`preparar_operacao` com o `publicationId` concedido e `input` no contrato
+tipado. Para o mesmo exemplo, o campo `input` recebe
+`{"id":{"type":"integer","value":"123"},"amount":{"type":"decimal","value":"45.90"}}`.
+Solicite a revisão do Client. Não execute em sequência, repita após perda de
+resposta ou decomponha um lote solicitado em várias preparações.
 
 ## Preparação e aprovação
 

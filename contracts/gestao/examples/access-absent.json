@@ -1,0 +1,14 @@
+{
+  "id": "access-absent",
+  "description": "Par Client-agente sem pedido e sem vínculo atual.",
+  "pedido": null,
+  "comprovante": {
+    "attemptId": "66666666-6666-4666-8666-666666666601",
+    "requestId": null,
+    "revision": null,
+    "estado": "absent",
+    "nextAction": "solicitar",
+    "supportId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3"
+  },
+  "error": null
+}

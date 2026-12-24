@@ -27,6 +27,7 @@ jobs:
       - run: npm ci
       - run: npm run node:check
       - run: npm run docs:check
+      - run: npm run management:check
       - run: npm run training:check:persona-v2
       - name: Documentation checker lint
         run: npx eslint scripts/check-docs.ts scripts/docs tests/unit/docs-check.test.ts
@@ -113,7 +114,7 @@ jobs:
       - run: npm run release:check
       - run: npx playwright install --only-shell chromium
       - name: Console browser regressions
-        run: npx playwright test --config playwright.console.config.ts
+        run: npx playwright test --config tests/config/playwright.console.config.ts
       - run: npm audit --omit=dev --audit-level=high
   native-musl:
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
@@ -355,6 +356,8 @@ jobs:
       PLUG_SERVER_ROOT: ${{ github.workspace }}/plug_server_contract
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - name: Checkout plug_server contract
         uses: actions/checkout@v7
         with:
@@ -384,6 +387,19 @@ jobs:
         env:
           CI: "true"
           NODE_ENV: test
+      - name: Rehearse management expansion and rollback on the prepared server
+        if: hashFiles('migrations/persona-v2/0061_*.sql') == ''
+        env:
+          NODE_ENV: test
+          PERSONA_V2_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/se7e_persona_v2_test
+        run: |
+          set -euo pipefail
+          npm run management:prepare -- gestao-prepare-0057
+          prepared="../plug_worktrees/$(basename "$PWD")/gestao-prepare-0057"
+          npm ci --prefix "$prepared" --include=dev
+          npm run build --prefix "$prepared"
+          npm run build
+          npm run management:rehearse -- "$prepared"
       - name: Persona-v2 baseline and administrative isolation
         run: npm run test:persona-v2:postgres
         env:
@@ -456,12 +472,12 @@ jobs:
         run: npx playwright install --with-deps --only-shell chromium
       - name: Console browser regressions
         if: matrix.suite == 'browser'
-        run: npx playwright test --config playwright.console.config.ts
+        run: npx playwright test --config tests/config/playwright.console.config.ts
       - name: Persona-v2 UI
         if: matrix.suite == 'browser-v2'
-        run: npx playwright test --config playwright.persona-ui.config.ts
+        run: npx playwright test --config tests/config/playwright.persona-ui.config.ts
       - name: Persona-v2 onboarding with two dedicated PostgreSQL sources
-        run: npx playwright test --config playwright.persona-v2.config.ts --fully-parallel --workers=1 --shard=${{ matrix.shard }}
+        run: npx playwright test --config tests/config/playwright.persona-v2.config.ts --fully-parallel --workers=1 --shard=${{ matrix.shard }}
         env:
           NODE_ENV: test
           PERSONA_V2_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/se7e_persona_v2_test

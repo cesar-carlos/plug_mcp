@@ -706,7 +706,7 @@ subir bancos ou usar DLL de ODBC:
 
 ```powershell
 & scripts/with-project-node.ps1 node node_modules/vitest/vitest.mjs run `
-  --config vitest.persona-manual.config.ts `
+  --config tests/config/vitest.persona-manual.config.ts `
   tests/homologation/manual-fixture-access.test.ts
 ```
 
