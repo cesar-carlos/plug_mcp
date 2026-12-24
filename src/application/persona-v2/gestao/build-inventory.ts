@@ -12,6 +12,7 @@ import {
   GESTAO_ANALYSIS_MCP,
   GESTAO_ANALYSIS_PUBLIC_OPENAPI_SHA256,
   GESTAO_EXECUTION_PIN,
+  GESTAO_PUBLIC_OPENAPI_SHA256,
   HUB_MANAGEMENT_REF,
   HUB_MANAGEMENT_REF_STATUS,
 } from "./refs.js";
@@ -50,7 +51,7 @@ export function checkPublicManagementSpec(
   http: readonly GestaoOperacaoHttp[],
 ): string {
   const digest = createHash("sha256").update(bytes).digest("hex");
-  if (digest !== GESTAO_ANALYSIS_PUBLIC_OPENAPI_SHA256)
+  if (digest !== GESTAO_PUBLIC_OPENAPI_SHA256)
     throw new Error("Public OpenAPI differs from the reviewed SHA-256.");
   const paths = asRecord(asRecord(JSON.parse(bytes.toString("utf8"))).paths);
   const operations = Object.entries(paths).flatMap(([path, item]) =>

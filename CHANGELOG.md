@@ -13,6 +13,7 @@ Itens novos entram em **Unreleased**. Só promove para uma versão quando houver
 
 ### Gestão do plug_server
 
+- O verificador da API pública confere o documento do Hub `e2ec985` e preserva a referência histórica no inventário de gestão.
 - F07 exige a conferência da definição pelo agente no disparo. F08 seleciona transporte protegido para inserções e lotes aprovados pelo Client, com negociação, identidade e journal compartilhado com as operações SQL.
 
 - F07 permite à IA listar definições concedidas por conta e solicitar revisão. A execução permanece com o Client. A homologação isolada verifica catálogo, mensagens e continuidade da captura.

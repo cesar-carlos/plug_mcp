@@ -23,8 +23,10 @@ import {
 import { GESTAO_EXAMPLE_FILES } from "../../../src/application/persona-v2/gestao/examples.js";
 import { gestaoExampleSchemas } from "../../../src/application/persona-v2/gestao/schemas.js";
 import {
+  GESTAO_ANALYSIS_PUBLIC_OPENAPI_SHA256,
   GESTAO_EXECUTION_PIN,
   GESTAO_HUB_PROJECTION_FILE,
+  GESTAO_PUBLIC_OPENAPI_SHA256,
   HUB_MANAGEMENT_REF,
 } from "../../../src/application/persona-v2/gestao/refs.js";
 import { HUB_CONTRACT_REF } from "../../../src/application/use-cases/shared/treinamento-base.js";
@@ -58,6 +60,24 @@ describe("V01 inventário de gestão", () => {
       unlinkSync(file);
       rmdirSync(contracts);
       rmdirSync(dir);
+    }
+  });
+
+  it("separa a especificação pública atual da análise histórica e verifica o arquivo indicado", () => {
+    const sources = loadInventorySources(root);
+    expect(GESTAO_PUBLIC_OPENAPI_SHA256).not.toBe(GESTAO_ANALYSIS_PUBLIC_OPENAPI_SHA256);
+    const inventory = buildInventory(sources);
+    expect(inventory.analysis.publicOpenApiSha256).toBe(GESTAO_ANALYSIS_PUBLIC_OPENAPI_SHA256);
+    expect(
+      readFileSync(resolve(root, "docs/features/gestao-plug-server/progresso.md"), "utf8"),
+    ).toContain(GESTAO_PUBLIC_OPENAPI_SHA256);
+    const file = process.env.PLUG_SERVER_PUBLIC_OPENAPI_FILE;
+    if (file !== undefined) {
+      const bytes = readFileSync(file);
+      expect(checkPublicManagementSpec(bytes, inventory.http)).toBe(GESTAO_PUBLIC_OPENAPI_SHA256);
+      expect(() =>
+        checkPublicManagementSpec(Buffer.concat([bytes, Buffer.from(" ")]), inventory.http),
+      ).toThrow(/SHA-256/);
     }
   });
 

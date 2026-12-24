@@ -4,7 +4,7 @@
 
 ## Consolidação local de 24 de dezembro de 2026
 
-As contribuições de 25 worktrees do MCP e 16 do Hub foram reunidas nos diretórios principais. As árvores originais permanecem disponíveis. O [quadro anterior](historico-2026-12-22.md#quadro) preserva o estado antes da integração. A integração ainda não tem aceite integral nem publicação.
+As contribuições de 25 worktrees do MCP e 16 do Hub foram reunidas nos diretórios principais. O [quadro anterior](historico-2026-12-22.md#quadro) preserva o estado antes da integração. A [ativação no servidor de teste](#ativação-no-servidor-de-teste) continua separada do aceite integral para clientes.
 
 | Área                           | Evidência disponível                                                                                                                                                                                                  | O que falta para liberar                                                                                                                                             |
 | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -54,11 +54,23 @@ nos três motores.
 
 ### Conferência pública de 24 de dezembro de 2026
 
-A [especificação pública](https://plug-server.se7esistemassinop.com.br/docs.json) manteve os bytes da análise de 22 de dezembro. O SHA-256 obtido foi `71a5f38f3e92ef5e551ecf814c93f1de9a1f01033eb313706f3014fbe82e2237`. Os 77 pares de método e caminho coincidiram com o inventário. A propriedade de caminho `parameters` não conta como operação.
+Antes da troca, a [especificação pública](https://plug-server.se7esistemassinop.com.br/docs.json) manteve o SHA-256 da análise de 22 de dezembro, `71a5f38f3e92ef5e551ecf814c93f1de9a1f01033eb313706f3014fbe82e2237`. Esse valor continua no inventário histórico.
+
+Com o Hub `e2ec985370deab6e5869efaff802450036e354f9`, o verificador exige o SHA-256 público `7f60e2efd073133e1e972aee9d69afc1d0a21bdc1d460ba207b083f3c2b1ddcd`. Os 77 pares de método e caminho foram preservados. A revisão adicionou o parâmetro opcional `scope` nas leituras de agentes e catálogo, descreveu os contratos protegidos de inserção e lote e atualizou descrições. A propriedade de caminho `parameters` não conta como operação. As rotas opcionais de concessão H03 exigem verificação separada.
 
 Antes das guardas F07 e F08, o arquivo de gestão do checkout local do Hub coincidiu com a projeção congelada no MCP, com SHA-256 `a4e5010de0116d98d848c1d924631ad032730d8b3866604458f4a51f4240e3f0`. O aviso `public_openapi_sha_not_reproduced` continua aplicável ao OpenAPI gerado no checkout, que tem serialização ou conteúdo diferente do documento público. A correspondência de métodos e caminhos não valida o comportamento das operações nem substitui uma revisão publicada.
 
 Para repetir a verificação, salve os bytes de `docs.json` sem reformatar, indique o arquivo em `PLUG_SERVER_PUBLIC_OPENAPI_FILE` e o diretório do Hub em `PLUG_SERVER_MANAGEMENT_CHECKOUT`. Execute `npm run management:check`. A conferência usa arquivos locais. Um checkout explícito sem contrato ou com projeção diferente interrompe o comando. Sem as duas variáveis, o comando padrão continua verificando o inventário congelado, sem consultar a rede.
+
+### Ativação no servidor de teste
+
+Em 24 de dezembro, o MCP `616fd02` no destino DV2-017 em modo production passou a usar o Hub `e2ec985`. O console oferece Cliente e Gestão do servidor. A emissão de tokens administrativos e a preparação de decisões estão habilitadas. A decisão exige confirmação humana. O OAuth administrativo aguarda cadastro explícito de aplicativo e retorno HTTPS.
+
+O backup do Hub foi restaurado em ambiente isolado e as duas fases da migração foram ensaiadas nessa cópia. No serviço ativo, a versão intermediária recebeu tráfego entre a expansão e a retirada do índice antigo. O esquema final foi conferido. Após essa etapa, o escritor original `2ec5682` é incompatível. Preserve as concessões emitidas e use uma versão compatível para correções.
+
+A prontidão HTTP permaneceu positiva nas amostras. Durante as duas reconexões houve seis e três respostas 503 em `/api/v1/agents/commands`. Streaming exige que o comando alcance a instância à qual o agente está conectado. Os comandos posteriores voltaram a responder 200. Em trocas futuras, acompanhe também essa rota e as conexões dos agentes. Não repita comandos em caso de resultado incerto.
+
+As rotas de gestão do Hub responderam 401 sem autenticação na origem permitida e 403 para origens não autorizadas. O console foi verificado em navegador sem autenticar contas reais. Os fluxos autenticados foram exercitados com dados isolados.
 
 ### Atualização e compatibilidade
 
