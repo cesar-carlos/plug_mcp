@@ -59,8 +59,12 @@ export async function changePush(
   };
   check();
   if (!account || !supportsPush()) throw new Error();
-  if (enable && (await Notification.requestPermission()) !== "granted")
-    return "Permissão de notificações recusada.";
+  if (enable) {
+    const permission = Notification.permission;
+    if (permission === "denied") return "Notificações bloqueadas pelo navegador.";
+    const decision = permission === "default" ? await Notification.requestPermission() : permission;
+    if (decision !== "granted") return "Permissão de notificações recusada.";
+  }
   const scope = "/app/notificacoes/" + (await digest(account)) + "/";
   const path = "/api/admin/dispositivos/";
   check();

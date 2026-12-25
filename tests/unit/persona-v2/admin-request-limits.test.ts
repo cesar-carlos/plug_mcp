@@ -4,9 +4,12 @@ import { describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { createPersonaAdministrationApp } from "../../../src/infrastructure/http/persona-v2-admin.js";
 import type { PersonaAdministration } from "../../../src/application/persona-v2/administration.js";
+import type { PersonaTemporarySetups } from "../../../src/application/persona-v2/setup.js";
 import { NodeCryptoAdapter } from "../../../src/infrastructure/crypto/node-crypto.adapter.js";
 import {
   ADMIN_JSON_BYTES,
+  SETUP_FORM_BYTES,
+  SETUP_FORM_TOO_LARGE,
   TOKEN_JSON_BYTES,
   UPLOAD_BYTES,
   adminBodyLimitBytes,
@@ -31,6 +34,7 @@ const body = { name: "Teste sintético", expiresAt: null, permissions, delegatio
 
 function fixture() {
   const logger = new SilentTestLogger();
+  const setups = { complete: vi.fn().mockResolvedValue({ sourceId: randomUUID() }) };
   const administration = {
     login: vi
       .fn()
@@ -41,6 +45,7 @@ function fixture() {
   const app = createPersonaAdministrationApp({
     logger,
     administration: administration as unknown as PersonaAdministration,
+    setups: setups as unknown as PersonaTemporarySetups,
     crypto: new NodeCryptoAdapter("a".repeat(64)),
     publicBaseUrl: "http://localhost",
     ready: async () => true,
@@ -55,10 +60,34 @@ function fixture() {
     expect(response.status).toBe(200);
     return (response.body as { csrfToken: string }).csrfToken;
   }
-  return { administration, agent, login, logger };
+  return { administration, agent, login, logger, setups };
 }
 
 describe("limites HTTP por rota da etapa M02", () => {
+  it.each([0, 1])("aplica o teto do formulário de setup em bytes no limite + %i", async (extra) => {
+    const { agent, setups, logger } = fixture();
+    const path = "/app/setup/synthetic-code";
+    const fields =
+      "csrf=synthetic&ownerEmail=test%40example.com&ownerPassword=private-marker&data=";
+    const payload = fields + "a".repeat(SETUP_FORM_BYTES - Buffer.byteLength(fields) + extra);
+    expect(adminBodyLimitBytes(path, "POST")).toBe(24 * 1024);
+    const response = await agent
+      .post(path)
+      .set("Host", "localhost")
+      .set("Origin", "http://localhost")
+      .type("form")
+      .send(payload);
+    expect(response.status).toBe(extra ? 413 : 200);
+    expect(setups.complete).toHaveBeenCalledTimes(extra ? 0 : 1);
+    if (extra) {
+      expect(response.body).toMatchObject({
+        error: { code: "REQUEST_TOO_LARGE", message: SETUP_FORM_TOO_LARGE },
+      });
+    }
+    expect(response.text).not.toContain("private-marker");
+    expect(JSON.stringify(logger.warnings)).not.toContain("private-marker");
+  });
+
   it("não amplia o teto JSON comum ao distinguir upload e token", () => {
     expect(ADMIN_JSON_BYTES).toBe(64 * 1024);
     expect(adminBodyLimitBytes("/api/gestao/login", "POST")).toBe(ADMIN_JSON_BYTES);

@@ -3,7 +3,7 @@ import { changePush } from "./browser-push";
 import type { GestaoJson } from "./adapter";
 afterEach(() => vi.unstubAllGlobals());
 
-function setup() {
+function setup(initialPermission: NotificationPermission = "default") {
   const permission = vi.fn().mockResolvedValue("granted");
   const subscribe = vi.fn();
   const unsubscribe = vi.fn().mockResolvedValue(true);
@@ -30,7 +30,7 @@ function setup() {
     serviceWorker: {},
     PushManager: {},
   });
-  vi.stubGlobal("Notification", { requestPermission: permission });
+  vi.stubGlobal("Notification", { permission: initialPermission, requestPermission: permission });
   vi.stubGlobal("navigator", {
     onLine: true,
     serviceWorker: { register, getRegistration: vi.fn().mockResolvedValue(userAgent) },
@@ -44,9 +44,29 @@ describe("Notificações no navegador", () => {
     const { permission, register, api } = setup();
     permission.mockResolvedValueOnce("denied");
     expect(await changePush(api as GestaoJson, "owner", true, () => true)).toContain("recusada");
+    expect(permission).toHaveBeenCalledOnce();
     await expect(changePush(api as GestaoJson, "owner", true, () => false)).rejects.toThrow();
     expect(register).not.toHaveBeenCalled();
     expect(api).not.toHaveBeenCalled();
+  });
+  it("respeita permissão bloqueada sem abrir o diálogo nem iniciar a inscrição", async () => {
+    const { permission, register, api } = setup("denied");
+    expect(await changePush(api as GestaoJson, "owner", true, () => true)).toContain("bloqueadas");
+    expect(permission).not.toHaveBeenCalled();
+    expect(register).not.toHaveBeenCalled();
+    expect(api).not.toHaveBeenCalled();
+  });
+  it("reutiliza a permissão concedida e permite remover a inscrição após bloqueio", async () => {
+    const { permission, api, unsubscribe } = setup("granted");
+    api
+      .mockResolvedValueOnce({ enabled: true, publicKey: "fixture" })
+      .mockResolvedValueOnce({ subscribed: true })
+      .mockResolvedValueOnce({ subscribed: false });
+    await changePush(api as GestaoJson, "owner", true, () => true);
+    vi.stubGlobal("Notification", { permission: "denied", requestPermission: permission });
+    await changePush(api as GestaoJson, "owner", false, () => true);
+    expect(permission).not.toHaveBeenCalled();
+    expect(unsubscribe).toHaveBeenCalledOnce();
   });
   it("isola o escopo por conta e remove somente a inscrição correspondente", async () => {
     const { api, register, unsubscribe } = setup();

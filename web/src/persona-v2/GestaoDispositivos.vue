@@ -47,6 +47,7 @@ async function push(enable: boolean) {
   busy.value = true;
   try {
     status.value = await changePush(props.api, props.account, enable, () => mounted);
+    if (enable && Notification.permission === "denied") available.value = false;
   } catch {
     status.value =
       "Alteração não confirmada. Confira a permissão do navegador. Para interromper os avisos, remova a inscrição.";

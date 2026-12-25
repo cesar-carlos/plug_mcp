@@ -3,6 +3,7 @@ import { z } from "zod";
 import { browserPage, escapeHtml, hiddenField } from "./browser-page.js";
 import { createRateLimiter } from "./rate-limit.js";
 import type { PersonaTemporarySetups } from "../../application/persona-v2/setup.js";
+import { SETUP_FORM_BYTES } from "../../domain/persona-v2/admin-request-limits.js";
 import type { Permissions } from "../../domain/persona-v2/model.js";
 
 const permissionReview = (title: string, p: Permissions): string => {
@@ -78,7 +79,7 @@ if(form) {
   app.use(
     "/app/setup",
     createRateLimiter({ windowMs: 60000, max: 20 }),
-    express.urlencoded({ extended: false, limit: "24kb" }),
+    express.urlencoded({ extended: false, limit: SETUP_FORM_BYTES }),
   );
   app.get(
     "/app/setup/:code",
