@@ -23,9 +23,7 @@ const resolveNomeTabela = (ast: SqlAstSelect, aliasOrName: string | null): strin
   }
   const wanted = aliasOrName.toLowerCase();
   const found = ast.tabelas.find(
-    (tabela) =>
-      tabela.nome.toLowerCase() === wanted ||
-      (tabela.alias !== null && tabela.alias.toLowerCase() === wanted),
+    (tabela) => tabela.nome.toLowerCase() === wanted || tabela.alias?.toLowerCase() === wanted,
   );
   if (!found || found.isCte || found.isSubquery) {
     return null;

@@ -31,4 +31,4 @@ export const presentManagementGrant = (input: {
 };
 
 export const consentGrantsZero = (consent: H03ConsentimentoV1 | null): boolean =>
-  consent !== null && consent.selectedGrantIds.length === 0;
+  consent?.selectedGrantIds.length === 0;

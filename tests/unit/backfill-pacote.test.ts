@@ -10,6 +10,17 @@ import {
 } from "../../src/application/use-cases/shared/backfill-pacote.js";
 
 describe("backfill de pacote", () => {
+  it("resolve o alias do join mesmo quando a primeira tabela não tem alias", () => {
+    const escopo = escopoFromSqlModelo(
+      parseSqlModelo(
+        "SELECT produto.nome, F.valor FROM produto JOIN fatura f ON produto.id = f.produto_id",
+      ),
+    );
+    expect(escopo.colunasPorTabela.produto).toContain("nome");
+    expect(escopo.colunasPorTabela.fatura).toContain("valor");
+    expect(escopo.colunasPorTabela.produto).not.toContain("valor");
+  });
+
   it("reconstrói escopo físico e recusa SQL inválido", () => {
     const ok = reconstruirEscopoOuErro(
       "SELECT p.codprod AS codigo FROM produto p WHERE p.codprod > 0",

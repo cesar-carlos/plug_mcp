@@ -5,7 +5,10 @@ import {
   type ManagementGrantIssueInput,
 } from "../../../src/application/persona-v2/gestao/grant-service.js";
 import { isJwtLike } from "../../../src/application/persona-v2/gestao/grant-proof.js";
-import { presentManagementGrant } from "../../../src/application/persona-v2/gestao/grant-presentation.js";
+import {
+  consentGrantsZero,
+  presentManagementGrant,
+} from "../../../src/application/persona-v2/gestao/grant-presentation.js";
 import type { GestaoPrincipalSnapshot } from "../../../src/domain/ports/gestao-grant.port.js";
 import {
   MemoryGestaoGrantStore,
@@ -252,6 +255,9 @@ describe("T01 ManagementGrantService", () => {
       selectedGrantIds: [],
       grants: [issued.value.grant],
     };
+    expect(consentGrantsZero(null)).toBe(false);
+    expect(consentGrantsZero(consent)).toBe(true);
+    expect(consentGrantsZero({ ...consent, selectedGrantIds: [issued.value.grantId] })).toBe(false);
     const withEmpty = presentManagementGrant({
       proof: issued.value.proof,
       origin: ORIGIN,
