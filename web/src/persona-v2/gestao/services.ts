@@ -1,5 +1,14 @@
 import type { GestaoJson } from "./adapter";
 import type { GestaoSession } from "./types";
+import {
+  checkPreview,
+  directoryQuery,
+  type DirectoryKind,
+  type DirectoryPage,
+  type GlobalChange,
+  type GlobalPreview,
+} from "./global-directory";
+import { globalLabels, validOwnerActions } from "../owner-token-reduction";
 
 export function availableServices(session: GestaoSession | null) {
   if (!session || session.actor.status !== "active" || !session.actor.id) return [];
@@ -14,14 +23,15 @@ export function availableServices(session: GestaoSession | null) {
           "F07",
           "F08",
           "F10",
-          ...(session.actor.role === "admin" ? ["F09"] : []),
+          ...(session.actor.kind === "user" && session.actor.role === "admin" ? ["F09"] : []),
         ];
   return allowed.filter((key) => session.capabilities?.includes(key));
 }
 
+export const validId = (id: string) =>
+  /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(id);
 function requireId(id: string) {
-  if (!/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(id))
-    throw new Error("Identificador inválido.");
+  if (!validId(id)) throw new Error("Identificador inválido.");
   return id;
 }
 
@@ -156,24 +166,38 @@ export function createServices(api: GestaoJson, session: GestaoSession) {
         total: number;
       }>("F09", path + "?" + query.toString());
     },
-    globalPreview(
-      body:
-        { agentId: string } | { userId: string; status: "blocked" | "active" } | { review: string },
-    ) {
-      return read<{
-        ticket: string;
-        expiresAt: string;
-        change: { agentId: string } | { userId: string; status: "blocked" | "active" };
-        impact: { name?: string; status: string; role?: string; links?: number };
-      }>("F09", "/api/gestao/global/previa", body);
+    async globalDirectory(kind: DirectoryKind, page: number, search: string) {
+      if (kind === "devices" && search.trim()) requireId(search.trim());
+      const data = await read<DirectoryPage>("F09", directoryQuery(kind, page, search));
+      if (data.page !== page || data.pageSize !== 20 || data.items.length > 20)
+        throw new Error("Página divergente.");
+      return data;
     },
-    globalConfirm(ticket: string) {
-      return read<{ confirmed: true }>("F09", "/api/gestao/global/confirmar", {
+    async globalPreview(body: GlobalChange | { review: string }) {
+      const data = await read<GlobalPreview>("F09", "/api/gestao/global/previa", body);
+      requireId(data.ticket);
+      return checkPreview(data, body);
+    },
+    async globalConfirm(ticket: string) {
+      const result = await read<{ confirmed: true }>("F09", "/api/gestao/global/confirmar", {
         ticket: requireId(ticket),
         confirmed: true,
       });
+      if (result?.confirmed !== true) throw new Error("Confirmação não comprovada.");
+      return result;
     },
     globalToken(name: string, actions: string[], agentIds: string[], expiresAt: string) {
+      if (
+        !actions.length ||
+        !actions.every((action) => Object.hasOwn(globalLabels, action)) ||
+        !validOwnerActions(actions) ||
+        !agentIds.length ||
+        agentIds.length > 100 ||
+        new Set(agentIds).size !== agentIds.length ||
+        !(Date.parse(expiresAt) > Date.now())
+      )
+        throw new Error("Confira as permissões, os agentes e a validade.");
+      agentIds.forEach(requireId);
       return read<{ bearer: string }>("F09", "/api/gestao/tokens", {
         attemptId: crypto.randomUUID(),
         name,

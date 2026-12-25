@@ -585,7 +585,7 @@ genérico, por si só, não justifica pedir reconexão.
 
 ## Conexão administrativa do proprietário
 
-A conexão independente usa o recurso `/mcp/gestao/chatgpt`, emissor `/oauth/gestao` e escopo `se7e:gestao`. Descoberta em `/.well-known/oauth-protected-resource/mcp/gestao/chatgpt` e `/.well-known/oauth-authorization-server/oauth/gestao`. A lista de aplicativos autorizados é exclusiva desta entrada. Veja a [configuração de gestão](../features/gestao-plug-server/progresso.md#oauth-administrativo).
+A conexão independente usa o recurso `/mcp/gestao/chatgpt`, emissor `/oauth/gestao` e escopo `se7e:gestao`. Descoberta em `/.well-known/oauth-protected-resource/mcp/gestao/chatgpt` e `/.well-known/oauth-authorization-server/oauth/gestao`. A lista de aplicativos autorizados é exclusiva desta entrada. Veja a [configuração de gestão](gestao-oauth.md#configurar-a-instalação) e as [permissões de clientes e vínculos](gestao-oauth.md#autorizar-no-navegador).
 
 No navegador, o proprietário apresenta o token administrativo, confere o aplicativo e escolhe as ações e os agentes. O fluxo usa código de autorização com PKCE S256. O aplicativo não recebe o token manual. O consentimento restringe os agentes e consultas já permitidos. Preparar decisões requer habilitação no servidor, permissão no token e seleção explícita de `listar_solicitacoes_recebidas` e `preparar_decisao_de_acesso`. O link de revisão vence no máximo com o acesso OAuth que o gerou. A confirmação humana revalida o vínculo, a versão e a rodada. O recurso recusa credenciais de persona ou o Bearer manual.
 

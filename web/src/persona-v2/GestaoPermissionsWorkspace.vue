@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { validClientActions, onlyClientRecords } from "./owner-token-reduction";
 import { computed, toRef, watch } from "vue";
 import {
   GESTAO_ACTION_LABELS,
@@ -71,9 +72,10 @@ const validScope = computed(
       state.drafts.some(
         (item) =>
           item.selected &&
-          item.agentIds.length >= 1 &&
+          (item.agentIds.length >= 1 || onlyClientRecords(item.actions)) &&
           item.agentIds.length <= 100 &&
           item.actions.length > 0 &&
+          validClientActions(item.actions) &&
           (!item.actions.includes("preparar_decisao") || item.actions.includes("consultar")),
       )),
 );
@@ -112,12 +114,12 @@ async function rotateAndPresent(): Promise<void> {
     <h3 id="gestao-permissions-title">Permissões de gestão</h3>
     <p>{{ OMITTED_SELECTION_IS_ZERO }}</p>
     <p v-if="readOnly && prepareDecision">
-      Selecione pelo menos uma ação e de 1 a 100 agentes próprios. A IA pode preparar a revisão de
-      um pedido. Só o proprietário pode aprovar ou recusar no navegador.
+      Escolha as ações da IA. Para pedidos e vínculos, selecione de 1 a 100 agentes próprios. Você
+      revisa e confirma cada alteração no navegador.
     </p>
     <p v-else-if="readOnly">
-      Acesso somente para leitura. Escolha pelo menos uma ação e de 1 a 100 agentes próprios. O
-      token não pode aprovar pedidos.
+      Acesso somente para leitura. Escolha uma ação. Para consultar agentes, pedidos ou vínculos,
+      selecione de 1 a 100 agentes próprios. O token não pode aprovar pedidos.
     </p>
     <dl v-else class="source-facts">
       <div v-for="(copy, surface) in PERMISSION_SURFACE_COPY" :key="surface">
@@ -188,6 +190,36 @@ async function rotateAndPresent(): Promise<void> {
             >
               Para preparar decisões, selecione também “Listar solicitações recebidas”.
             </p>
+            <p
+              v-if="
+                readOnly &&
+                draft.actions.some(
+                  (a) => a.includes('cliente') && a !== 'listar_clientes_do_agente',
+                )
+              "
+              class="notice"
+            >
+              As permissões de cadastro valem para todos os seus clientes, inclusive os que não têm
+              vínculo com os agentes selecionados.
+            </p>
+            <p v-if="readOnly && !validClientActions(draft.actions)" class="notice" role="status">
+              <span
+                v-if="
+                  draft.actions.includes('preparar_manutencao_cliente') &&
+                  !draft.actions.includes('consultar_meu_cliente')
+                "
+                >Para preparar alterações de cadastro, selecione também “Consultar cadastro de
+                cliente por ID”.</span
+              >
+              <span
+                v-if="
+                  draft.actions.includes('preparar_revogacao_acesso') &&
+                  !draft.actions.includes('listar_clientes_do_agente')
+                "
+                >Para preparar uma revogação, selecione também “Listar clientes dos agentes
+                selecionados”.</span
+              >
+            </p>
           </fieldset>
           <fieldset
             v-if="offeredAgentIds(offered.find((item) => item.grantId === draft.grantId)).length"
@@ -211,7 +243,9 @@ async function rotateAndPresent(): Promise<void> {
               {{ [client.agentLabel?.(agentId), agentId].filter(Boolean).join(" · ") }}
             </label>
           </fieldset>
-          <p v-else-if="readOnly" role="status">Nenhum agente ativo disponível para esta conta.</p>
+          <p v-else-if="readOnly" role="status">
+            Sem agentes ativos. Você pode autorizar apenas a gestão dos cadastros de clientes.
+          </p>
           <label
             v-if="offered.find((item) => item.grantId === draft.grantId)?.newIds"
             class="check"

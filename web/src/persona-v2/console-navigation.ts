@@ -89,15 +89,18 @@ export function consoleRouteAfterAreaChange(
     personaActive: boolean | undefined;
     profile?: "client" | "management" | null;
     ownerTokens?: boolean;
+    administrator?: boolean;
   },
 ): { name: "personas" | "overview" | "inbox" } | true {
   if (PUBLIC_ROUTES.includes(toName)) {
     return true;
   }
   if (state.logged && state.profile === "management") {
+    if (toName === "gestao-global") return state.administrator ? true : { name: "inbox" };
     if (toName === "tokens" && !state.ownerTokens) return { name: "inbox" };
     return MANAGEMENT_AREAS.includes(toName) ? true : { name: "inbox" };
   }
+  if (state.logged && toName === "gestao-global") return { name: "personas" };
   if (state.logged && !state.personaId && !OPEN_WITHOUT_PERSONA.includes(toName)) {
     return { name: "personas" };
   }

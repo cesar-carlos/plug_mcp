@@ -24,7 +24,9 @@ export function registerOwnerReadTokenRoutes(
   app.get("/api/gestao/tokens", async (req, res) => {
     const id = session(req);
     const actor = await gestao.readGestao(id);
-    res.json({ tokens: await gestao.readAsOwner(id, () => tokens.list(actor)) });
+    res
+      .set("Cache-Control", "no-store")
+      .json({ tokens: await gestao.readAsOwner(id, () => tokens.list(actor, id)) });
   });
   app.post("/api/gestao/tokens", async (req, res) => {
     const id = session(req);

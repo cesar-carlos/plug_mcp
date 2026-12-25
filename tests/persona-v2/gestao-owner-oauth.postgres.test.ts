@@ -3,6 +3,7 @@ import pg from "pg";
 import { expect, it } from "vitest";
 import { GestaoFailure } from "../../src/domain/persona-v2/gestao/erros.js";
 import { createOwnerOAuth } from "../../src/composition/compose-gestao-owner-oauth.js";
+import { ownerClientActions } from "../../src/application/persona-v2/gestao-owner-clients.js";
 import { personaV2TestDatabaseUrl } from "../../src/config/persona-v2-test.js";
 import {
   OwnerReadTokens,
@@ -31,6 +32,8 @@ it("preserva escopo OAuth do proprietário no PostgreSQL após reinício e isola
     const grantId = randomUUID();
     const prepare = "preparar_decisao_de_acesso";
     const inbox = "listar_solicitacoes_recebidas";
+    const allActions = ["listar_meus_agentes", inbox, prepare, ...ownerClientActions];
+    const managedId = randomUUID();
     const reviewInput = { requestId: randomUUID(), expectedRevision: 4 };
     const roundId = randomUUID();
     let targetAgent = agents[1]!;
@@ -45,7 +48,7 @@ it("preserva escopo OAuth do proprietário no PostgreSQL após reinício e isola
           grantId,
           accountRef: opaqueAccountRef("user", actor.userId),
           agentIds: agents,
-          actions: ["consultar", "preparar_decisao"],
+          actions: ["consultar", "preparar_decisao", "consultar_clientes", "consultar_vinculos"],
           clientId: null,
           revision: 1,
           newIds: false,
@@ -53,6 +56,33 @@ it("preserva escopo OAuth do proprietário no PostgreSQL após reinício e isola
         },
       }),
       revoke: async () => undefined,
+      ownerClients: async (ctx, query) => {
+        if (query.kind === "clients" || query.kind === "client") {
+          latestScope = ctx.grant.agentIds;
+          expect(latestScope).toEqual([]);
+          expect(ctx.grant.actions).toEqual(["consultar", "consultar_clientes"]);
+          return {
+            offset: 0,
+            limit: 1,
+            items: [{ clientId: managedId, status: "active", version: "1.420" }],
+          };
+        }
+        expect(ctx.grant.agentIds).toEqual([agents[1]]);
+        expect(ctx.grant.actions).toEqual(["consultar", "consultar_vinculos"]);
+        expect(query).toMatchObject({ kind: "link", clientId: managedId, agentId: agents[1] });
+        return {
+          offset: 0,
+          limit: 1,
+          items: [
+            {
+              clientId: managedId,
+              agentId: agents[1],
+              status: "active",
+              version: "2026-01-01T00:00:00.000Z",
+            },
+          ],
+        };
+      },
       agents: async (ctx) => {
         latestScope = ctx.grant.agentIds;
         if (!active)
@@ -113,7 +143,7 @@ it("preserva escopo OAuth do proprietário no PostgreSQL após reinício e isola
     const { tokenId, bearer } = await ownerReads.issue(actor, "fixture", {
       attemptId: randomUUID(),
       name: "Gestão",
-      actions: ["listar_meus_agentes", inbox, prepare],
+      actions: allActions,
       agentIds: agents,
       expiresAt: actor.expiresAt.toISOString(),
     });
@@ -124,7 +154,11 @@ it("preserva escopo OAuth do proprietário no PostgreSQL após reinício e isola
       agentIds: [agents[1]!],
       accountLinkIds: [],
     };
-    const flow = async (actions = selection.actions, secret = bearer) => {
+    const flow = async (
+      actions = selection.actions,
+      secret = bearer,
+      agentIds = selection.agentIds,
+    ) => {
       const start = await oauth.begin({
         ...request,
         response_type: "code",
@@ -150,8 +184,8 @@ it("preserva escopo OAuth do proprietário no PostgreSQL após reinício e isola
       await expect(
         consent({ ...selection, actions: ["preparar_decisao_de_acesso"] }),
       ).rejects.toMatchObject({ code: "access_denied" });
-      const callback = new URL(await consent({ ...selection, actions }));
-      expect(latestScope).toEqual(selection.agentIds);
+      const callback = new URL(await consent({ ...selection, actions, agentIds }));
+      expect(latestScope).toEqual(agentIds);
       return oauth.token({
         ...request,
         grant_type: "authorization_code",
@@ -197,6 +231,55 @@ it("preserva escopo OAuth do proprietário no PostgreSQL após reinício e isola
     await expect(refresh()).rejects.toMatchObject({ code: "invalid_grant" });
     await expect(read(renewed.access_token)).rejects.toThrow();
     const third = await flow();
+    const clientsOnly = await flow(
+      ["consultar_meu_cliente", "preparar_manutencao_cliente"],
+      bearer,
+      [],
+    );
+    const onlyClient = await restart.ownerReads.authorize(
+      clientsOnly.access_token,
+      {
+        name: "preparar_manutencao_cliente",
+        arguments: { clientId: managedId, action: "blocked" },
+      },
+      restart.oauth,
+    );
+    if (!onlyClient.result || !("review" in onlyClient.result))
+      throw Error("revisão de cadastro ausente");
+    await expect(
+      ownerReads.verifyClientReview(actor.userId, onlyClient.result.review, oauth),
+    ).resolves.toMatchObject({
+      change: { clientId: managedId, action: "blocked" },
+      expectedVersion: "1.420",
+    });
+    await expect(read(clientsOnly.access_token)).rejects.toThrow();
+    const linkAccess = await flow(["listar_clientes_do_agente", "preparar_revogacao_acesso"]);
+    const linkChange = {
+      name: "preparar_revogacao_acesso",
+      arguments: { clientId: managedId, agentId: agents[1] },
+    };
+    const useLink = (agentId: string) =>
+      restart.ownerReads.authorize(
+        linkAccess.access_token,
+        { ...linkChange, arguments: { ...linkChange.arguments, agentId } },
+        restart.oauth,
+      );
+    await expect(useLink(agents[0]!)).rejects.toThrow();
+    await expect(
+      restart.ownerReads.authorize(
+        linkAccess.access_token,
+        { name: "consultar_meu_cliente", arguments: { clientId: managedId } },
+        restart.oauth,
+      ),
+    ).rejects.toThrow();
+    const proposal = (await useLink(agents[1]!)).result;
+    if (!proposal || !("review" in proposal)) throw Error("revisão ausente");
+    const verifyLink = () => ownerReads.verifyClientReview(actor.userId, proposal.review, oauth);
+    await expect(verifyLink()).resolves.toMatchObject({
+      change: { ...linkChange.arguments, action: "revoke" },
+    });
+    await oauth.connections(actor, (await oauth.resolve(linkAccess.access_token)).grantId);
+    await expect(verifyLink()).rejects.toThrow();
     const delegated = await flow([inbox, prepare]);
     const tool = { name: prepare, arguments: reviewInput };
     const invoke = (token: string) => restart.ownerReads.authorize(token, tool, restart.oauth);
@@ -266,7 +349,7 @@ it("preserva escopo OAuth do proprietário no PostgreSQL após reinício e isola
         authorizationVersion: 2,
         expiresAt: actor.expiresAt.toISOString(),
         agentIds: agents,
-        actions: ["listar_meus_agentes", inbox, prepare],
+        actions: allActions,
       },
     ]);
     expect((await ownerReads.authorize(rotated.bearer, call)).result).toMatchObject({

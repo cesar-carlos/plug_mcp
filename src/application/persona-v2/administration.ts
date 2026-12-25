@@ -25,6 +25,7 @@ import type { GestaoFonteCadastro, GestaoFonteAttemptView } from "./gestao-fonte
 
 interface SourceRegistration {
   expectedClientId?: string;
+  expectedIdentityHash?: string;
   personaId: string;
   name: string;
   purpose: string;
@@ -235,6 +236,14 @@ export class PersonaAdministration {
       if (replacement) await this.replacementSource(tx, input.personaId, replacement);
     });
     const verified = await s.sourceVerifier.verify(input);
+    if (
+      input.expectedIdentityHash &&
+      (verified.identityHash !== input.expectedIdentityHash ||
+        verified.database !== input.database ||
+        verified.dialect !== input.dialect)
+    ) {
+      throw new PersonaV2Error("STALE_AUTHORIZATION", "A identidade da base mudou após a prévia.");
+    }
     if (
       input.expectedClientId &&
       (verified.active !== true || verified.clientId !== input.expectedClientId)

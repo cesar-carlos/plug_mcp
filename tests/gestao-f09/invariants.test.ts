@@ -71,7 +71,7 @@ describe("F09 invariants", () => {
       resolve("web/src/persona-v2/gestao/ServiceWorkspace.vue"),
       "utf8",
     );
-    expect(workspace).toContain(`<GestaoAdminMetricas v-if="enabled.includes('F09')"`);
+    expect(workspace).toMatch(/<GestaoAdminMetricas\s+v-if="enabled\.includes\('F09'\)"/);
     expect(consoleSource).toContain("<ServiceWorkspace");
     expect(vue).not.toMatch(/prometheus|text\/plain/i);
   });

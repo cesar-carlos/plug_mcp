@@ -16,6 +16,7 @@ export const consoleAreas = [
   { id: "accounts", label: "Minhas contas" },
   { id: "agents", label: "Agentes e solicitações" },
   { id: "inbox", label: "Solicitações" },
+  { id: "gestao-global", label: "Administração global" },
   { id: "gestao-profile", label: "Meu perfil" },
 ] as const;
 export type ConsoleArea = (typeof consoleAreas)[number]["id"];
@@ -41,14 +42,16 @@ export const managementGroups: readonly { label: string; areas: readonly Console
 export function navigationGroupsFor(
   profile: LoginProfile | null,
   ownerTokens = false,
+  administrator = false,
 ): readonly { label: string; areas: readonly ConsoleArea[] }[] {
   if (profile === "management") {
-    return ownerTokens
-      ? managementGroups
-      : managementGroups.map((group) => ({
-          ...group,
-          areas: group.areas.filter((area) => area !== "tokens"),
-        }));
+    return managementGroups.map((group) => ({
+      ...group,
+      areas: group.areas.flatMap((area): ConsoleArea[] => {
+        if (area === "inbox" && administrator) return [area, "gestao-global"];
+        return area === "tokens" && !ownerTokens ? [] : [area];
+      }),
+    }));
   }
   if (profile === "client") {
     return [...clientGestaoGroups, ...consoleGroups];

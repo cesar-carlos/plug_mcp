@@ -1,6 +1,6 @@
 # Gestão do plug_server por tarefa
 
-[Índice do MCP](../../implementacao/README.md) · [Objetivo](../gestao-plug-server.md#decisões-de-produto) · [Estado local e lacunas](progresso.md#consolidação-local-de-24-de-dezembro-de-2026)
+[Índice do MCP](../../implementacao/README.md) · [Objetivo](../gestao-plug-server.md#decisões-de-produto) · [Estado local e lacunas](progresso.md#inventário-administrativo-de-25-de-dezembro-de-2026)
 
 Comece pelo fluxo afetado. A [composição web](../../../src/composition/compose-gestao-web.ts) registra as rotas integradas quando `PERSONA_V2_MANAGEMENT_WEB` está habilitada no ambiente permitido. Os módulos isolados `compose-gestao-fNN` e os testes `test:gestao-fNN` exercitam limites específicos. Confira o caminho integrado antes de concluir que uma função está disponível.
 
@@ -25,7 +25,7 @@ Comece pelo fluxo afetado. A [composição web](../../../src/composition/compose
 - **W01, M02, M03** · [Sessões por perfil](../../../src/application/persona-v2/gestao-web-sessions.ts) · [Pedidos e decisões](../../../src/application/persona-v2/gestao-pedidos.ts) · [Regressão HTTP](../../../tests/unit/persona-v2/gestao-pedidos-http.test.ts). Cookies e CSRF de Client e Gestão são independentes. Abrir link por e-mail nunca decide um pedido.
 - **W02, M04** · [Assistente de base](../../../web/src/persona-v2/gestao/SourceAssistantMount.vue) · [Prévia e confirmação](../../../src/application/persona-v2/gestao-fonte-cadastro.ts) · [Teste de vínculo](../../../tests/unit/persona-v2/gestao-fonte-cadastro.test.ts).
 - **W03, M05, T01** · [Várias contas por token](interfaces.md#permissões-por-token-da-persona) · [Ferramentas da persona](persona-runtime.md) · [Registro MCP](../../../src/infrastructure/mcp/persona-v2-gestao-tools.ts) · [Regressão de autorização](../../../tests/unit/persona-v2/gestao-persona-authorization.test.ts).
-- **M06, T02** · [OAuth administrativo](../../persona-v2/gestao-oauth.md) · [Tools do proprietário](../../persona-v2/gestao-owner-tools.md) · [Implementação](../../../src/application/persona-v2/gestao-owner-tools.ts) · [Teste de OAuth](../../../tests/persona-v2/gestao-owner-oauth.postgres.test.ts). Gestão usa conexão separada. O papel Admin é reconferido em F09.
+- **M06, T02** · [OAuth administrativo](../../persona-v2/gestao-oauth.md) · [Ferramentas do proprietário](../../persona-v2/gestao-owner-tools.md) · [Autorização integrada](../../../src/application/persona-v2/gestao-owner-read-tokens.ts) · [Consentimento pessoal e global](../../../tests/unit/persona-v2/gestao-owner-oauth.test.ts) · [Teste de OAuth](../../../tests/persona-v2/gestao-owner-oauth.postgres.test.ts). Gestão usa conexão separada. O papel Admin é reconferido em F09.
 
 ## Localizar uma pendência
 

@@ -4,7 +4,11 @@
 
 ## Referência conferida
 
-A [especificação pública](https://plug-server.se7esistemassinop.com.br/docs.json) consultada em 22/12/2026 declara OpenAPI 3.0.0, versão de informação `1.0.0`, com **77 operações em 69 caminhos e 11 grupos**. A documentação navegável está no [Swagger do hub](https://plug-server.se7esistemassinop.com.br/docs/). Os caminhos HTTP abaixo são relativos a `/api/v1`. A organização por tarefa reúne grupos diferentes do Swagger. Cada par método e caminho aparece uma vez.
+A [especificação pública](https://plug-server.se7esistemassinop.com.br/docs.json) conferida em 25/12/2026 para a revisão [718910b](https://github.com/cesar-carlos/plug_server/commit/718910b5f8afc55fd58946143b41964061102b7d) declara OpenAPI 3.0.0, versão de informação `1.0.0`, com **84 operações em 76 caminhos e 11 grupos**. A documentação navegável está no [Swagger do hub](https://plug-server.se7esistemassinop.com.br/docs/). Os caminhos HTTP abaixo são relativos a `/api/v1`. A organização por tarefa reúne grupos diferentes do Swagger. Cada par método e caminho aparece uma vez.
+
+A [projeção de gestão](../../../contracts/gestao/hub-management-projection.json) inclui sete operações administrativas novas, H078 a H084. O SHA-256 do documento público é `e2e7bcc3ad36d4f9106be189cf6a4f2e29b77e30d86efecd8e33138110b2b575`. A [conferência V01](interfaces.md#hub) distingue a projeção gerada dos bytes servidos pelo Hub. O recorte de execução e a numeração de H001 a H077 e R001 a R023 permanecem estáveis.
+
+### Análise histórica de 22/12/2026
 
 | Referência de análise                                                                                                                                     | O que foi conferido                                                                                                                                                                           |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -37,6 +41,7 @@ A coluna **REST** indica presença da operação nos dois recortes REST. Em **RP
 | H061 a H063                           | Client responsável na emissão e revogação. H062 valida a prova opaca específica da persona, sem criar sessão.                                                                                                     |
 | H066 e R001 a R023                    | A ponte do hub verifica o principal e o agente. No MCP, comandos de dados e ações de negócio exigem a conta Client, o consumidor e a política apropriados. Diagnóstico de gestão só recebe a projeção autorizada. |
 | H072, H074 a H077                     | A saúde pública não concede acesso administrativo. Para a IA, mostrar somente o diagnóstico autorizado.                                                                                                           |
+| H078 a H084                           | User Admin vigente no Hub. Exigir permissão explícita para a operação, nova leitura de autoridade e confirmação humana no navegador para cada alteração.                                                          |
 
 ## Cliente · Agentes e solicitações
 
@@ -154,6 +159,18 @@ A coluna **REST** indica presença da operação nos dois recortes REST. Em **RP
 | H075 | `GET /health/redis`                                    | Diagnóstico → Redis          | Consultar | Não  | F04    | V16  | Distinguir módulo sem configuração de falha ou circuito aberto e tratar 503.                      |
 | H076 | `GET /health/ready`                                    | Diagnóstico → Prontidão      | Consultar | Não  | F04    | V16  | Indicar se o hub pode atender. Tratar 503 separadamente do ping.                                  |
 | H077 | `GET /health`                                          | Diagnóstico → Estado geral   | Consultar | Não  | F04    | V16  | Exibir estado e horário de verificação sem divulgar detalhes internos indevidos.                  |
+
+## Administração global · Diretório, atividade e decisões
+
+| ID   | Operação                                               | Tela ou ação no MCP               | IA        | REST | Tarefa | Caso | Resultado a provar                                                                                                                   |
+| ---- | ------------------------------------------------------ | --------------------------------- | --------- | ---- | ------ | ---- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| H078 | `GET /admin/activity/audit`                            | Administração → Auditoria         | Consultar | Não  | F09    | V11  | Limitar a consulta a metadados autorizados e omitir o conteúdo dos eventos.                                                          |
+| H079 | `GET /admin/activity/devices`                          | Administração → Dispositivos      | Consultar | Não  | F09    | V11  | Listar inscrições de avisos sem expor endereços de entrega ou chaves.                                                                |
+| H080 | `GET /admin/directory`                                 | Administração → Diretório         | Consultar | Não  | F09    | V11  | Consultar usuários, clientes, agentes e cadastros pendentes. Aplicar o escopo a filtros, páginas e totais.                           |
+| H081 | `POST /admin/activity/devices/{installationId}/revoke` | Administração → Revogar avisos    | Confirmar | Não  | F09    | V11  | Conferir instalação, Client e revisão. Cancelar as entregas pendentes dessa inscrição.                                               |
+| H082 | `POST /admin/agents/{agentId}/reactivate`              | Administração → Reativar agente   | Confirmar | Não  | F09    | V11  | Exigir revisão vigente, titular ativo e agente inativo sem sessão. Não restaurar vínculos revogados.                                 |
+| H083 | `POST /admin/agents/{agentId}/transfer`                | Administração → Transferir agente | Confirmar | Não  | F09    | V11  | Exigir agente inativo sem sessão e novo titular ativo. Informar a revogação de vínculos e a necessidade de recuperação e reativação. |
+| H084 | `POST /admin/registrations/{userId}/decision`          | Administração → Decidir cadastro  | Confirmar | Não  | F09    | V11  | Aprovar ou recusar apenas a pendência vigente. A decisão pelo e-mail e pelo console consome a mesma autorização uma única vez.       |
 
 ## Métodos de H066
 

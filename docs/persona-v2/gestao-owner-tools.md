@@ -3,8 +3,44 @@
 [OAuth](oauth.md) · [Plugin](plugin.md) · [Plano de gestão](../features/gestao-plug-server.md)
 
 Catálogo MCP separado da persona, no recurso `/mcp/gestao` e `/mcp/gestao/chatgpt`
-(`se7e:gestao`). A primeira entrega lista solicitações recebidas e prepara a
-decisão. F01, F02 e F03 acrescentam clientes, vínculos e catálogo do hub.
+(`se7e:gestao`). A [composição integrada](../../src/composition/compose-gestao-web.ts)
+usa [tokens do proprietário](../../src/application/persona-v2/gestao-owner-read-tokens.ts)
+para as três ferramentas de agentes e pedidos, as cinco ferramentas pessoais de
+clientes abaixo e o [catálogo separado do Admin](../features/gestao-plug-server/f09.md).
+As ferramentas disponíveis dependem do token e da seleção OAuth.
+
+## Gestão de clientes e vínculos no console integrado
+
+| Ferramenta                    | Entrada                       | Escopo                                                                                  |
+| ----------------------------- | ----------------------------- | --------------------------------------------------------------------------------------- |
+| `listar_meus_clientes`        | `offset` e `limit` opcionais  | Todos os cadastros sob gestão do proprietário, inclusive pendentes                      |
+| `consultar_meu_cliente`       | `clientId`                    | Um cadastro sob gestão do proprietário                                                  |
+| `listar_clientes_do_agente`   | `agentId`, paginação opcional | Vínculos aprovados de um agente próprio autorizado                                      |
+| `preparar_manutencao_cliente` | `clientId` e `action`         | Exige também `consultar_meu_cliente`. Aceita `approve`, `reject`, `active` ou `blocked` |
+| `preparar_revogacao_acesso`   | `agentId` e `clientId`        | Exige também `listar_clientes_do_agente`. Revoga apenas o par após confirmação          |
+
+Um token dedicado exclusivamente a cadastros admite `agentIds: []`. Para
+outras ações, selecione de um a cem agentes. O acesso ao cadastro abrange os clientes
+do titular independentemente da seleção de agentes. A gestão dos vínculos
+exige o proprietário do agente e a seleção explícita desse agente. A relação
+com um agente pode envolver um cliente cadastrado por outro responsável.
+As leituras retornam IDs e estado. A paginação começa em zero, com 25 itens por
+padrão e limite de 100. O MCP mantém a versão usada para confirmar no servidor.
+
+Emita um novo token para adicionar ações. O Hub precisa reconhecer as concessões
+`consultar_clientes` e `consultar_vinculos` e a leitura
+`GET /management/owner-clients`. A permissão `consultar` sozinha continua
+limitada às operações anteriores. A conexão OAuth pode reduzir a seleção.
+
+Para preparar uma mudança, habilite `PERSONA_V2_MANAGEMENT_PREPARE`. A IA
+entrega ao titular um código cifrado válido por até dez minutos. O titular
+[revisa e confirma](../features/gestao-plug-server/interfaces.md#decisão-assistida)
+no navegador. A preparação não altera o Hub. Depois de uma resposta perdida,
+consulte a situação do cadastro ou do vínculo antes de qualquer nova intenção.
+
+## Histórico do ensaio isolado T02
+
+As seções seguintes descrevem a composição isolada anterior.
 
 P00 não monta as rotas. O compose de produção não liga o hook `t02OwnerTools`.
 O compose isolado I01 (porta 5288) liga o hook, o POST JSON

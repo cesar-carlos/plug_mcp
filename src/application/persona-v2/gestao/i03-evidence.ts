@@ -239,7 +239,8 @@ export const I03_SCENARIOS: readonly GestaoCoverageRow[] = [
     isolatedWorktree: "P00 / gestao-i03",
     skipReason: null,
     closedByI03: false,
-    notes: "Inventário 77 HTTP + 23 RPC. Rotas de gestão não montadas em produção.",
+    notes:
+      "Inventário de 84 operações HTTP em 76 caminhos e 23 métodos RPC. Cada operação exige evidência própria.",
   },
   {
     id: "V02",

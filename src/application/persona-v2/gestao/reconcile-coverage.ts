@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { isDeepStrictEqual } from "node:util";
 import { resolve } from "node:path";
 import type {
   GestaoCoverageCounts,
@@ -16,7 +17,7 @@ import {
   I03_TASK_EVIDENCE,
   i03ReservationsNotClosed,
 } from "./i03-evidence.js";
-import { parseApiMarkdown } from "./parse-api-md.js";
+import { assertInventoryInvariants, parseApiMarkdown } from "./parse-api-md.js";
 import { GESTAO_INVENTORY_FILE } from "./refs.js";
 
 // A module-level assertion cannot establish coverage of an individual operation.
@@ -81,8 +82,12 @@ export const reconcileCoverage = (root: string): GestaoCoverageReport => {
   const markdown = readFileSync(resolve(root, "docs/features/gestao-plug-server/api.md"), "utf8");
   const parsed = parseApiMarkdown(markdown);
   const committed = loadCommittedInventory(root);
-  if (parsed.http.length !== committed.http.length || parsed.rpc.length !== committed.rpc.length) {
-    throw new Error("I03 inventory map and committed JSON disagree on HTTP/RPC counts.");
+  assertInventoryInvariants(parsed);
+  if (
+    !isDeepStrictEqual(parsed.http, committed.http) ||
+    !isDeepStrictEqual(parsed.rpc, committed.rpc)
+  ) {
+    throw new Error("I03 inventory map and committed JSON disagree on HTTP/RPC operations.");
   }
   const rows: GestaoCoverageRow[] = [
     ...parsed.http.map(rowForOperation),

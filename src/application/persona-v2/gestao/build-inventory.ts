@@ -12,6 +12,8 @@ import {
   GESTAO_ANALYSIS_MCP,
   GESTAO_ANALYSIS_PUBLIC_OPENAPI_SHA256,
   GESTAO_EXECUTION_PIN,
+  GESTAO_PUBLIC_OPENAPI_SHA256,
+  HUB_MANAGEMENT_OBSERVED_HEAD,
   HUB_MANAGEMENT_REF,
   HUB_MANAGEMENT_REF_STATUS,
 } from "./refs.js";
@@ -50,7 +52,7 @@ export function checkPublicManagementSpec(
   http: readonly GestaoOperacaoHttp[],
 ): string {
   const digest = createHash("sha256").update(bytes).digest("hex");
-  if (digest !== GESTAO_ANALYSIS_PUBLIC_OPENAPI_SHA256)
+  if (digest !== GESTAO_PUBLIC_OPENAPI_SHA256)
     throw new Error("Public OpenAPI differs from the reviewed SHA-256.");
   const paths = asRecord(asRecord(JSON.parse(bytes.toString("utf8"))).paths);
   const operations = Object.entries(paths).flatMap(([path, item]) =>
@@ -188,7 +190,7 @@ export const buildInventory = (sources: InventorySources): GestaoInventario => {
   ) {
     divergences.push({
       code: "public_openapi_sha_not_reproduced",
-      summary: `Public analysis SHA-256 ${GESTAO_ANALYSIS_PUBLIC_OPENAPI_SHA256}; checkout spec SHA-256 ${sources.checkoutOpenApiSha256}. Same 77/69 surface is compared by operation pair, not by historical bytes.`,
+      summary: `Historical OpenAPI SHA-256 ${GESTAO_ANALYSIS_PUBLIC_OPENAPI_SHA256}. Checkout spec SHA-256 ${sources.checkoutOpenApiSha256}. V01 compares method and path pairs and validates supplied public bytes independently.`,
     });
   }
   divergences.push(...restSimMismatch(parsed.http, sources.restContract));
@@ -212,7 +214,8 @@ export const buildInventory = (sources: InventorySources): GestaoInventario => {
     },
     observed: {
       mcpHead: null,
-      hubHead: null,
+      hubHead: HUB_MANAGEMENT_OBSERVED_HEAD,
+      publicOpenApiSha256: GESTAO_PUBLIC_OPENAPI_SHA256,
       checkoutOpenApiSha256: sources.checkoutOpenApiSha256 ?? null,
       managementRef: HUB_MANAGEMENT_REF,
       managementRefStatus: HUB_MANAGEMENT_REF_STATUS,

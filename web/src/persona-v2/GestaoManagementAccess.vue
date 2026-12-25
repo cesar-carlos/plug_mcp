@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref, watch } from "vue";
+import { nextTick, ref, watch, watchEffect } from "vue";
 import AccessBearerSession from "./AccessBearerSession.vue";
 import AccessTokenTabs from "./AccessTokenTabs.vue";
 import GestaoPermissionsWorkspace from "./GestaoPermissionsWorkspace.vue";
@@ -12,10 +12,13 @@ import type {
 import OwnerOAuthConnections from "./gestao/OwnerOAuthConnections.vue";
 import {
   validOwnerActions,
+  hasDirectoryAccess,
+  onlyClientRecords,
   canReduceToken,
   canRotateToken,
   ownerReadLabel,
   globalLabels,
+  clientLabels,
   validReduction,
 } from "./owner-token-reduction";
 
@@ -27,6 +30,7 @@ const props = defineProps<{
   readOnly?: boolean;
   prepareDecision?: boolean;
   oauth?: boolean;
+  administrator?: boolean;
   api: <T>(url: string, body?: unknown) => Promise<T>;
 }>();
 const emit = defineEmits<{
@@ -35,6 +39,8 @@ const emit = defineEmits<{
   status: [value: string];
 }>();
 
+const extraAction = (key: string) =>
+  Object.hasOwn(globalLabels, key) || Object.hasOwn(clientLabels, key);
 const origin = window.location.origin;
 const tokenTab = ref<AccessTokenTab>("new");
 const secret = ref("");
@@ -47,14 +53,69 @@ const rotation = ref<{ id: string; email: string; password: string; confirmed: b
 const rotationUnconfirmed = ref("");
 const editing = ref<(OwnerTokenSelection & { tokenId: string }) | null>(null);
 const needsRefresh = ref(false);
+const directoryPending = ref("");
+const now = ref(Date.now());
+watchEffect((cleanup) => {
+  if (tokenTab.value !== "list") return;
+  const deadlines = tokens.value
+    .flatMap((token) =>
+      [token.directoryUntil, token.expiresAt].map((date) => (date ? Date.parse(date) : 0)),
+    )
+    .filter((time) => time > now.value);
+  if (!deadlines.length) return;
+  const timer = window.setTimeout(
+    () => {
+      now.value = Date.now();
+    },
+    Math.min(2_147_483_647, Math.max(1, Math.min(...deadlines) - Date.now())),
+  );
+  cleanup(() => window.clearTimeout(timer));
+});
+const authorized = (item: OwnerTokenSummary) =>
+  !!item.directoryUntil && Date.parse(item.directoryUntil) > now.value;
+async function authorizeDirectory(item: OwnerTokenSummary, enabled: boolean) {
+  if (
+    !props.administrator ||
+    !props.readOnly ||
+    props.busy ||
+    editing.value ||
+    pending.value ||
+    rotation.value ||
+    !tokens.value.includes(item) ||
+    !item.authorizationVersion ||
+    (enabled && (!canRotateToken(item) || directoryPending.value !== item.tokenId))
+  )
+    return;
+  directoryPending.value = "";
+  needsRefresh.value = true;
+  tokens.value = [];
+  await props.run(async () => {
+    await props.api<{ directoryUntil: string | null }>(
+      "/api/gestao/tokens/" + encodeURIComponent(item.tokenId) + "/diretorio",
+      {
+        expectedVersion: item.authorizationVersion,
+        enabled,
+      },
+    );
+    await refreshTokens();
+    emit(
+      "status",
+      enabled
+        ? "Consulta administrativa autorizada nesta sessão."
+        : "Autorização administrativa encerrada.",
+    );
+  });
+}
 async function refreshTokens() {
   if (!props.client.listTokens) return;
   needsRefresh.value = true;
   tokens.value = await props.client.listTokens();
+  now.value = Date.now();
   needsRefresh.value = false;
 }
 async function reload() {
   if (props.busy) return;
+  directoryPending.value = "";
   rotation.value = null;
   editing.value = null;
   pending.value = "";
@@ -161,6 +222,7 @@ async function selectTokenTab(
   focus: "tab" | "panel" | "input" = "panel",
 ): Promise<void> {
   tokenTab.value = tab;
+  directoryPending.value = "";
   rotation.value = null;
   pending.value = "";
   editing.value = null;
@@ -186,6 +248,15 @@ async function selectTokenTab(
     <p>
       O proprietário entra sem persona. Autorizar uma conta e emitir um token de gestão são decisões
       distintas. Este token não lista skills, fontes nem SQL.
+    </p>
+    <p v-if="administrator && readOnly" class="field-help">
+      Para criar uma conexão global, abra
+      <RouterLink :to="{ name: 'gestao-global' }">Administração global</RouterLink>. Para autorizar
+      a IA nesta sessão, abra Tokens cadastrados.
+    </p>
+    <p v-else-if="!administrator" class="field-help">
+      As ferramentas globais da IA exigem uma sessão de administrador do Hub.
+      <RouterLink :to="{ name: 'gestao-profile' }">Conferir meu acesso</RouterLink>
     </p>
     <AccessTokenTabs
       :selected="tokenTab"
@@ -254,7 +325,8 @@ async function selectTokenTab(
       tabindex="-1"
     >
       <OwnerOAuthConnections
-        v-if="oauth && tokenTab === 'connections'"
+        v-if="readOnly && tokenTab === 'connections'"
+        :enabled="!!oauth"
         :api="api"
         :run="run"
         :busy="busy"
@@ -320,12 +392,57 @@ async function selectTokenTab(
           <p v-if="item.actions?.includes('preparar_decisao_de_acesso')">
             Preparar decisão de acesso para revisão no navegador
           </p>
-          <p
-            v-for="action in item.actions?.filter((a) => Object.hasOwn(globalLabels, a))"
-            :key="action"
-          >
+          <p v-for="action in item.actions?.filter(extraAction)" :key="action">
             {{ ownerReadLabel(action) }}
           </p>
+          <div
+            v-if="administrator && hasDirectoryAccess(item.actions ?? []) && canRotateToken(item)"
+          >
+            <p class="field-help">
+              Diretório, auditoria e dispositivos exigem autorização temporária do administrador por
+              até 15 minutos. O acesso termina com esta sessão ou no prazo indicado. Encerrar ou
+              renovar a autorização invalida os códigos de revisão anteriores.
+            </p>
+            <p v-if="item.directoryUntil && authorized(item)">
+              Prazo desta autorização · {{ new Date(item.directoryUntil).toLocaleString("pt-BR") }}
+            </p>
+            <p v-else-if="item.directoryUntil" role="status">
+              Autorização temporária expirada. Autorize novamente para usar a IA.
+            </p>
+            <fieldset :disabled="busy || !!editing || !!pending || !!rotation">
+              <template v-if="directoryPending === item.tokenId">
+                <p class="notice">
+                  Permitir que a IA e as conexões autorizadas deste token usem as permissões acima
+                  durante sua sessão? Confirme cada alteração separadamente no navegador.
+                </p>
+                <div class="access-actions">
+                  <button type="button" @click="authorizeDirectory(item, true)">
+                    Confirmar autorização temporária
+                  </button>
+                  <button type="button" class="secondary" @click="directoryPending = ''">
+                    Cancelar
+                  </button>
+                </div>
+              </template>
+              <div v-else class="access-actions">
+                <button type="button" class="secondary" @click="directoryPending = item.tokenId">
+                  {{
+                    authorized(item)
+                      ? "Renovar autorização nesta sessão"
+                      : "Autorizar IA nesta sessão"
+                  }}
+                </button>
+                <button
+                  v-if="authorized(item)"
+                  type="button"
+                  class="secondary destructive"
+                  @click="authorizeDirectory(item, false)"
+                >
+                  Encerrar autorização temporária
+                </button>
+              </div>
+            </fieldset>
+          </div>
           <details v-if="item.agentIds?.length">
             <summary>Agentes autorizados ({{ item.agentIds.length }})</summary>
             <ul>
@@ -364,11 +481,16 @@ async function selectTokenTab(
             </label>
           </fieldset>
           <p role="status">
-            <template v-if="!editing.actions.length || !editing.agentIds.length">
+            <template
+              v-if="
+                !editing.actions.length ||
+                (!editing.agentIds.length && !onlyClientRecords(editing.actions))
+              "
+            >
               Mantenha pelo menos uma ação e um agente. Para encerrar o acesso, revogue o token.
             </template>
             <template v-else-if="!validOwnerActions(editing.actions)">
-              Mantenha a listagem de solicitações ou retire também a preparação de decisões.
+              Mantenha a permissão de consulta correspondente ou retire a preparação da alteração.
             </template>
             <template v-else>
               Ações mantidas {{ editing.actions.length }} de {{ item.actions?.length }} · Agentes

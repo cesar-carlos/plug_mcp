@@ -7,6 +7,8 @@ export const H03_GRANT_ACTIONS = [
   "reenviar",
   "reabrir",
   "preparar_decisao",
+  "consultar_clientes",
+  "consultar_vinculos",
 ] as const satisfies readonly H03GrantActionV1[];
 
 export const isGrantAction = (action: string): action is H03GrantActionV1 =>

@@ -1,4 +1,5 @@
 import type { AdminQuery } from "../../application/persona-v2/gestao-global-admin.js";
+import type { ClientQuery } from "../../application/persona-v2/gestao-owner-clients.js";
 import { grantAllowsAgentRequest } from "../../application/persona-v2/gestao/grant-authorization.js";
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
@@ -32,9 +33,11 @@ const actions = z
       "reenviar",
       "reabrir",
       "preparar_decisao",
+      "consultar_clientes",
+      "consultar_vinculos",
     ]),
   )
-  .max(6);
+  .max(8);
 const grant = z.object({
   grantId: z.uuid(),
   accountRef: z.string().min(1).max(150),
@@ -115,6 +118,11 @@ export class HubManagementGrants {
   ): Promise<H03IssueReceiptV1> {
     const intent = issue.parse(input);
     if (
+      (intent.actions.some((a) => a === "consultar_clientes" || a === "consultar_vinculos") &&
+        (intent.profile !== "owner" ||
+          !intent.actions.includes("consultar") ||
+          (!intent.agentIds.length &&
+            intent.actions.some((a) => a !== "consultar" && a !== "consultar_clientes")))) ||
       (intent.profile === "client") !== (intent.personaId !== null) ||
       (intent.profile === "client") !== (clientId !== null) ||
       Date.parse(intent.expiresAt) <= Date.now()
@@ -166,6 +174,33 @@ export class HubManagementGrants {
         ? request.extend({ revision: z.int().positive() })
         : request;
     return this.page("access-requests", ctx, schema, offset, limit);
+  }
+
+  async ownerClients(ctx: GrantContext, query: ClientQuery): Promise<unknown> {
+    const scope = grant.parse(ctx.grant);
+    if (
+      scope.clientId !== null ||
+      ctx.personaId !== null ||
+      (!scope.agentIds.length &&
+        scope.actions.some((a) => a !== "consultar" && a !== "consultar_clientes")) ||
+      !scope.actions.includes("consultar") ||
+      !scope.actions.includes("agentId" in query ? "consultar_vinculos" : "consultar_clientes") ||
+      ("agentId" in query && !scope.agentIds.includes(query.agentId)) ||
+      Date.parse(scope.expiresAt) <= Date.now()
+    )
+      throw invalid();
+    const search = new URLSearchParams();
+    for (const [key, value] of Object.entries(query)) search.set(key, String(value));
+    return this.call(
+      "/management/owner-clients?" + search.toString(),
+      ctx.proof,
+      "GET",
+      undefined,
+      {
+        "X-MCP-Grant-Id": scope.grantId,
+        ...(scope.agentIds.length ? { "X-MCP-Agent-Ids": scope.agentIds.join(",") } : {}),
+      },
+    );
   }
 
   async admin(ctx: GrantContext, query: AdminQuery): Promise<unknown> {

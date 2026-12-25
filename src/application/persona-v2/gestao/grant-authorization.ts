@@ -27,6 +27,7 @@ export const grantAllowsAction = (input: {
   if (!actions.some((known) => known === input.action)) {
     return false;
   }
+  if (input.action === "consultar_clientes") return input.agentId === null;
   if (input.agentId === null) {
     return input.action === "consultar" || input.action === "preparar_decisao";
   }
@@ -39,7 +40,10 @@ export const grantAllowsAction = (input: {
 
 export const grantAllowsAgentRequest = (input: {
   readonly grant: GrantAgentScope;
-  readonly action: Exclude<H03GrantActionV1, "consultar" | "preparar_decisao">;
+  readonly action: Exclude<
+    H03GrantActionV1,
+    "consultar" | "preparar_decisao" | "consultar_clientes" | "consultar_vinculos"
+  >;
   readonly agentIds: readonly string[];
 }): boolean => {
   const actions = normalizeGrantActions(input.grant.actions);

@@ -20,6 +20,7 @@ export class GestaoBrowserHub {
     body?: unknown,
     allowed: readonly number[] = [],
     discard = false,
+    expectedVersion?: string,
   ): Promise<{ status: number; data: unknown }> {
     try {
       const response = await this.send(new URL("/api/v1" + path, this.origin), {
@@ -28,6 +29,7 @@ export class GestaoBrowserHub {
         signal: AbortSignal.timeout(12000),
         headers: {
           Accept: "application/json",
+          ...(expectedVersion ? { "X-MCP-Expected-Version": expectedVersion } : {}),
           ...(access ? { Authorization: "Bearer " + access } : {}),
           ...(body !== undefined && !(body instanceof FormData)
             ? { "Content-Type": "application/json" }

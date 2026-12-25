@@ -24,13 +24,21 @@ import {
 } from "../../domain/persona-v2/gestao-oauth-record.js";
 import { gestaoCeilingGrantId } from "../../domain/persona-v2/gestao-oauth-record.js";
 import { GESTAO_ACTIONS, GESTAO_OAUTH_SCOPE } from "./gestao-catalog.js";
+import { globalAction, globalActions } from "./gestao-global-admin.js";
+import { directoryPreparation, validDirectoryActions } from "./gestao-directory-tools.js";
+import {
+  ownerClientActions,
+  ownerClientPreparation,
+  ownerClientsOnly,
+  validOwnerClientActions,
+} from "./gestao-owner-clients.js";
 
 const MINUTE = 60_000;
 const opaque = /^[A-Za-z0-9_-]{43}$/;
 const allowedActions = new Set<string>(GESTAO_ACTIONS);
-import { globalActions } from "./gestao-global-admin.js";
 const ownerReads = new Set([
   ...globalActions,
+  ...ownerClientActions.filter((name) => !ownerClientPreparation(name)),
   "listar_meus_agentes",
   "listar_solicitacoes_recebidas",
 ]);
@@ -38,6 +46,7 @@ const prepare = "preparar_decisao_de_acesso";
 interface OwnerAuthority {
   readonly hubOrigin: string;
   readonly canPrepare: boolean;
+  readonly canPrepareClients: boolean;
   verifyOwner(
     tokenId: string,
     version: number,
@@ -53,6 +62,7 @@ interface OwnerConnection {
   connectionId: string;
   tokenId: string;
   clientId: string;
+  applicationAvailable: boolean;
   expiresAt: string;
   agentIds: readonly string[];
   actions: readonly string[];
@@ -107,10 +117,12 @@ export class GestaoOAuth {
   }
 
   private ownerAction(action: string): boolean {
-    return (
-      ownerReads.has(action) ||
-      (action === prepare && "verifyOwner" in this.authority && this.authority.canPrepare)
-    );
+    if (directoryPreparation(action))
+      return "verifyOwner" in this.authority && this.authority.canPrepare;
+    if (ownerReads.has(action)) return true;
+    if (!("verifyOwner" in this.authority)) return false;
+    if (ownerClientPreparation(action)) return this.authority.canPrepareClients;
+    return action === prepare && this.authority.canPrepare;
   }
 
   private async role(userId: string, origin: string, hubUserId: string) {
@@ -152,10 +164,7 @@ export class GestaoOAuth {
       resource: params.resource ?? "",
       challenge: params.code_challenge ?? "",
     };
-    if (
-      !Object.hasOwn(this.policy.clients, binding.clientId) ||
-      !this.policy.clients[binding.clientId]?.includes(binding.redirectUri)
-    ) {
+    if (!this.allowsApplication(binding)) {
       throw new OAuthError("invalid_client");
     }
     if (params.response_type !== "code") {
@@ -312,8 +321,11 @@ export class GestaoOAuth {
       parsed &&
       this.ownerOnly &&
       (!parsed.actions.length ||
-        !parsed.agentIds.length ||
+        (!parsed.agentIds.length && !ownerClientsOnly(parsed.actions)) ||
         parsed.actions.some((action) => !this.ownerAction(action)) ||
+        (parsed.actions.some(globalAction) && !parsed.actions.every(globalAction)) ||
+        !validOwnerClientActions(parsed.actions) ||
+        !validDirectoryActions(parsed.actions) ||
         (parsed.actions.includes(prepare) &&
           !parsed.actions.includes("listar_solicitacoes_recebidas")) ||
         new Set(parsed.actions).size !== parsed.actions.length ||
@@ -525,7 +537,9 @@ export class GestaoOAuth {
       identity.grantId !== grantId ||
       !identity.selection.actions.some(
         (action) =>
-          [prepare, "preparar_status_usuario", "preparar_desativacao_agente"].includes(action) &&
+          (ownerClientPreparation(action) ||
+            directoryPreparation(action) ||
+            [prepare, "preparar_status_usuario", "preparar_desativacao_agente"].includes(action)) &&
           this.ownerAction(action),
       )
     )
@@ -700,6 +714,7 @@ export class GestaoOAuth {
           connectionId: row.grantId,
           tokenId: identity.tokenId,
           clientId: binding.clientId,
+          applicationAvailable: this.allowsApplication(binding),
           expiresAt: row.expiresAt.toISOString(),
           actions: selection.actions,
           agentIds: selection.agentIds,
@@ -721,10 +736,17 @@ export class GestaoOAuth {
     });
   }
 
+  private allowsApplication(binding: GestaoOauthConteudo["binding"]): boolean {
+    return (
+      Object.hasOwn(this.policy.clients, binding.clientId) &&
+      this.policy.clients[binding.clientId]!.includes(binding.redirectUri)
+    );
+  }
+
   private assertBinding(conteudo: GestaoOauthConteudo): void {
     if (
       conteudo.binding.resource !== this.policy.resource ||
-      !this.policy.clients[conteudo.binding.clientId]?.includes(conteudo.binding.redirectUri)
+      !this.allowsApplication(conteudo.binding)
     ) {
       throw new OAuthError("invalid_client");
     }

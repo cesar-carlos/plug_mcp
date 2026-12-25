@@ -9,7 +9,8 @@ import { GESTAO_Q01_FAILURE_CATALOG } from "../helpers/gestao-q01/failure-catalo
 describe("Q01 V01 coverage structure", () => {
   it("reads the P00 HTTP and RPC inventory", () => {
     const inventory = loadGestaoQ01Inventory();
-    expect(inventory.rows.length).toBeGreaterThanOrEqual(77 + 23);
+    expect(inventory.rows).toHaveLength(84 + 23);
+    expect(inventory.rows.some((row) => row.id === "H084" && row.scenario === "V11")).toBe(true);
     expect(inventory.rows.some((row) => row.id === "H003" && row.scenario === "V04")).toBe(true);
     expect(inventory.rows.some((row) => row.id === "H016" && row.scenario === "V05")).toBe(true);
     expect(inventory.rows.some((row) => row.id === "H014" && row.scenario === "V22")).toBe(true);
@@ -23,7 +24,7 @@ describe("Q01 V01 coverage structure", () => {
     expect(report.missingTask).toEqual([]);
     expect(report.missingScenario).toEqual([]);
     expect(report.q01Minimum.missingFromInventory).toEqual([]);
-    expect(report.inventory.http).toBe(77);
+    expect(report.inventory.http).toBe(84);
     expect(report.inventory.rpc).toBe(23);
   });
 

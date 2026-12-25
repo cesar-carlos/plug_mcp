@@ -259,25 +259,22 @@ export class PersonaManagement {
   private async snapshotIn(
     identity: ConsumerIdentity,
     tx: PersonaTransaction,
-    ownerOnly = false,
+    forSource = false,
   ): Promise<Binding[]> {
     const state = await tx.authorization(identity);
     const store = tx.gestaoVinculos;
     if (!state || !store) throw denied();
     assertConsumer(identity, state, this.now());
-    const owner = ownerOnly ? await tx.findOwnerById?.(state.persona.ownerId) : undefined;
-    const list = (await this.bindings(identity, store)).filter(
-      (b) =>
-        !ownerOnly ||
-        (owner?.id === state.persona.ownerId &&
-          owner.hubOrigin === this.hubOrigin &&
-          b.context.grant.clientId === owner.hubClientId),
-    );
+    if (forSource) {
+      const owner = await tx.findOwnerById?.(state.persona.ownerId);
+      if (owner?.id !== state.persona.ownerId || owner.hubOrigin !== this.hubOrigin) throw denied();
+    }
+    const list = await this.bindings(identity, store);
     const ref = identity.grant;
     const consent = ref ? await store.consent(ref.id) : null;
     const now = this.now();
     assertConsumer(identity, state, now);
-    if (ownerOnly) assertAdministrativePermission(identity, state, "gerenciar_fontes", now);
+    if (forSource) assertAdministrativePermission(identity, state, "gerenciar_fontes", now);
     if (!ref) return list;
     if (
       !state.grant ||

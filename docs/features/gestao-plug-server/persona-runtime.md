@@ -22,9 +22,17 @@ Falha, timeout, ausência de registro ou `lost_response` são inconclusivos. Nã
 
 ## Cadastro a partir de um pedido aprovado
 
-Com a permissão `gerenciar_fontes` e a delegação ativa, use `iniciar_cadastro_fonte` com `accountRef`, `requestId` e `agentId` juntos. O agente precisa estar selecionado e a conta deve ser a titular da persona. Para uma conta adicional, siga o cadastro no console. O formato sem vínculo continua aceitando `{}`.
+Com a permissão `gerenciar_fontes` e a delegação ativa, use `iniciar_cadastro_fonte` com `accountRef`, `requestId` e `agentId` juntos. A conta titular ou adicional precisa estar vinculada, com o agente selecionado na concessão e no consentimento OAuth aplicável. O formato sem vínculo continua aceitando `{}`.
 
-O Hub precisa reconhecer `X-MCP-Approved-Request` e comprovar que o pedido ainda corresponde ao acesso ativo. O MCP confere a rodada, a revisão e a concessão antes de fornecer o link e novamente na conclusão. O responsável confere o agente fixado, autentica-se e informa a credencial técnica apenas no navegador. A verificação é repetida depois da prova técnica. A transação de gravação consome o link uma única vez e confere a autoridade local.
+O Hub precisa reconhecer `X-MCP-Approved-Request` e comprovar que o pedido ainda corresponde ao acesso ativo. O MCP confere a rodada, a revisão e a concessão antes de fornecer o link e novamente na conclusão. Para a conta titular, o responsável confere o agente fixado, autentica-se e informa a credencial técnica apenas no navegador. A verificação é repetida depois da prova técnica. A transação de gravação consome o link uma única vez e confere a autoridade local.
+
+### Conta adicional em dois navegadores
+
+1. O responsável abre o link da IA, autentica-se, confere o agente e informa nome, finalidade, ambiente e motor. Ao solicitar autorização, compartilha somente os metadados do cadastro com a conta indicada. A IA e o responsável não recebem as credenciais dessa conta.
+2. O titular da fonte entra como **Cliente** no próprio navegador. Em **Minhas contas → Conexões entre contas**, confere a persona, o agente e a finalidade. Autoriza expressamente o armazenamento cifrado das credenciais da base e informa o token técnico uma vez. Mantém a sessão ativa até a confirmação.
+3. O responsável entra como **Cliente** em seu navegador, acessa a mesma seção e confere o banco verificado e os cadastros semelhantes. A confirmação exige a sessão que abriu a prévia mais recente. O servidor repete a prova física, confere o acesso, impede duplicidade exata e grava a fonte da persona com a identidade da conta adicional.
+
+As rotas `GET` e `POST /api/admin/contas/contribuicoes` usam a sessão de entrada e CSRF. Alternar a conta no seletor não muda o titular destas operações. O convite e a prévia ficam na mesma instância do MCP, com credenciais cifradas somente até o menor prazo entre o link de até 15 minutos e a sessão da fonte. Sair da sessão usada para autorizar ou revisar a prévia, descartá-la ou reiniciar a instância exige nova autorização. Nenhum participante deve encaminhar códigos ou links de sessão ao outro.
 
 Se perder a confirmação, use `consultar_resultado_cadastro_fonte` com o `resultRef` original. O comprovante não concede a fonte ao token. A [integração HTTP com PostgreSQL e Hub](../../../tests/homologation/gestao-web-postgres.test.ts) exercita a troca indevida de agente, o consumo único e a consulta do resultado. A comprovação da conexão física nessa suíte usa um verificador simulado.
 

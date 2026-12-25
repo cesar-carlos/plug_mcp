@@ -30,9 +30,24 @@ POST em `/api/gestao/tokens/{tokenId}/rotacionar` exige sessão do proprietário
 
 A ferramenta `preparar_decisao_de_acesso` recebe `requestId` e `expectedRevision` e retorna `url` e `expiresAt`. O navegador lê a referência cifrada no fragmento do link e envia `review` apenas com a decisão humana. Nunca inclua essa referência em logs ou na consulta HTTP. A conexão [OAuth administrativa](../../persona-v2/oauth.md#conexão-administrativa-do-proprietário) exige consentimento explícito para leitura e preparação, limitado aos agentes escolhidos.
 
+As [ferramentas pessoais de clientes](../../persona-v2/gestao-owner-tools.md#gestão-de-clientes-e-vínculos-no-console-integrado)
+devolvem `review`, `expiresAt` e instruções quando a IA prepara uma alteração.
+Envie o código por `POST /api/gestao/clientes/revisao` com sessão de Gestão e CSRF.
+A resposta inclui `clientId`, `action`, `expiresAt` e, para `revoke`, `agentId`.
+A prévia mais recente vale por até dois minutos na mesma sessão e instância.
+
+Após confirmação humana, envie `review` e `confirmed: true` com a ação em
+`POST /api/gestao/clientes/{clientId}/decidir` ou com o ID do cliente em
+`POST /api/gestao/agentes/{agentId}/revogar`. A tentativa consome a prévia
+antes do envio. O MCP confere novamente o titular, o token, a concessão,
+a seleção OAuth e o alvo. O Hub recebe `X-MCP-Expected-Version` com a versão
+da autoridade e o instante de atualização do cadastro separados por ponto,
+ou a data ISO da aprovação do vínculo. Uma atualização concorrente exige
+releitura. A IA nunca confirma a proposta.
+
 ## Redução de permissões do proprietário
 
-Com gestão web e leituras do proprietário habilitadas, a listagem de tokens inclui `authorizationVersion`. O navegador autenticado envia `POST /api/gestao/tokens/:tokenId/reduzir` com proteção CSRF, `expectedVersion` igual à versão exibida e as listas completas de `actions` e `agentIds` a manter. Cada lista precisa conservar ao menos um item válido. Pelo menos uma delas precisa diminuir. Nenhuma pode adicionar itens.
+Com gestão web e leituras do proprietário habilitadas, a listagem de tokens inclui `authorizationVersion`. O navegador autenticado envia `POST /api/gestao/tokens/:tokenId/reduzir` com proteção CSRF, `expectedVersion` igual à versão exibida e as listas completas de `actions` e `agentIds` a manter. Preserve ao menos uma ação. Só é permitido manter `agentIds: []` quando todas as ações restantes forem de gestão de cadastros, sem acesso a agentes ou vínculos. Pelo menos uma delas precisa diminuir. Nenhuma pode adicionar itens.
 
 A alteração aceita retorna 204. A troca de versão invalida o escopo anterior e as respostas ainda em trânsito. A prova remota original continua sujeita à revogação. Um conflito de versão retorna 409. Em conflito ou perda de confirmação, consultar a lista atual sem repetir a gravação automaticamente. Para retirar todo o acesso, revogar o token.
 
@@ -55,18 +70,12 @@ Schemas Zod: [schemas.ts](../../../src/application/persona-v2/gestao/schemas.ts)
 
 ## Hub
 
-Projeção local: [hub-management-projection.json](../../../contracts/gestao/hub-management-projection.json), cópia de desenvolvimento do gerador `plug_server` `scripts/generate-plug-mcp-management-contract.ts`. `HUB_MANAGEMENT_REF` é `null` até revisão.
+A [projeção local](../../../contracts/gestao/hub-management-projection.json) reproduz o [contrato publicado no Hub em 718910b](https://github.com/cesar-carlos/plug_server/blob/718910b5f8afc55fd58946143b41964061102b7d/contracts/plug-mcp-management-v1.json). Ela continua provisória e mantém `HUB_MANAGEMENT_REF` nulo. A revisão observada identifica a origem do arquivo, sem alterar o pin de execução `5229675a25cc617c493d533e8d43a87e73dee715`.
+
+Para conferir V01, execute `npm run management:check`. Com `PLUG_SERVER_MANAGEMENT_CHECKOUT`, o verificador exige os mesmos bytes do contrato de gestão no checkout indicado. Com `PLUG_SERVER_PUBLIC_OPENAPI_FILE`, ele confere o SHA-256 dos bytes públicos do [mapa da API](api.md#referência-conferida) e os 84 pares de método e caminho. São 76 caminhos e 23 métodos RPC. Ambiente e serialização podem produzir hashes distintos na geração local do Swagger.
 
 ## Divergências observadas em P00
 
-Registro da análise inicial. Para o contrato local após F07 e F08, use a [conferência das guardas](progresso.md#contratos-locais-após-as-guardas-f07-e-f08).
+A análise inicial usou o MCP `9b55e02efd74a82e4c88824487984922c2f5c464`, o Hub `2ec5682aa65ccde821df40ceacd883c9e238feb3` e o JSON público com SHA-256 iniciado em `71a5f38f`. Na ocasião eram 77 operações HTTP em 69 caminhos. Os recortes REST 1.15.0 e 2.2.0 cobriam 15 dessas operações. O inventário preserva essas referências em `analysis`. A verificação informa os checkouts locais em `liveHeads`.
 
-Registradas no inventário gerado. Resumo:
-
-- MCP HEAD saiu da análise `9b55e02efd74a82e4c88824487984922c2f5c464`. O HEAD
-  vivo sai em `management:check` (`liveHeads`); o JSON commitado não grava SHA
-  de checkout para não quebrar a CI.
-- Hub HEAD permanece `2ec5682aa65ccde821df40ceacd883c9e238feb3`.
-- SHA-256 público histórico `71a5f38f…` não é reproduzido pelos bytes do `buildSwaggerSpec` local (env, serialização). V01 compara o conjunto 77/69, não os bytes públicos.
-- Recorte REST 1.15.0 / 2.2.0 cobre 15 operações HTTP; o mapa completo tem 77. Isso é esperado.
-- Pin de execução `5229675a25cc617c493d533e8d43a87e73dee715` permanece.
+Consulte também a [conferência das guardas após F07 e F08](progresso.md#contratos-locais-após-as-guardas-f07-e-f08).

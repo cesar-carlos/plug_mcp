@@ -325,6 +325,13 @@ test("gestão confere cadastro e perfil e emite apenas leitura para agentes sele
   await expect(page.getByText("Versão do perfil 4")).toBeVisible();
   await page.getByRole("link", { name: "Tokens e conexões" }).click();
   await expect(page.getByRole("tab", { name: /ChatGPT/u })).toHaveCount(0);
+  await page.getByRole("tab", { name: "Conexões e delegação" }).click();
+  await expect(
+    page.getByRole("heading", { name: "OAuth administrativo indisponível" }),
+  ).toBeVisible();
+  await expect(page.getByLabel("Endereço MCP da gestão")).toHaveValue(/\/mcp\/gestao$/);
+  await expect(page.getByRole("button", { name: "Atualizar conexões" })).toHaveCount(0);
+  await page.getByRole("tab", { name: "Novo token" }).click();
   await expect(page.getByText("Rotacionar")).toHaveCount(0);
   await page.getByRole("checkbox", { name: /Autorizar /u }).check();
   await expect(page.getByText("Preparar decisão")).toHaveCount(0);
@@ -533,6 +540,90 @@ test("revisão obsoleta não oferece decisão manual automática", async ({ page
   await expect(page.getByText(/Pedido indisponível ou alterado/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Aprovar", exact: true })).toHaveCount(0);
 });
+test("revisão de vínculo descarta a resposta tardia e só revoga o par confirmado", async ({
+  page,
+}) => {
+  await mockOwner(page);
+  let sent = 0;
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/gestao/clientes/revisao", async (route) => {
+    if (route.request().postDataJSON().review === "first") await gate;
+    await route.fulfill({
+      json: { clientId: requestId, agentId, action: "revoke", expiresAt: expiresAt() },
+    });
+  });
+  await page.route("**/api/gestao/agentes/*/revogar", (route) => {
+    sent++;
+    expect(route.request().url()).toContain("/" + agentId + "/revogar");
+    expect(route.request().postDataJSON()).toEqual({
+      clientId: requestId,
+      review: "second",
+      confirmed: true,
+    });
+    return route.fulfill({ json: { ok: true } });
+  });
+  await login(page, "Gestão do servidor");
+  await page.getByRole("link", { name: "Meu perfil" }).click();
+  const toggle = page.getByText("Revisar alteração de cliente proposta pela IA");
+  await toggle.click();
+  const code = page.getByLabel("Código de revisão da IA");
+  await code.fill("first");
+  const request = page.waitForRequest("**/api/gestao/clientes/revisao");
+  await page.getByRole("button", { name: "Conferir proposta" }).click();
+  await request;
+  await toggle.click();
+  await expect(code).toHaveValue("");
+  release();
+  await toggle.click();
+  await expect(code).toBeEnabled();
+  expect(sent).toBe(0);
+  await code.fill("second");
+  await page.getByRole("button", { name: "Conferir proposta" }).click();
+  await page.getByRole("button", { name: "Confirmar · Revogar acesso ao agente" }).click();
+  await expect(page.getByText(/Alteração confirmada. Consulte/)).toBeVisible();
+  expect(sent).toBe(1);
+});
+test("cadastro sem agente e revisão da IA exigem consulta, prévia e decisão humana", async ({
+  page,
+}) => {
+  await mockOwner(page);
+  const confirmed: unknown[] = [];
+  await page.route("**/api/gestao/clientes/revisao", (route) =>
+    route.fulfill({ json: { clientId: requestId, action: "blocked", expiresAt: expiresAt() } }),
+  );
+  await page.route("**/api/gestao/clientes/*/decidir", (route) => {
+    confirmed.push(route.request().postDataJSON());
+    return route.abort();
+  });
+  await login(page, "Gestão do servidor");
+  await page.getByRole("link", { name: "Meu perfil" }).click();
+  await page.getByText("Revisar alteração de cliente proposta pela IA").click();
+  const prepare = async () => {
+    await page.getByLabel("Código de revisão da IA").fill("fixture_code");
+    await page.getByRole("button", { name: "Conferir proposta" }).click();
+    await expect(page.getByText("Cliente " + requestId, { exact: true })).toBeVisible();
+  };
+  await prepare();
+  await page.getByRole("button", { name: "Cancelar", exact: true }).click();
+  expect(confirmed).toEqual([]);
+  await prepare();
+  await page.getByRole("button", { name: "Confirmar · Bloquear cliente" }).click();
+  await expect(page.getByText(/Sem confirmação. Confira o cadastro/u)).toBeVisible();
+  expect(confirmed).toEqual([{ action: "blocked", review: "fixture_code", confirmed: true }]);
+  await page.getByRole("link", { name: "Tokens e conexões" }).click();
+  await page.getByRole("checkbox", { name: /Autorizar /u }).check();
+  await page.getByLabel("Nome do token").fill("Clientes");
+  await page.getByRole("checkbox", { name: /Preparar aprovação/u }).check();
+  const issue = page.getByRole("button", { name: "Emitir token de gestão" });
+  await expect(issue).toBeDisabled();
+  await page.getByRole("checkbox", { name: "Consultar cadastro de cliente por ID" }).check();
+  await expect(issue).toBeEnabled();
+  await page.getByRole("checkbox", { name: "Listar meus agentes" }).check();
+  await expect(issue).toBeDisabled();
+});
 test("preparação exige consulta e OAuth revoga apenas conexão escolhida", async ({ page }) => {
   await mockOwner(page);
   const sent: string[] = [];
@@ -545,11 +636,12 @@ test("preparação exige consulta e OAuth revoga apenas conexão escolhida", asy
             connectionId: id,
             tokenId: "fixture",
             clientId: id + " app",
+            applicationAvailable: id === "alpha",
             expiresAt: expiresAt(),
             actions:
               id === "alpha"
                 ? ["listar_solicitacoes_recebidas", "preparar_decisao_de_acesso"]
-                : ["listar_meus_agentes"],
+                : ["consultar_metricas_do_hub"],
             agentIds: [agentId],
           })),
       },
@@ -576,6 +668,10 @@ test("preparação exige consulta e OAuth revoga apenas conexão escolhida", asy
   const alpha = page.getByRole("article").filter({ hasText: "alpha app" });
   await expect(alpha).toContainText("Preparar decisão de acesso");
   await expect(alpha).toContainText("Revogar a conexão invalida os links");
+  const beta = page.getByRole("article").filter({ hasText: "beta app" });
+  await expect(beta).toContainText("Administração global");
+  await expect(beta).toContainText("O acesso está suspenso");
+  await expect(beta).toContainText("toda a instância");
   await expect(page.getByRole("article").filter({ hasText: "beta app" })).not.toContainText(
     "Preparar decisão de acesso",
   );
@@ -640,6 +736,80 @@ test("troca do segredo exige confirmação, limpa credenciais e não repete POST
   await expect(field).toHaveValue("secret-fixture");
   await expect(field).toHaveAttribute("type", "password");
   expect(sent).toHaveLength(2);
+});
+test("conexões entre contas separam credenciais e confirmação da prévia", async ({ page }) => {
+  await mockOwner(page);
+  const sent: unknown[] = [];
+  const details = {
+    id: "convite",
+    persona: "Compras",
+    personaId: "persona",
+    clientId: "filial",
+    agentId: "agente-sul",
+    name: "Pedidos",
+    purpose: "Conferência",
+    environment: "teste",
+    dialect: "mssql",
+    expiresAt: expiresAt(),
+  };
+  await page.route("**/api/admin/contas/contribuicoes", (route) => {
+    if (route.request().method() === "POST") {
+      sent.push(route.request().postDataJSON());
+      return route.fulfill({
+        json: sent.length === 1 ? { authorized: true } : { sourceId: "base-sul" },
+      });
+    }
+    return route.fulfill({
+      json: {
+        items: [
+          sent.length === 0
+            ? { ...details, role: "source", ready: false }
+            : {
+                ...details,
+                role: "owner",
+                ready: true,
+                review: "previa",
+                database: "vendas_sul",
+                similar: [],
+              },
+        ],
+      },
+    });
+  });
+  await login(page, "Cliente");
+  await page.getByRole("link", { name: "Minhas contas", exact: true }).click();
+  const area = page.getByRole("region", { name: "Conexões entre contas" });
+  const read = area.getByRole("button", { name: "Conferir solicitações de conexão" });
+  const open = area.getByRole("button", { name: "Revisar solicitação" });
+  await read.click();
+  await open.click();
+  await area.getByLabel("E-mail da conta da base").fill("sul@fixture.test");
+  await area.getByLabel("Senha da conta da base").fill("fixture");
+  const token = area.getByLabel("Token técnico da base");
+  await expect(token).toHaveAttribute("type", "password");
+  await token.fill("fixture-secret");
+  await area.getByRole("checkbox").check();
+  await area.getByRole("button", { name: "Verificar e autorizar a conexão" }).click();
+  await expect(area).toContainText("Prévia enviada");
+  await expect(token).toHaveCount(0);
+  await read.click();
+  await open.click();
+  await expect(area).toContainText("vendas_sul");
+  await expect(token).toHaveCount(0);
+  await area.getByRole("checkbox").check();
+  await area.getByRole("button", { name: "Confirmar cadastro da base" }).click();
+  await expect(area).toContainText("base-sul");
+  expect(sent).toEqual([
+    {
+      step: "authorize",
+      id: "convite",
+      confirmed: true,
+      email: "sul@fixture.test",
+      password: "fixture",
+      clientToken: "fixture-secret",
+    },
+    { step: "confirm", id: "convite", confirmed: true, review: "previa" },
+  ]);
 });
 test("vínculos multicliente distinguem conta autenticada, persona e versão", async ({ page }) => {
   await mockOwner(page);
@@ -853,6 +1023,8 @@ test("F09 só envia alteração global após a revisão do administrador", async
   });
   await login(page, "Gestão do servidor");
   await page.getByRole("link", { name: "Meu perfil" }).click();
+  await page.getByRole("link", { name: "Abrir administração global" }).click();
+  await page.getByText("Catálogo e acesso de usuários", { exact: true }).click();
   await page.getByRole("button", { name: "Consultar catálogo global" }).click();
   await page.getByRole("button", { name: "Revisar desativação" }).click();
   const submit = page.getByRole("button", { name: "Confirmar alteração global" });

@@ -102,7 +102,11 @@ async function login(
   };
 }
 
-it("gestão web com hub e PostgreSQL preserva a fonte aprovada e o recibo após reinício do MCP", async () => {
+it("gestão web com hub e PostgreSQL preserva a fonte aprovada e o recibo após reinício do MCP", () =>
+  runWebScenario("owner"));
+it("Matriz confirma a base de Filial Sul somente após autorização pela sessão da filial", () =>
+  runWebScenario("additional"));
+async function runWebScenario(scenario: "owner" | "additional") {
   const base = new URL(personaV2TestDatabaseUrl());
   const name = `gestao_web_${randomUUID().replaceAll("-", "")}_test`;
   const url = new URL("/" + name, base);
@@ -170,13 +174,288 @@ it("gestão web com hub e PostgreSQL preserva a fonte aprovada e o recibo após 
                 active: true,
                 dialect: "mssql",
                 database: "vendas_sul",
-                identityHash: "f".repeat(64),
+                identityHash:
+                  scenario === "additional" && proofs === 2 ? "a".repeat(64) : "f".repeat(64),
                 verifiedAt: new Date().toISOString(),
               };
             },
           },
         },
       );
+    if (scenario === "additional") {
+      runtime = await start();
+      const client = await login(runtime, "admin", filialSul.email, password);
+      const asked = await client
+        .post(GESTAO_PEDIDOS_PATHS.pedidos(filialSul.clientId))
+        .send({
+          attemptId: randomUUID(),
+          agentId: vendasOwnedId,
+          action: "request",
+          requestId: null,
+          expectedRevision: null,
+        })
+        .expect(200);
+      expect(asked.body).toMatchObject({ status: "confirmed" });
+      const owner = await login(runtime, "gestao", agentOwner.email, password);
+      const inbox = await owner.get(GESTAO_PEDIDOS_PATHS.inbox).expect(200);
+      const { items } = z
+        .object({
+          items: z.array(
+            z.object({
+              agentId: z.string(),
+              requestId: z.string(),
+              revision: z.number(),
+              publicRoundRef: z.string(),
+              status: z.string(),
+            }),
+          ),
+        })
+        .parse(inbox.body);
+      const pending = items.find(
+        (item) => item.agentId === vendasOwnedId && item.status === "pending",
+      );
+      if (!pending) throw new Error("Pedido não chegou ao proprietário.");
+      const approved = await owner
+        .post(GESTAO_PEDIDOS_PATHS.decisao(pending.requestId))
+        .send({
+          attemptId: randomUUID(),
+          expectedRevision: pending.revision,
+          decision: "approve",
+          publicRoundRef: pending.publicRoundRef,
+        })
+        .expect(200);
+      expect(approved.body).toMatchObject({ status: "confirmed" });
+      const resumed = client;
+      const target = { agentId: vendasOwnedId, requestId: pending.requestId };
+      const startSetup = "iniciar_cadastro_fonte";
+      const permissions = {
+        sourceIds: [],
+        skills: [],
+        externalOperationIds: [],
+        administrative: [],
+      };
+      const primary = {
+        tokenVersion: 1,
+        accountLinkVersion: 1,
+        actions: ["consultar"],
+        expiresAt: new Date(Date.now() + 600000).toISOString(),
+      };
+      // Matriz owns the persona. Only Filial Sul can authorize its own credential.
+      const matrix = await login(runtime, "admin", matriz.email, password);
+      const registration = await matrix
+        .post("/api/admin/personas")
+        .send({ name: "Compras Matriz", specialty: "Compras", instructions: "" })
+        .expect(201);
+      const matrixPersona = z
+        .object({ persona: z.object({ id: z.uuid() }) })
+        .parse(registration.body).persona;
+      const matrixPath = "/api/admin/personas/" + matrixPersona.id;
+      await matrix
+        .post(matrixPath + "/delegation/create")
+        .send({ expectedVersion: 0, administrative: ["gerenciar_fontes"] })
+        .expect(200);
+      const matrixToken = z.object({ tokenId: z.uuid(), bearer: z.string() }).parse(
+        (
+          await matrix
+            .post(matrixPath + "/tokens")
+            .send({
+              name: "Multicliente",
+              permissions: { ...permissions, administrative: ["gerenciar_fontes"] },
+              delegation: permissions,
+              expiresAt: null,
+            })
+            .expect(201)
+        ).body,
+      );
+      const linkedSource = await matrix
+        .post("/api/admin/contas/autenticar")
+        .send({ email: filialSul.email, password })
+        .expect(200);
+      const sourceRef = z
+        .object({ contas: z.tuple([z.object({ accountRef: z.string() })]) })
+        .parse(linkedSource.body).contas[0].accountRef;
+      const matrixLink = randomUUID();
+      await matrix
+        .post(matrixPath + "/contas")
+        .send({ attemptId: matrixLink, accountRef: sourceRef })
+        .expect(201);
+      await matrix
+        .post(matrixPath + "/contas/permissoes")
+        .send({
+          ...primary,
+          tokenId: matrixToken.tokenId,
+          accountRef: sourceRef,
+          accountLinkId: matrixLink,
+          agentIds: [vendasOwnedId],
+          attemptId: randomUUID(),
+        })
+        .expect(201);
+      const matrixSetup = z
+        .object({ url: z.url(), resultRef: z.uuid() })
+        .parse(
+          await invokeSetup(
+            runtime.app,
+            startSetup,
+            { ...target, accountRef: matrixLink },
+            matrixToken.bearer,
+          ),
+        );
+      const matrixUrl = new URL(matrixSetup.url);
+      const inviteForm = await matrix.get(matrixUrl.pathname).expect(200);
+      expect(inviteForm.text).toContain("Solicitar autorização ao titular");
+      expect(inviteForm.text).not.toContain("clientToken");
+      expect(inviteForm.text).not.toContain(filialSul.clientId);
+      const invite = {
+        csrf: matrixUrl.hash.slice(1),
+        ownerEmail: matriz.email,
+        ownerPassword: password,
+        confirmed: "invite",
+        name: "Compras Sul",
+        purpose: "Compras",
+        environment: "teste",
+        agentId: vendasOwnedId,
+        dialect: "mssql",
+      };
+      await matrix
+        .post(matrixUrl.pathname)
+        .type("form")
+        .send({ ...invite, clientToken })
+        .expect(400);
+      await matrix
+        .post(matrixUrl.pathname)
+        .type("form")
+        .send({ ...invite, agentId: tetoAgentId })
+        .expect(400);
+      await matrix.post(matrixUrl.pathname).type("form").send(invite).expect(200);
+      await matrix.post(matrixUrl.pathname).type("form").send(invite).expect(400);
+      const incoming = "/api/admin/contas/contribuicoes";
+      const invitations = await resumed.get(incoming).expect(200);
+      const { id } = z
+        .object({
+          items: z.tuple([
+            z.object({
+              id: z.uuid(),
+              role: z.literal("source"),
+              personaId: z.literal(matrixPersona.id),
+            }),
+          ]),
+        })
+        .parse(invitations.body).items[0];
+      const authorize = {
+        id,
+        step: "authorize",
+        email: filialSul.email,
+        password,
+        clientToken,
+        confirmed: true,
+      };
+      await matrix.post(incoming).send(authorize).expect(403);
+      await resumed
+        .post(incoming)
+        .send({ ...authorize, confirmed: false })
+        .expect(400);
+      await resumed.post(incoming).send(authorize).expect(200, { authorized: true });
+      await resumed.post(incoming).send(authorize).expect(403);
+      const matrixPreview = await matrix.get(incoming).expect(200);
+      for (const secret of [clientToken, password, filialSul.email, matrixToken.bearer])
+        expect(matrixPreview.text).not.toContain(secret);
+      const { review: matrixReview } = z
+        .object({
+          items: z.tuple([
+            z.object({
+              review: z.uuid(),
+              role: z.literal("owner"),
+              database: z.literal("vendas_sul"),
+            }),
+          ]),
+        })
+        .parse(matrixPreview.body).items[0];
+      await matrix.get(matrixPath + "/fontes").expect(200, { fontes: [] });
+      const confirm = { id, step: "confirm", review: matrixReview, confirmed: true };
+      await resumed.post(incoming).send(confirm).expect(403);
+      await matrix
+        .post(incoming)
+        .send({ ...confirm, review: randomUUID() })
+        .expect(403);
+      // The second proof points at another physical source despite the same name.
+      await matrix.post(incoming).send(confirm).expect(409);
+      await matrix.get(matrixPath + "/fontes").expect(200, { fontes: [] });
+      await matrix.post(incoming).send(confirm).expect(403);
+      await matrix.post(matrixUrl.pathname).type("form").send(invite).expect(200);
+      const fresh = z
+        .object({ items: z.tuple([z.object({ id: z.uuid() })]) })
+        .parse((await resumed.get(incoming).expect(200)).body).items[0];
+      expect(fresh.id).not.toBe(id);
+      await resumed
+        .post(incoming)
+        .send({ ...authorize, id: fresh.id })
+        .expect(200);
+      const next = z
+        .object({ items: z.tuple([z.object({ review: z.uuid() })]) })
+        .parse((await matrix.get(incoming).expect(200)).body).items[0];
+      const accepted = { ...confirm, id: fresh.id, review: next.review };
+      const matrixSaved = z
+        .object({ sourceId: z.uuid() })
+        .parse((await matrix.post(incoming).send(accepted).expect(200)).body);
+      await matrix.post(incoming).send(accepted).expect(403);
+      await matrix.post(matrixUrl.pathname).type("form").send(invite).expect(400);
+      expect(
+        await invokeSetup(
+          runtime.app,
+          "consultar_resultado_cadastro_fonte",
+          { resultRef: matrixSetup.resultRef },
+          matrixToken.bearer,
+        ),
+      ).toMatchObject({ status: "committed", sourceId: matrixSaved.sourceId, granted: false });
+      expect((await matrix.get(matrixPath + "/fontes").expect(200)).body).toMatchObject({
+        fontes: [{ id: matrixSaved.sourceId, database: "vendas_sul", agentId: vendasOwnedId }],
+      });
+      await resumed.get(matrixPath + "/fontes").expect(403);
+      expect(proofs).toBe(4);
+      const linkGrant = await owner
+        .post("/api/gestao/tokens")
+        .send({
+          name: "Gestão dos vínculos",
+          attemptId: randomUUID(),
+          agentIds: [vendasOwnedId],
+          actions: ["listar_clientes_do_agente", "preparar_revogacao_acesso"],
+          expiresAt: primary.expiresAt,
+        })
+        .expect(201);
+      const linkBearer = z.object({ bearer: z.string() }).parse(linkGrant.body).bearer;
+      const app = runtime.app;
+      const links = (name: string, args: object) =>
+        request(app)
+          .post("/mcp/gestao")
+          .set(origin)
+          .set("Authorization", "Bearer " + linkBearer)
+          .send({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } })
+          .expect(200);
+      const list = () => links("listar_clientes_do_agente", { agentId: vendasOwnedId });
+      const before = await list();
+      expect(before.text).toContain(filialSul.clientId);
+      expect(before.text).not.toContain(filialSul.email);
+      const proposal = await links("preparar_revogacao_acesso", {
+        agentId: vendasOwnedId,
+        clientId: filialSul.clientId,
+      });
+      const { review } = z
+        .object({ result: z.object({ structuredContent: z.object({ review: z.string() }) }) })
+        .parse(proposal.body).result.structuredContent;
+      await owner.post("/api/gestao/clientes/revisao").send({ review }).expect(200);
+      expect((await list()).text).toContain(filialSul.clientId);
+      const revoke = () =>
+        owner
+          .post("/api/gestao/agentes/" + vendasOwnedId + "/revogar")
+          .send({ confirmed: true, clientId: filialSul.clientId, review });
+      await revoke().expect(200);
+      await revoke().expect(403);
+      expect((await list()).body).toMatchObject({ result: { structuredContent: { items: [] } } });
+      expect((await matrix.get(matrixPath + "/fontes").expect(200)).body).toMatchObject({
+        fontes: [{ id: matrixSaved.sourceId }],
+      });
+      return;
+    }
     runtime = await start(false);
     await request(runtime.app)
       .get("/api/gestao/disponibilidade")
@@ -898,24 +1177,8 @@ it("gestão web com hub e PostgreSQL preserva a fonte aprovada e o recibo após 
       .post(basePath + "/contas/permissoes")
       .send(setupGrant)
       .expect(201);
-    const pilotApp = runtime.app;
-    const pilotCall = async (name: string, args: object) =>
-      toolJson(
-        parseMcpPayload(
-          await request(pilotApp)
-            .post("/mcp")
-            .set(origin)
-            .set("Authorization", "Bearer " + setupToken.bearer)
-            .set("Accept", "application/json, text/event-stream")
-            .send({
-              jsonrpc: "2.0",
-              id: 1,
-              method: "tools/call",
-              params: { name, arguments: args },
-            })
-            .expect(200),
-        ),
-      );
+    const pilotCall = (name: string, args: object) =>
+      invokeSetup(runtime!.app, name, args, setupToken.bearer);
     const actionTarget = { accountRef: linkId, agentId: vendasOwnedId };
     expect(await pilotCall("listar_acoes_autorizadas", actionTarget)).toMatchObject({
       items: [published],
@@ -988,4 +1251,23 @@ it("gestão web com hub e PostgreSQL preserva a fonte aprovada e o recibo após 
       }
     }
   }
-});
+}
+
+async function invokeSetup(pilotApp: Runtime["app"], name: string, args: object, bearer: string) {
+  return toolJson(
+    parseMcpPayload(
+      await request(pilotApp)
+        .post("/mcp")
+        .set(origin)
+        .set("Authorization", "Bearer " + bearer)
+        .set("Accept", "application/json, text/event-stream")
+        .send({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: { name, arguments: args },
+        })
+        .expect(200),
+    ),
+  );
+}

@@ -47,7 +47,7 @@ it("administração global com Hub e PostgreSQL exige consentimento, Admin e con
     created = true;
     await applyPersonaMigrations(url.toString());
     hub = await spawnGestaoI02Hub(true, true);
-    const { cadastroManager, agentOwner, vendasOwnedId, tetoAgentId, password } =
+    const { cadastroManager, agentOwner, vendasOwnedId, tetoAgentId, password, matriz } =
       await loadGestaoI02HubFixture(hub.origin);
     const config = testConfig({
       DATABASE_URL: url.toString(),
@@ -55,6 +55,7 @@ it("administração global com Hub e PostgreSQL exige consentimento, Admin e con
       PUBLIC_BASE_URL: origin.Origin,
       PERSONA_V2_MANAGEMENT_WEB: true,
       PERSONA_V2_MANAGEMENT_OWNER_READS: true,
+      PERSONA_V2_MANAGEMENT_PREPARE: true,
     });
 
     runtime = await composePersonaV2(
@@ -118,6 +119,45 @@ it("administração global com Hub e PostgreSQL exige consentimento, Admin e con
     const ticket = z.object({
       result: z.object({ structuredContent: z.object({ review: z.string() }) }),
     });
+    const records = await login(runtime, "gestao", cadastroManager.email, password);
+    const issuedClients = await records
+      .post("/api/gestao/tokens")
+      .send({
+        ...issue,
+        name: "Cadastros",
+        attemptId: randomUUID(),
+        agentIds: [],
+        actions: ["listar_meus_clientes", "consultar_meu_cliente", "preparar_manutencao_cliente"],
+      })
+      .expect(201);
+    const personal = z.object({ bearer: z.string() }).parse(issuedClients.body).bearer;
+    const callClient = (name: string, args: object) =>
+      request(app)
+        .post("/mcp/gestao")
+        .set(origin)
+        .set("Authorization", "Bearer " + personal)
+        .send({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } })
+        .expect(200);
+    const results = await callClient("listar_meus_clientes", {});
+    expect(results.text).toContain(matriz.clientId);
+    expect(results.text).not.toContain(matriz.email);
+    for (const action of ["blocked", "active"]) {
+      const clientId = matriz.clientId;
+      const proposal = await callClient("preparar_manutencao_cliente", { clientId, action });
+      const { review } = ticket.parse(proposal.body).result.structuredContent;
+      await owner.post("/api/gestao/clientes/revisao").send({ review }).expect(403);
+      const preview = await records
+        .post("/api/gestao/clientes/revisao")
+        .send({ review })
+        .expect(200);
+      expect(preview.body).toMatchObject({ action, clientId });
+      const change = () =>
+        records
+          .post("/api/gestao/clientes/" + clientId + "/decidir")
+          .send({ review, action, confirmed: true });
+      await change().expect(200);
+      await change().expect(403);
+    }
     const confirm = async (review: string) => {
       const preview = await manager.post("/api/gestao/global/previa").send({ review }).expect(200);
       const body = z.object({ ticket: z.uuid() }).parse(preview.body);

@@ -2,9 +2,26 @@
 
 [Índice por tarefa](README.md) · [Plano](../gestao-plug-server.md) · [Tarefas](tarefas.md) · [Mapa](api.md) · [Contratos](contratos.md) · [Validação](validacao.md)
 
+## Inventário administrativo de 25 de dezembro de 2026
+
+- **F09** · [Diretório e atividade](f09.md#diretório-e-atividade) integra H078 a H084 no console e nas ferramentas de IA. O catálogo global passa de cinco para doze ferramentas. As sete novas exigem autorização temporária do mesmo Admin por token. A confirmação permanece no navegador. A integração é local e o aceite de clientes permanece separado.
+
+- **V01** · O [mapa do Hub](api.md#referência-conferida) em `718910b` preserva as 77 operações anteriores e inclui H078 a H084. Conferidos 84 pares HTTP em 76 caminhos e 23 métodos RPC. SHA-256 público `e2e7bcc3ad36d4f9106be189cf6a4f2e29b77e30d86efecd8e33138110b2b575` e [projeção local](../../../contracts/gestao/hub-management-projection.json) `055ddca3347d766577b896dab6afdb186d38474df8936599192cce86b46ea50d`. A referência formal de gestão continua provisória.
+
+- **Integração** · O [teste de diretório](f09.md#como-repetir-a-integração-das-sete-operações) passou com o Hub `718910b`, Prisma e dois bancos PostgreSQL descartáveis. Conferiu as quatro gravações no banco, a substituição de prévia e a recusa de confirmação repetida.
+
+## Implementação local de 25 de dezembro de 2026
+
+- **T02, F01 e F02** · O proprietário dispõe de [cinco ferramentas de clientes](../../persona-v2/gestao-owner-tools.md) além das três ferramentas anteriores. A gestão de cadastros pode ser concedida sem agentes. A consulta de vínculos e a preparação de revogação exigem agentes selecionados. Para conferir o código da IA, use **Gestão do servidor → Meu perfil → Serviços da conta → Revisar alteração de cliente proposta pela IA**. O Hub deve reconhecer as novas permissões H03 e a versão esperada antes de habilitar o fluxo no MCP. Não há migração adicional.
+- **M06** · O [OAuth administrativo](../../persona-v2/gestao-oauth.md) limita a seleção às ações e aos agentes autorizados. No destino, ainda é necessário cadastrar o aplicativo e seus retornos HTTPS exatos. A configuração OAuth da persona é independente.
+- **M04 e T01** · O [cadastro de conta adicional](persona-runtime.md#conta-adicional-em-dois-navegadores) admite dois titulares e exige sessões vigentes na mesma instância. A [integração](../../../tests/homologation/gestao-web-postgres.test.ts) usa um Hub local, PostgreSQL descartável e prova de identidade simulada. Persistem os ensaios com instalação e motores reais.
+- O [cenário administrativo](../../../tests/homologation/gestao-global-postgres.test.ts) exercita o titular de cadastros sem agente, a recusa de revisão por outro proprietário, o bloqueio, a reativação e o consumo da confirmação. A ativação no destino e o aceite de clientes continuam separados. Os limites de F06, F07, F08 e F10 descritos abaixo permanecem.
+- **Verificação local** · Passaram os três cenários integrados de gestão com Hub e PostgreSQL descartáveis. O ensaio de migração do MCP completou 102 verificações HTTP sem falhas, 36 durante a expansão, quatro ciclos do worker e retorno à versão preparada. No Hub, 48 das 61 escritas ocorreram durante a expansão. A projeção de 77 operações HTTP e 23 métodos RPC coincidiu entre os projetos. A referência de gestão continua provisória.
+- **Transporte do agente** · Com a revisão `f1e1f933` do agente, passaram os 31 testes de contrato do Hub, o codec Dart, os dois cenários de Socket.IO e os dois de transporte e recuperação simulada de SQL. A validação usou dados fictícios e não atesta a execução em bases de clientes.
+
 ## Consolidação local de 24 de dezembro de 2026
 
-As contribuições de 25 worktrees do MCP e 16 do Hub foram reunidas nos diretórios principais. As árvores originais permanecem disponíveis. O [quadro anterior](historico-2026-12-22.md#quadro) preserva o estado antes da integração. A integração ainda não tem aceite integral nem publicação.
+As contribuições de 25 worktrees do MCP e 16 do Hub foram reunidas nos diretórios principais. O [quadro anterior](historico-2026-12-22.md#quadro) preserva o estado antes da integração. A [ativação no servidor de teste](#ativação-no-servidor-de-teste) continua separada do aceite integral para clientes.
 
 | Área                           | Evidência disponível                                                                                                                                                                                                  | O que falta para liberar                                                                                                                                             |
 | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -54,11 +71,23 @@ nos três motores.
 
 ### Conferência pública de 24 de dezembro de 2026
 
-A [especificação pública](https://plug-server.se7esistemassinop.com.br/docs.json) manteve os bytes da análise de 22 de dezembro. O SHA-256 obtido foi `71a5f38f3e92ef5e551ecf814c93f1de9a1f01033eb313706f3014fbe82e2237`. Os 77 pares de método e caminho coincidiram com o inventário. A propriedade de caminho `parameters` não conta como operação.
+Antes da troca, a [especificação pública](https://plug-server.se7esistemassinop.com.br/docs.json) manteve o SHA-256 da análise de 22 de dezembro, `71a5f38f3e92ef5e551ecf814c93f1de9a1f01033eb313706f3014fbe82e2237`. Esse valor continua no inventário histórico.
+
+Com o Hub `e2ec985370deab6e5869efaff802450036e354f9`, o verificador exige o SHA-256 público `7f60e2efd073133e1e972aee9d69afc1d0a21bdc1d460ba207b083f3c2b1ddcd`. Os 77 pares de método e caminho foram preservados. A revisão adicionou o parâmetro opcional `scope` nas leituras de agentes e catálogo, descreveu os contratos protegidos de inserção e lote e atualizou descrições. A propriedade de caminho `parameters` não conta como operação. As rotas opcionais de concessão H03 exigem verificação separada.
 
 Antes das guardas F07 e F08, o arquivo de gestão do checkout local do Hub coincidiu com a projeção congelada no MCP, com SHA-256 `a4e5010de0116d98d848c1d924631ad032730d8b3866604458f4a51f4240e3f0`. O aviso `public_openapi_sha_not_reproduced` continua aplicável ao OpenAPI gerado no checkout, que tem serialização ou conteúdo diferente do documento público. A correspondência de métodos e caminhos não valida o comportamento das operações nem substitui uma revisão publicada.
 
 Para repetir a verificação, salve os bytes de `docs.json` sem reformatar, indique o arquivo em `PLUG_SERVER_PUBLIC_OPENAPI_FILE` e o diretório do Hub em `PLUG_SERVER_MANAGEMENT_CHECKOUT`. Execute `npm run management:check`. A conferência usa arquivos locais. Um checkout explícito sem contrato ou com projeção diferente interrompe o comando. Sem as duas variáveis, o comando padrão continua verificando o inventário congelado, sem consultar a rede.
+
+### Ativação no servidor de teste
+
+Em 24 de dezembro, o MCP `616fd02` no destino DV2-017 em modo production passou a usar o Hub `e2ec985`. O console oferece Cliente e Gestão do servidor. A emissão de tokens administrativos e a preparação de decisões estão habilitadas. A decisão exige confirmação humana. O OAuth administrativo aguarda cadastro explícito de aplicativo e retorno HTTPS.
+
+O backup do Hub foi restaurado em ambiente isolado e as duas fases da migração foram ensaiadas nessa cópia. No serviço ativo, a versão intermediária recebeu tráfego entre a expansão e a retirada do índice antigo. O esquema final foi conferido. Após essa etapa, o escritor original `2ec5682` é incompatível. Preserve as concessões emitidas e use uma versão compatível para correções.
+
+A prontidão HTTP permaneceu positiva nas amostras. Durante as duas reconexões houve seis e três respostas 503 em `/api/v1/agents/commands`. Streaming exige que o comando alcance a instância à qual o agente está conectado. Os comandos posteriores voltaram a responder 200. Em trocas futuras, acompanhe também essa rota e as conexões dos agentes. Não repita comandos em caso de resultado incerto.
+
+As rotas de gestão do Hub responderam 401 sem autenticação na origem permitida e 403 para origens não autorizadas. O console foi verificado em navegador sem autenticar contas reais. Os fluxos autenticados foram exercitados com dados isolados.
 
 ### Atualização e compatibilidade
 
@@ -108,6 +137,7 @@ A configuração `PERSONA_V2_MANAGEMENT_OAUTH_CLIENTS` recebe um objeto JSON com
 2. Rode `npm run management:check`, `npm test` e `npm run test:persona-v2:postgres`. A referência de execução permanece `5229675a25cc617c493d533e8d43a87e73dee715`.
 3. Com o Hub em `../plug_server` ou `GESTAO_I02_HUB_CHECKOUT` e dependências instaladas, execute separadamente `npm run test:gestao-i02`, `npm run test:gestao-i02:browser` e `npm run test:gestao-web`. Os processos compartilham portas fixas. O último comando também exige `PERSONA_V2_TEST_DATABASE_URL` e usa prova sintética do agente.
 4. Para as rotas H03 do Hub, configure `MCP_MANAGEMENT_ENABLED=true` e origens HTTPS exatas em `MCP_MANAGEMENT_ORIGINS` somente no ambiente de teste correspondente. Nenhum segredo deve ir para o chat.
+5. Para H078 a H084, execute `npm run test:gestao-directory` com os [pré-requisitos do cenário F09](f09.md#como-repetir-a-integração-das-sete-operações). A suíte inicia o próprio Hub em porta local temporária.
 
 ## Histórico de 22 de dezembro de 2026
 

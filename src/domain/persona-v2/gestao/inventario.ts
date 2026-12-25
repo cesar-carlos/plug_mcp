@@ -50,6 +50,7 @@ export interface GestaoInventario {
   readonly observed: {
     readonly mcpHead: string | null;
     readonly hubHead: string | null;
+    readonly publicOpenApiSha256: string;
     readonly checkoutOpenApiSha256: string | null;
     readonly managementRef: string | null;
     readonly managementRefStatus: "provisional" | "reviewed";

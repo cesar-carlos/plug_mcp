@@ -6,7 +6,9 @@ export type GestaoAcaoConcedida =
   | "primeiro_pedido_novo_id"
   | "reenviar"
   | "reabrir"
-  | "preparar_decisao";
+  | "preparar_decisao"
+  | "consultar_clientes"
+  | "consultar_vinculos";
 
 export interface GestaoVinculoGrant {
   readonly grantId: string;

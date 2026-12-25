@@ -1,12 +1,19 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import ClientReview from "./ClientReview.vue";
 import GestaoAdminMetricas from "../GestaoAdminMetricas.vue";
 import GestaoDispositivos from "../GestaoDispositivos.vue";
 import ClientAnnouncements from "./ClientAnnouncements.vue";
 import { availableServices, createServices, type Services } from "./services";
 import type { GestaoJson } from "./adapter";
 import type { GestaoSession } from "./types";
-const props = defineProps<{ session: GestaoSession; api: GestaoJson; ai?: boolean }>();
+const props = defineProps<{
+  session: GestaoSession;
+  api: GestaoJson;
+  ai?: boolean;
+  prepareClients?: boolean;
+  globalAdmin?: boolean;
+}>();
 const enabled = computed(() => availableServices(props.session));
 const services = computed(() => createServices(props.api, props.session));
 const deviceProps = computed(() => ({
@@ -253,8 +260,26 @@ function receipt() {
 }
 </script>
 <template>
-  <section v-if="enabled.length" class="gestao-workspace" aria-labelledby="hub-services">
+  <template v-if="globalAdmin">
+    <GestaoAdminMetricas
+      v-if="enabled.includes('F09')"
+      :services="services"
+      :ai="!!ai"
+      :prepare-directory="!!prepareClients"
+    />
+  </template>
+  <section v-else-if="enabled.length" class="gestao-workspace" aria-labelledby="hub-services">
     <h3 id="hub-services">Serviços da conta</h3>
+    <ClientReview
+      v-if="ai && prepareClients && session.profile === 'management' && enabled.includes('F01')"
+      :key="session.actor.id"
+      :api="api"
+      @changed="
+        clientRows = undefined;
+        approvedClients = [];
+        rows = undefined;
+      "
+    />
     <fieldset :disabled="busy" class="access-card">
       <legend>Consultas</legend>
       <button v-if="enabled.includes('F01')" type="button" @click="clients">Listar clientes</button>
@@ -466,7 +491,9 @@ function receipt() {
       "
     />
     <GestaoDispositivos v-if="enabled.includes('F05')" v-bind="deviceProps" />
-    <GestaoAdminMetricas v-if="enabled.includes('F09')" :services="services" :ai="!!ai" />
+    <RouterLink v-if="enabled.includes('F09')" :to="{ name: 'gestao-global' }">
+      Abrir administração global
+    </RouterLink>
   </section>
 </template>
 <style scoped>

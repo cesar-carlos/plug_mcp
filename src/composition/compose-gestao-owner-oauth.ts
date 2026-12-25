@@ -10,7 +10,7 @@ import { gestaoOAuthPolicy } from "../application/persona-v2/gestao-catalog.js";
 export function createOwnerOAuth(input: {
   repository: GestaoCredentialRepositoryPort;
   crypto: CryptoPort;
-  ownerReads: Pick<OwnerReadTokens, "verifyOwner" | "canPrepare">;
+  ownerReads: Pick<OwnerReadTokens, "verifyOwner" | "canPrepare" | "canPrepareClients">;
   clients: Readonly<Record<string, readonly string[]>>;
   hubOrigin: string;
   publicBaseUrl: string;
@@ -26,6 +26,7 @@ export function createOwnerOAuth(input: {
     {
       hubOrigin: input.hubOrigin,
       canPrepare: input.ownerReads.canPrepare,
+      canPrepareClients: input.ownerReads.canPrepareClients,
       verifyOwner: (id, version, userId, selection) =>
         input.ownerReads.verifyOwner(id, version, userId, selection),
     },
