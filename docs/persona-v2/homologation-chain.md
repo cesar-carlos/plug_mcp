@@ -15,6 +15,15 @@ Antes de iniciar processos ou migrations da cadeia, o runner executa
 `check-training-base` contra o `HubCheckout` explícito. Divergência do commit-base
 ou contrato revisado recusa a rodada; não atualiza pin/snapshot automaticamente.
 O hub exigido pelo MCP e pelos jobs de CI é `5229675a25cc617c493d533e8d43a87e73dee715`.
+O pré-teste em PowerShell e os executores TypeScript procuram
+`tests/fixtures/homologation/persona_chain_hub.cts`. Somente na revisão fixada,
+se esse arquivo estiver ausente, aceitam `tool/homologation/persona_chain_hub.cts`
+com SHA-256 verificado após normalizar CRLF para LF. A localização do auxiliar
+preserva a exigência de `training:check` para iniciar o ensaio.
+Os testes dos scripts exigem PowerShell 7 (`pwsh`) no PATH. No Windows, a
+checagem da pasta privada só tenta o Windows PowerShell se faltar o executável
+`pwsh`. Uma recusa de acesso encerra o pré-teste.
+
 O contrato REST v1 preserva os bytes da revisão anterior (`41cc6b12`). A checagem
 confirma o SHA exato, os bytes locais e commitados e a ancestralidade. Executa
 `apply --reverse --check` no ancestral `e8f56db8` com índice temporário, sem

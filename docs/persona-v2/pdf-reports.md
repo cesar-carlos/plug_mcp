@@ -286,10 +286,10 @@ sem total financeiro calculado em ponto flutuante. Imagem não substitui tabela.
 Referências: [ECharts SSR](https://echarts.apache.org/handbook/en/how-to/cross-platform/server/)
 e [incorporação de fontes no PDFKit](https://pdfkit.org/docs/text.html).
 
-Hono foi atualizado dentro da faixa compatível; auditoria online de runtime
-retornou zero advisories. Restam quatro ocorrências moderadas de desenvolvimento
-na cadeia drizzle-kit → esbuild-kit → esbuild; não foi aplicado downgrade forçado
-do gerador de migrations. Esse resultado não equivale a auditoria total sem achados.
+Na validação original, a atualização do Hono resolveu os alertas de runtime.
+As quatro ocorrências de desenvolvimento foram corrigidas depois com o
+override de esbuild 0.25.12 em `@esbuild-kit/core-utils`, mantendo o Drizzle Kit.
+Para conferir ambos os escopos, execute `npm audit --include=dev`.
 Nenhum teste anterior certifica alterações posteriores.
 Nenhuma publicação SQL, concessão, banco operacional ou cliente foi alterado.
 

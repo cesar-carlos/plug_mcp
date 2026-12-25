@@ -49,6 +49,10 @@ vira unknown, nunca approved. Não inferir revogação ou recuperar concessões.
   mudanças posteriores exigem revisão, sem modificar o checkout ou reaplicar o patch.
   Não relaxar o pin para aceitar qualquer HEAD com o mesmo contrato.
   Rodar `training:check` no MCP com o checkout fixado e `contract:check` no Hub.
+  Para instalar a cópia histórica na CI, exportar o commit já verificado com
+  `git archive` em diretório descartável e aplicar `contracts/hub-test-dependencies.patch`
+  somente aos dois manifestos npm dessa cópia antes de `npm ci` e da auditoria.
+  Preservar o checkout, o código e o snapshot de contrato.
 
 ## Persona-v2
 

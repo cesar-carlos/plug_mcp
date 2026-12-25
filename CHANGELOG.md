@@ -11,6 +11,11 @@ Itens novos entram em **Unreleased**. Só promove para uma versão quando houver
 
 ## [Unreleased]
 
+### Segurança das dependências e homologação
+
+- A CI audita também as dependências de desenvolvimento do MCP, do console e da cópia isolada do Hub. Atualizamos o esbuild usado pelo Drizzle Kit, as dependências transitivas do console e o mysql2 da cópia de testes.
+- Os ensaios localizam o auxiliar do Hub em `tests/fixtures/homologation`. O caminho anterior exige a revisão fixada e a verificação do conteúdo antes de criar a sessão.
+
 ### Gestão do plug_server
 
 - O console só pede permissão para notificações quando o navegador ainda não tem uma decisão. Quem bloqueou os avisos pode continuar removendo inscrições anteriores.

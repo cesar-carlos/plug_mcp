@@ -51,6 +51,7 @@ import pg from "pg";
 import request from "supertest";
 import { beforeAll, afterAll, expect, it } from "vitest";
 import { readChainManifest, chainEngines } from "../../scripts/homologation/chain-manifest.js";
+import { requireHubFixture } from "../../scripts/homologation/hub-fixture.js";
 import { fixtureEnvironment } from "../../scripts/homologation/fixture-environment.js";
 import { testConfig } from "../../src/config/env.js";
 import { composePersonaV2 } from "../../src/composition/compose-persona-v2.js";
@@ -97,6 +98,8 @@ const persistence = process.env.PERSONA_CHAIN_PERSISTENCE ?? "prisma";
 if (!["prisma", "memory"].includes(persistence)) throw new Error("Persistência inválida.");
 if (persistence === "prisma" && !manifest.hubDatabaseUrl)
   throw new Error("Prisma exige hubDatabaseUrl dedicado; não há fallback em memória.");
+const hubPath = resolve(process.env.PERSONA_CHAIN_HUB_CHECKOUT ?? "../plug_server");
+const hubFixture = requireHubFixture(hubPath);
 const sessionRoot = join(manifest.root, `chain-${randomUUID().replaceAll("-", "")}`);
 mkdirSync(sessionRoot);
 const sessionManifest = join(sessionRoot, "manifest.json");
@@ -118,7 +121,6 @@ writeFileSync(
     ),
   }),
 );
-const hubPath = resolve(process.env.PERSONA_CHAIN_HUB_CHECKOUT ?? "../plug_server");
 const agentPath = resolve(process.env.PERSONA_CHAIN_AGENT_CHECKOUT ?? "../plug_agente");
 const children: {
   process: ChildProcess;
@@ -893,10 +895,7 @@ function localQueryTraining(sourceId: string, dialect: (typeof chainEngines)[num
 function launchHub() {
   return launch(
     process.execPath,
-    [
-      join(hubPath, "node_modules/tsx/dist/cli.mjs"),
-      join(hubPath, "tool/homologation/persona_chain_hub.cts"),
-    ],
+    [join(hubPath, "node_modules/tsx/dist/cli.mjs"), hubFixture],
     sessionRoot,
     hubEnvironment,
     `hub-${children.length}`,

@@ -3,6 +3,7 @@ import { parse } from "yaml";
 import { expect, it } from "vitest";
 
 interface Step {
+  "working-directory"?: string;
   run?: string;
   uses?: string;
   if?: string;
@@ -39,7 +40,6 @@ it("keeps independent Linux suites mandatory for publication with isolated servi
       "npm run release:check",
       "npm run db:migrate:legacy",
       "npm run runtime:check",
-      "npm audit --omit=dev --audit-level=high",
     ]),
   );
   const rehearsal = runs("persistence").find((command) =>
@@ -58,6 +58,45 @@ it("keeps independent Linux suites mandatory for publication with isolated servi
   );
   expect(runs("verify").indexOf("npm run db:migrate:legacy")).toBeLessThan(
     runs("verify").indexOf("npm run release:check"),
+  );
+});
+
+it.each(["verify", "windows"])("audits development dependencies in %s", (job) => {
+  expect(runs(job)).toEqual(
+    expect.arrayContaining([
+      "npm audit --include=dev --audit-level=moderate",
+      "npm audit --prefix web --include=dev --audit-level=moderate",
+    ]),
+  );
+});
+
+it("audits the isolated Hub install before checking the unchanged contract", () => {
+  const steps = workflow.jobs.persistence!.steps;
+  const commands = runs("persistence");
+  const preparation = commands.find((line) => line.includes("hub-test-dependencies.patch"));
+  expect(preparation).toContain("git -c core.autocrlf=false -C plug_server_contract archive HEAD");
+  expect(preparation).toContain('git -C "$RUNNER_TEMP/hub-contract" apply --no-index');
+  const patch = readFileSync("contracts/hub-test-dependencies.patch", "utf8");
+  expect(patch.match(/^(?:---|\+\+\+) .+$/gm)).toEqual([
+    "--- a/package.json",
+    "+++ b/package.json",
+    "--- a/package-lock.json",
+    "+++ b/package-lock.json",
+  ]);
+  const isolated = steps.filter(
+    (s) => s["working-directory"] === "${{ runner.temp }}/hub-contract",
+  );
+  expect(isolated.map((s) => s.run)).toEqual([
+    "npm ci",
+    "npm audit --include=dev --audit-level=moderate",
+    "npm run contract:check",
+  ]);
+  expect(steps.some((s) => s["working-directory"] === "plug_server_contract")).toBe(false);
+  expect(commands.indexOf(preparation!)).toBeGreaterThan(
+    commands.indexOf("npm run training:check"),
+  );
+  expect(steps.indexOf(isolated[0]!)).toBeGreaterThan(
+    steps.findIndex((s) => s.run === preparation),
   );
 });
 

@@ -21,8 +21,8 @@ if ($Suite -ne 'chain') {
     if ($Persistence -ne 'prisma' -or !$CandidateImage) { throw 'Manual training validation requires an explicit candidate and persistent authority.' }
     & (Join-Path $PSScriptRoot 'homologation/assert-manual-fixture-access.ps1') -Root (Split-Path $manifestPath -Parent)
 }
+& (Join-Path $PSScriptRoot 'homologation/assert-chain-hub.ps1') -HubCheckout $hubPath
 foreach ($required in @(
-    (Join-Path $hubPath 'tool/homologation/persona_chain_hub.cts'),
     (Join-Path $agentPath 'tool/homologation/persona_chain_agent_test.dart'),
     (Join-Path $agentPath 'tool/homologation/persona_chain_storage.dart'),
     (Join-Path $agentPath 'tool/homologation/persona_chain_structure_fixture.dart'),

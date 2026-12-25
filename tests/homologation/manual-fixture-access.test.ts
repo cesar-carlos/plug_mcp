@@ -36,7 +36,7 @@ if ($Mode -eq 'shared') {
   );
   const acl = (mode: string) =>
     execFileSync(
-      "powershell.exe",
+      "pwsh",
       ["-NoProfile", "-NonInteractive", "-File", script, "-Root", root, "-Mode", mode],
       { env: fixtureEnvironment(process.env), encoding: "utf8", windowsHide: true, timeout: 15000 },
     ).trim();
@@ -92,7 +92,7 @@ if ($Mode -eq 'shared') {
     for (const suite of ["manual-training", "manual-publication"]) {
       for (const options of [[], ["-Persistence", "memory", "-CandidateImage", "unused"]]) {
         const runner = spawnSync(
-          "powershell.exe",
+          "pwsh",
           [
             "-NoProfile",
             "-NonInteractive",

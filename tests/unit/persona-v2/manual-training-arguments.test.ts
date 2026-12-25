@@ -6,7 +6,7 @@ it.each(["vendas-resumo", "estoque-gestao", "estoque-locais", ""])(
   "parcelas têm opt-in explícito e recusam perfil incompatível: %s",
   (profile) => {
     const result = spawnSync(
-      process.platform === "win32" ? "powershell.exe" : "pwsh",
+      "pwsh",
       [
         "-NoProfile",
         "-NonInteractive",
@@ -81,7 +81,7 @@ it.each([
 ])("wrapper emite argumentos isolados e campoPrazos explícito: %s", (enabled) => {
   const manifest = "fixture folder/manifest.json";
   const result = spawnSync(
-    process.platform === "win32" ? "powershell.exe" : "pwsh",
+    "pwsh",
     [
       "-NoProfile",
       "-NonInteractive",
@@ -146,7 +146,7 @@ it.each(
   ].map((profiles) => ({ profiles })),
 )("recusa perfis inválidos antes de emitir argumentos (%#)", ({ profiles }) => {
   const result = spawnSync(
-    process.platform === "win32" ? "powershell.exe" : "pwsh",
+    "pwsh",
     [
       "-NoProfile",
       "-NonInteractive",

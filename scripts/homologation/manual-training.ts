@@ -6,6 +6,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import pg from "pg";
 import { z } from "zod";
 import { readChainManifest, chainEngines } from "./chain-manifest.js";
+import { requireHubFixture } from "./hub-fixture.js";
 import { fixtureEnvironment } from "./fixture-environment.js";
 import { createManualSession, fixtureSessionDeadline } from "./manual-session-contract.js";
 import { FixtureProcesses } from "./fixture-processes.js";
@@ -64,6 +65,7 @@ if (readdirSync(manifest.root).some((file) => file.startsWith("chain-")))
 const hubPath = realpathSync(input.hub),
   agentPath = realpathSync(input.agent),
   flutter = realpathSync(input.flutter);
+const hubFixture = requireHubFixture(hubPath);
 if (basename(flutter).toLowerCase() !== "flutter.bat" || /[&|<>^%!"\r\n]/.test(flutter))
   throw new Error("Executável Flutter explícito inválido.");
 const sessionRoot = join(manifest.root, `chain-${randomUUID().replaceAll("-", "")}`);
@@ -154,10 +156,7 @@ try {
   await processes.completed(migration);
   processes.launch(
     process.execPath,
-    [
-      join(hubPath, "node_modules/tsx/dist/cli.mjs"),
-      join(hubPath, "tool/homologation/persona_chain_hub.cts"),
-    ],
+    [join(hubPath, "node_modules/tsx/dist/cli.mjs"), hubFixture],
     sessionRoot,
     env,
     "hub",

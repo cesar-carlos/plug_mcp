@@ -15,6 +15,7 @@ $ErrorActionPreference = 'Stop'
 if (@($CampoPrazos, [bool]$CampoPrazo, [bool]$CampoConsulta).Where({ $_ }).Count -gt 1) { throw 'Escolha um único perfil de fixture de prazo.' }
 if ($CampoParcelas -and $CampoConsulta -notin @('estoque-gestao', 'itens-detalhados', 'itens-resumos', 'itens-gestao', 'itens-variedade-perdas', 'itens-cestas', 'vendas-distribuicoes', 'vendas-clientes', 'vendas-resumo', 'vendas-vendedor', 'vendas-descontos', 'vendas-municipio')) { throw 'Parcelas exigem perfil de consulta com vendas.' }
 $hubPath = (Resolve-Path -LiteralPath $HubCheckout).Path
+& (Join-Path $PSScriptRoot 'homologation/assert-chain-hub.ps1') -HubCheckout $hubPath
 $agentPath = (Resolve-Path -LiteralPath $AgentCheckout).Path
 $flutterPath = (Resolve-Path -LiteralPath $Flutter).Path
 $driverPath = (Resolve-Path -LiteralPath $PostgresDriverDirectory).Path

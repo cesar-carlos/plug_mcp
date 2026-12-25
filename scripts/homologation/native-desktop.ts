@@ -6,6 +6,7 @@ import { parseArgs } from "node:util";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import { readChainManifest } from "./chain-manifest.js";
+import { requireHubFixture } from "./hub-fixture.js";
 import { assertManualFixtureAccess } from "./manual-fixture-access.js";
 import { fixtureEnvironment } from "./fixture-environment.js";
 import { FixtureProcesses } from "./fixture-processes.js";
@@ -36,6 +37,7 @@ const hubPath = realpathSync(input.hub),
   agentPath = realpathSync(input.agent),
   python = realpathSync(input.python),
   proof = realpathSync(input.proof);
+const hubFixture = requireHubFixture(hubPath);
 const sessionRoot = join(manifest.root, `chain-${randomUUID().replaceAll("-", "")}`);
 mkdirSync(sessionRoot);
 const sessionManifest = join(sessionRoot, "manifest.json");
@@ -122,10 +124,7 @@ try {
   await processes.completed(migration);
   processes.launch(
     process.execPath,
-    [
-      join(hubPath, "node_modules/tsx/dist/cli.mjs"),
-      join(hubPath, "tool/homologation/persona_chain_hub.cts"),
-    ],
+    [join(hubPath, "node_modules/tsx/dist/cli.mjs"), hubFixture],
     sessionRoot,
     env,
     "hub",
