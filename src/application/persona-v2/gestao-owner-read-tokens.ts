@@ -4,10 +4,21 @@ import {
   globalCounters,
   globalAgent,
   globalChange,
+  legacyGlobalChange,
   adminImpact,
   type AdminQuery,
   type GlobalChange,
 } from "./gestao-global-admin.js";
+import {
+  DirectoryPermissions,
+  type DirectoryPermission,
+  directoryAction,
+  directoryPreparation,
+  directoryResult,
+  inspectDirectoryTool,
+  parseDirectoryChange,
+  validDirectoryActions,
+} from "./gestao-directory-tools.js";
 import { z } from "zod";
 import {
   checkClientPage,
@@ -91,8 +102,9 @@ const actions = z
     z.enum(["listar_meus_agentes", inbox, preparation, ...ownerClientActions, ...globalActions]),
   )
   .min(1)
-  .max(8)
+  .max(globalActions.length)
   .refine(validOwnerClientActions)
+  .refine(validDirectoryActions)
   .refine((a) => !a.some(globalAction) || a.every(globalAction))
   .refine((a) => !a.includes(preparation) || a.includes(inbox))
   .refine((a) => new Set(a).size === a.length);
@@ -177,6 +189,7 @@ interface Actor {
   expiresAt: Date;
 }
 interface OwnerReadSummary {
+  directoryUntil?: string | null;
   authorizationVersion: number;
   tokenId: string;
   name: string;
@@ -193,6 +206,7 @@ interface ReadProjection {
     | { items: z.infer<typeof globalAgent>[] }
     | z.infer<typeof globalCounters>
     | ReturnType<typeof clientPageResult>
+    | Awaited<ReturnType<typeof directoryResult>>
     | {
         items: Awaited<ReturnType<OwnerReadHub["agents"] | OwnerReadHub["requests"]>>;
         offset: number;
@@ -202,6 +216,7 @@ interface ReadProjection {
     | undefined;
 }
 export class OwnerReadTokens {
+  private readonly directory: DirectoryPermissions;
   constructor(
     private readonly repo: GestaoCredentialRepositoryPort,
     private readonly crypto: CryptoPort,
@@ -210,7 +225,35 @@ export class OwnerReadTokens {
     private readonly mcpOrigin: string,
     private readonly now: () => Date,
     private readonly enablePreparation = false,
-  ) {}
+  ) {
+    this.directory = new DirectoryPermissions(now);
+  }
+
+  async setDirectory(
+    actor: Actor,
+    tokenId: string,
+    version: number,
+    consent?: Pick<DirectoryPermission, "sessionId" | "validate" | "read">,
+  ): Promise<string | null> {
+    if (!actor.admin || actor.expiresAt <= this.now()) throw denied();
+    const ref = { tokenId, userId: actor.userId, version };
+    const scope = await this.load(ref);
+    if (!scope.actions.some(directoryAction)) throw denied();
+    if (!consent) {
+      this.directory.disable(tokenId);
+      return null;
+    }
+    await this.checkGlobal(scope.context);
+    await consent.validate();
+    if ((await this.load(ref)).context.grantId !== scope.context.grantId) throw denied();
+    const until = Math.min(
+      scope.expiresAt.getTime(),
+      actor.expiresAt.getTime(),
+      this.now().getTime() + 900_000,
+    );
+    this.directory.enable({ ...ref, ...consent, id: this.crypto.randomId(), until });
+    return new Date(until).toISOString();
+  }
 
   get canPrepare(): boolean {
     return this.enablePreparation && !!this.hub.review;
@@ -227,6 +270,7 @@ export class OwnerReadTokens {
     const body = ownerReadIssue.parse(raw);
     const global = body.actions.some(globalAction);
     if (global && (!actor.admin || !this.hub.admin)) throw denied();
+    if (body.actions.some(directoryPreparation) && !this.enablePreparation) throw denied();
     if (body.actions.includes(preparation) && !this.canPrepare) throw denied();
     if (
       (body.actions.some(ownerClientAction) && !this.hub.ownerClients) ||
@@ -433,9 +477,10 @@ export class OwnerReadTokens {
       if (actor.expiresAt <= this.now() || token.expiresAt <= this.now()) throw denied();
       if ("tokenHash" in body) body.assertCurrent();
     });
+    this.directory.disable(tokenId);
   }
 
-  async list(actor: Actor): Promise<OwnerReadSummary[]> {
+  async list(actor: Actor, sessionId?: string): Promise<OwnerReadSummary[]> {
     return this.repo.transaction({ userIds: [actor.userId] }, async (tx) => {
       const user = await tx.userByHub(this.hubOrigin, actor.userId);
       if (user?.id !== actor.userId) return [];
@@ -444,7 +489,23 @@ export class OwnerReadTokens {
       for (const token of tokens) {
         const grant = (await this.snapshot(tx.vinculos, token))?.row;
         if (grant?.userId !== user.id || !token.expiresAt) continue;
+        const permission = this.directory.active({
+          tokenId: token.id,
+          version: token.authorizationVersion,
+          userId: user.id,
+        });
         result.push({
+          ...(actor.admin && grant.payload.actions.some(directoryAction)
+            ? {
+                directoryUntil:
+                  permission &&
+                  permission.sessionId === sessionId &&
+                  !token.revokedAt &&
+                  !grant.revokedAt
+                    ? new Date(permission.until).toISOString()
+                    : null,
+              }
+            : {}),
           tokenId: token.id,
           authorizationVersion: token.authorizationVersion,
           name: token.name,
@@ -470,6 +531,7 @@ export class OwnerReadTokens {
       return grant.binding.grantId;
     });
     // A negativa local já está durável mesmo que a revogação no hub falhe.
+    this.directory.disable(tokenId);
     await this.hub.revoke(access, "owner", grantId);
   }
 
@@ -553,6 +615,7 @@ export class OwnerReadTokens {
             actions: ceiling.filter(
               (a) =>
                 (a !== preparation || this.canPrepare) &&
+                (!directoryPreparation(a) || this.enablePreparation) &&
                 (!ownerClientPreparation(a) || this.canPrepareClients),
             ),
             agentIds: selected,
@@ -598,6 +661,7 @@ export class OwnerReadTokens {
       selection.accountLinkIds.length ||
       !validScope({ actions: consent, agentIds: ids }) ||
       (consent.includes(preparation) && !this.canPrepare) ||
+      (consent.some(directoryPreparation) && !this.enablePreparation) ||
       (consent.some(ownerClientPreparation) && !this.canPrepareClients) ||
       !consent.every((action) => ceiling.includes(action)) ||
       !ids.every((id) => selected.includes(id))
@@ -683,6 +747,13 @@ export class OwnerReadTokens {
     scope: Awaited<ReturnType<OwnerReadTokens["load"]>>,
     change: GlobalChange,
   ) {
+    if ("kind" in change) {
+      const permission = this.directory.require(scope);
+      await this.checkGlobal(scope.context);
+      const impact = await inspectDirectoryTool(scope, change, permission);
+      await this.directory.recheck(permission);
+      return this.crypto.sha256Hex(JSON.stringify(impact));
+    }
     const agent = "agentId" in change;
     if (
       !this.hub.admin ||
@@ -707,6 +778,7 @@ export class OwnerReadTokens {
     userId: string,
     review: string,
     oauth?: OAuthResolver,
+    sessionId?: string,
   ): Promise<GlobalChange> {
     let ref: z.infer<typeof adminTicket>;
     try {
@@ -719,10 +791,22 @@ export class OwnerReadTokens {
     }
     if (ref.userId !== userId || ref.until <= this.now().getTime()) throw denied();
     const scope = await this.load(ref, oauth);
+    const permission = "kind" in ref.change ? this.directory.require(scope) : undefined;
+    if (permission && permission.sessionId !== sessionId) throw denied();
     if (
       scope.context.grantId !== ref.grantId ||
       ref.hash !== (await this.previewGlobal(scope, ref.change)) ||
-      (await this.load(ref, oauth)).context.grantId !== ref.grantId ||
+      ref.until <= this.now().getTime()
+    )
+      throw denied();
+    if (permission) {
+      await this.checkGlobal(scope.context);
+      await this.directory.recheck(permission);
+    }
+    const current = await this.load(ref, oauth);
+    if (
+      current.context.grantId !== ref.grantId ||
+      (permission && this.directory.active(current) !== permission) ||
       ref.until <= this.now().getTime()
     )
       throw denied();
@@ -813,6 +897,7 @@ export class OwnerReadTokens {
     if (!target) throw denied();
     try {
       let result: ReadProjection["result"];
+      let directoryPermission: DirectoryPermission | undefined;
       if (ownerClientAction(target)) {
         if (!call) await this.verifyPersonal(scope);
         else if (ownerClientPreparation(target)) {
@@ -845,11 +930,23 @@ export class OwnerReadTokens {
       } else if (globalAction(target)) {
         if (!this.hub.admin) throw denied();
         if (!call) await this.checkGlobal(scope.context);
-        else if (target === "preparar_status_usuario" || target === "preparar_desativacao_agente") {
-          const change = globalChange.parse(call.arguments);
-          if ("agentId" in change !== (target === "preparar_desativacao_agente")) throw denied();
+        else if (
+          target === "preparar_status_usuario" ||
+          target === "preparar_desativacao_agente" ||
+          directoryPreparation(target)
+        ) {
+          const change = directoryAction(target)
+            ? parseDirectoryChange(target, call.arguments)
+            : legacyGlobalChange.parse(call.arguments);
+          if ("kind" in change) directoryPermission = this.directory.require(scope);
+          else if ("agentId" in change !== (target === "preparar_desativacao_agente"))
+            throw denied();
           const hash = await this.previewGlobal(scope, change);
-          const until = Math.min(this.now().getTime() + 600000, scope.expiresAt.getTime());
+          const until = Math.min(
+            this.now().getTime() + 600000,
+            scope.expiresAt.getTime(),
+            directoryPermission?.until ?? Infinity,
+          );
           const payload = adminTicket.parse({
             kind: "admin-preview-v1",
             userId: scope.userId,
@@ -869,6 +966,10 @@ export class OwnerReadTokens {
             instructions:
               "Cole o código no console de Gestão em Administração global e revise o impacto antes de confirmar.",
           };
+        } else if (directoryAction(target)) {
+          directoryPermission = this.directory.require(scope);
+          await this.checkGlobal(scope.context);
+          result = await directoryResult(scope, target, call.arguments, directoryPermission.read);
         } else if (target === "consultar_metricas_do_hub") {
           z.strictObject({}).parse(call.arguments ?? {});
           result = globalCounters.parse(await this.hub.admin(scope.context, { kind: "metrics" }));
@@ -933,11 +1034,16 @@ export class OwnerReadTokens {
             nextOffset: items.length === limit ? offset + limit : null,
           };
       }
+      if (directoryPermission) {
+        await this.checkGlobal(scope.context);
+        await this.directory.recheck(directoryPermission);
+      }
       const current = await this.load(bearer, oauth);
       if (
         current.version !== scope.version ||
         current.oauthId !== scope.oauthId ||
         current.context.grantId !== scope.context.grantId ||
+        (directoryPermission && this.directory.active(current) !== directoryPermission) ||
         !current.actions.includes(target) ||
         !scope.context.grant.agentIds.every((id) => current.context.grant.agentIds.includes(id))
       )

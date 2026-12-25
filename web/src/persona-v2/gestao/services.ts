@@ -1,5 +1,14 @@
 import type { GestaoJson } from "./adapter";
 import type { GestaoSession } from "./types";
+import {
+  checkPreview,
+  directoryQuery,
+  type DirectoryKind,
+  type DirectoryPage,
+  type GlobalChange,
+  type GlobalPreview,
+} from "./global-directory";
+import { globalLabels, validOwnerActions } from "../owner-token-reduction";
 
 export function availableServices(session: GestaoSession | null) {
   if (!session || session.actor.status !== "active" || !session.actor.id) return [];
@@ -156,16 +165,17 @@ export function createServices(api: GestaoJson, session: GestaoSession) {
         total: number;
       }>("F09", path + "?" + query.toString());
     },
-    globalPreview(
-      body:
-        { agentId: string } | { userId: string; status: "blocked" | "active" } | { review: string },
-    ) {
-      return read<{
-        ticket: string;
-        expiresAt: string;
-        change: { agentId: string } | { userId: string; status: "blocked" | "active" };
-        impact: { name?: string; status: string; role?: string; links?: number };
-      }>("F09", "/api/gestao/global/previa", body);
+    async globalDirectory(kind: DirectoryKind, page: number, search: string) {
+      if (kind === "devices" && search.trim()) requireId(search.trim());
+      const data = await read<DirectoryPage>("F09", directoryQuery(kind, page, search));
+      if (data.page !== page || data.pageSize !== 20 || data.items.length > 20)
+        throw new Error("Página divergente.");
+      return data;
+    },
+    async globalPreview(body: GlobalChange | { review: string }) {
+      const data = await read<GlobalPreview>("F09", "/api/gestao/global/previa", body);
+      requireId(data.ticket);
+      return checkPreview(data, body);
     },
     globalConfirm(ticket: string) {
       return read<{ confirmed: true }>("F09", "/api/gestao/global/confirmar", {
@@ -174,6 +184,17 @@ export function createServices(api: GestaoJson, session: GestaoSession) {
       });
     },
     globalToken(name: string, actions: string[], agentIds: string[], expiresAt: string) {
+      if (
+        !actions.length ||
+        !actions.every((action) => Object.hasOwn(globalLabels, action)) ||
+        !validOwnerActions(actions) ||
+        !agentIds.length ||
+        agentIds.length > 100 ||
+        new Set(agentIds).size !== agentIds.length ||
+        !(Date.parse(expiresAt) > Date.now())
+      )
+        throw new Error("Confira as permissões, os agentes e a validade.");
+      agentIds.forEach(requireId);
       return read<{ bearer: string }>("F09", "/api/gestao/tokens", {
         attemptId: crypto.randomUUID(),
         name,

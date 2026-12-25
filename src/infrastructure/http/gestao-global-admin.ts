@@ -12,6 +12,15 @@ import {
   globalCounters,
   type GlobalChange,
 } from "../../application/persona-v2/gestao-global-admin.js";
+import {
+  directoryKind,
+  directoryQuery,
+  directoryWrite,
+  inspectDirectory,
+  readDirectory,
+  type DirectoryQuery,
+} from "../../application/persona-v2/gestao-admin-directory.js";
+import { registerDirectoryConsent } from "./gestao-directory-consent.js";
 import { profileCookieName, readOpaqueSessionId } from "./profile-cookies.js";
 import { createRateLimiter } from "./rate-limit.js";
 
@@ -24,6 +33,17 @@ const invalid = () =>
   );
 const reviewCode = z.string().regex(/^[a-zA-Z0-9_-]{1,4096}$/);
 const preview = z.union([globalChange, z.strictObject({ review: reviewCode })]);
+const decimal = z
+  .string()
+  .regex(/^[1-9][0-9]{0,6}$/)
+  .transform(Number)
+  .optional();
+const activityFilters = z.strictObject({
+  page: decimal,
+  pageSize: decimal,
+  search: z.string().optional(),
+});
+const directoryFilters = activityFilters.extend({ kind: directoryKind });
 const listing = z.strictObject({
   page: z
     .string()
@@ -76,7 +96,14 @@ export function registerGlobalAdmin(
       ...(body ? { body: JSON.stringify(body) } : {}),
       redirect: "error",
       signal: AbortSignal.timeout(6000),
+    }).catch(() => {
+      throw invalid();
     });
+    if (method === "POST") {
+      if (response.status === 204 && !response.body) return;
+      await response.body?.cancel();
+      throw invalid();
+    }
     if (!response.ok || !response.body) {
       await response.body?.cancel();
       throw invalid();
@@ -98,18 +125,43 @@ export function registerGlobalAdmin(
       if (!response.headers.get("content-type")?.startsWith("text/plain")) throw invalid();
       return { prometheus: text };
     }
-    return JSON.parse(text) as unknown;
+    try {
+      return JSON.parse(text) as unknown;
+    } catch {
+      throw invalid();
+    }
   }
+  if (tokens)
+    registerDirectoryConsent(app, sessions, tokens, secure, (access, path) => call(access, path));
+  const read = (access: string, query: DirectoryQuery) =>
+    readDirectory(query, (path) => call(access, path));
   async function inspect(access: string, change: GlobalChange) {
+    if ("kind" in change) return inspectDirectory(change, (query) => read(access, query));
     const query =
       "agentId" in change
         ? "kind=agent&agentId=" + change.agentId
         : "kind=user&userId=" + change.userId;
     return adminImpact(change, await call(access, "/management/admin-review?" + query));
   }
-  async function reviewedChange(userId: string, review: string) {
+  async function reviewedChange(userId: string, review: string, id: string) {
     if (!tokens) throw denied();
-    return tokens.verifyGlobalReview(userId, review, oauth);
+    return tokens.verifyGlobalReview(userId, review, oauth, id);
+  }
+  for (const [route, kind] of [
+    ["diretorio", "directory"],
+    ["auditoria", "audit"],
+    ["dispositivos", "devices"],
+  ] as const) {
+    app.get("/api/gestao/global/" + route, async (req, res) => {
+      const { id } = await actor(req);
+      const query = directoryQuery.parse(
+        kind === "directory"
+          ? directoryFilters.parse(req.query)
+          : { ...activityFilters.parse(req.query), kind },
+      );
+      const page = await sessions.readAsOwner(id, (access) => read(access, query));
+      res.set("Cache-Control", "no-store").json(page);
+    });
   }
   app.get("/api/gestao/metricas", async (req, res) => {
     const { id } = await actor(req);
@@ -154,7 +206,7 @@ export function registerGlobalAdmin(
     const { id, userId } = await actor(req);
     const body = preview.parse(req.body);
     const review = "review" in body ? body.review : undefined;
-    const change = "review" in body ? await reviewedChange(userId, body.review) : body;
+    const change = "review" in body ? await reviewedChange(userId, body.review, id) : body;
     if ("userId" in change && change.userId === userId) throw denied();
     const impact = await sessions.readAsOwner(id, (access) => inspect(access, change));
     for (const [sid, item] of pending) if (item.until <= Date.now()) pending.delete(sid);
@@ -185,11 +237,19 @@ export function registerGlobalAdmin(
       pending.delete(id);
       const { change } = item;
       await sessions.readAsOwner(id, async (access) => {
-        if (item.review) await reviewedChange(userId, item.review);
         const current = await inspect(access, change);
+        if (item.review) {
+          const verified = await reviewedChange(userId, item.review, id);
+          if (JSON.stringify(verified) !== JSON.stringify(change)) throw denied();
+        }
+        if ((await actor(req)).userId !== userId) throw denied();
         if (crypto.sha256Hex(JSON.stringify(current)) !== item.hash || item.until <= Date.now())
           throw denied();
-        if ("agentId" in change && "updatedAt" in current) {
+        if ("kind" in change) {
+          if (!("target" in current)) throw denied();
+          const { path, body: payload } = directoryWrite(change);
+          await call(access, path, "POST", payload);
+        } else if ("agentId" in change && "updatedAt" in current) {
           z.object({
             agent: z.object({ agentId: z.literal(change.agentId), status: z.literal("inactive") }),
           }).parse(

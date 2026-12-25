@@ -33,6 +33,7 @@ vira unknown, nunca approved. Não inferir revogação ou recuperar concessões.
   dados de negócio. `HUB_MANAGEMENT_REF` é próprio e provisório; não reutilizar
   `HUB_CONTRACT_REF` nem o recorte REST de execução como contrato de gestão. Adapter
   de execução continua só nas rotas Client já recortadas.
+- Ao atualizar o [inventário de gestão](../../docs/features/gestao-plug-server/api.md), preserve os IDs existentes e confira a projeção do Hub e os bytes públicos separadamente com [V01](../../docs/features/gestao-plug-server/interfaces.md#hub). H078 a H084 exigem Admin atual e confirmação humana para alterações.
 - Canal do MCP é REST `POST /api/v1/agents/commands`. Socket/relay são canais
   do hub/agente, não uma nova conexão consumer deste MCP.
 - Hub valida/encaminha; não interpreta SQL nem reescreve dialeto.

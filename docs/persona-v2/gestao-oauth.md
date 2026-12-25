@@ -28,6 +28,8 @@ Com a lista vazia a entrada OAuth fica desabilitada. **Conexões e delegação**
 
 A consulta e a manutenção de cadastros abrangem os clientes geridos pelo titular. A seleção de agentes restringe vínculos, revogações e solicitações de acesso. Na administração global, as permissões de métricas e de status de usuários abrangem toda a instância. Um token pessoal e um token global exigem conexões distintas.
 
+Para [diretório, auditoria e avisos](../features/gestao-plug-server/f09.md#diretório-e-atividade), autorize também o token na sessão de Gestão do Admin. O consentimento OAuth limita ações e agentes autorizados. Renovar o acesso OAuth não prolonga a sessão do navegador. As quatro preparações exigem a consulta correspondente e a confirmação humana permanece vinculada à sessão que habilitou a IA.
+
 ## Contrato integrado
 
 | Interface                                                  | Comportamento                                                                                                                                                          |

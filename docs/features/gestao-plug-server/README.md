@@ -1,6 +1,6 @@
 # Gestão do plug_server por tarefa
 
-[Índice do MCP](../../implementacao/README.md) · [Objetivo](../gestao-plug-server.md#decisões-de-produto) · [Estado local e lacunas](progresso.md#consolidação-local-de-24-de-dezembro-de-2026)
+[Índice do MCP](../../implementacao/README.md) · [Objetivo](../gestao-plug-server.md#decisões-de-produto) · [Estado local e lacunas](progresso.md#inventário-administrativo-de-25-de-dezembro-de-2026)
 
 Comece pelo fluxo afetado. A [composição web](../../../src/composition/compose-gestao-web.ts) registra as rotas integradas quando `PERSONA_V2_MANAGEMENT_WEB` está habilitada no ambiente permitido. Os módulos isolados `compose-gestao-fNN` e os testes `test:gestao-fNN` exercitam limites específicos. Confira o caminho integrado antes de concluir que uma função está disponível.
 

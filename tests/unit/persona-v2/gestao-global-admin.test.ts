@@ -11,7 +11,7 @@ import {
 } from "../../../src/application/persona-v2/gestao-global-admin.js";
 
 it("limita a descoberta global às cinco permissões e não anuncia confirmação por IA", () => {
-  expect(globalDescriptors(globalActions)).toHaveLength(5);
+  expect(globalDescriptors(globalActions)).toHaveLength(12);
   expect(globalDescriptors(["consultar_metricas_do_hub", "confirmar"])).toMatchObject([
     {
       name: "consultar_metricas_do_hub",

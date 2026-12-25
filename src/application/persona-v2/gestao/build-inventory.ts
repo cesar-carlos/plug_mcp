@@ -13,6 +13,7 @@ import {
   GESTAO_ANALYSIS_PUBLIC_OPENAPI_SHA256,
   GESTAO_EXECUTION_PIN,
   GESTAO_PUBLIC_OPENAPI_SHA256,
+  HUB_MANAGEMENT_OBSERVED_HEAD,
   HUB_MANAGEMENT_REF,
   HUB_MANAGEMENT_REF_STATUS,
 } from "./refs.js";
@@ -189,7 +190,7 @@ export const buildInventory = (sources: InventorySources): GestaoInventario => {
   ) {
     divergences.push({
       code: "public_openapi_sha_not_reproduced",
-      summary: `Public analysis SHA-256 ${GESTAO_ANALYSIS_PUBLIC_OPENAPI_SHA256}; checkout spec SHA-256 ${sources.checkoutOpenApiSha256}. Same 77/69 surface is compared by operation pair, not by historical bytes.`,
+      summary: `Historical OpenAPI SHA-256 ${GESTAO_ANALYSIS_PUBLIC_OPENAPI_SHA256}. Checkout spec SHA-256 ${sources.checkoutOpenApiSha256}. V01 compares method and path pairs and validates supplied public bytes independently.`,
     });
   }
   divergences.push(...restSimMismatch(parsed.http, sources.restContract));
@@ -213,7 +214,8 @@ export const buildInventory = (sources: InventorySources): GestaoInventario => {
     },
     observed: {
       mcpHead: null,
-      hubHead: null,
+      hubHead: HUB_MANAGEMENT_OBSERVED_HEAD,
+      publicOpenApiSha256: GESTAO_PUBLIC_OPENAPI_SHA256,
       checkoutOpenApiSha256: sources.checkoutOpenApiSha256 ?? null,
       managementRef: HUB_MANAGEMENT_REF,
       managementRefStatus: HUB_MANAGEMENT_REF_STATUS,

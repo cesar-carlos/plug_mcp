@@ -16,6 +16,7 @@ import {
   GESTAO_ANALYSIS_MCP,
   GESTAO_EXECUTION_PIN,
   GESTAO_HUB_PROJECTION_FILE,
+  GESTAO_HUB_PROJECTION_SHA256,
   GESTAO_INVENTORY_FILE,
   HUB_MANAGEMENT_REF,
   HUB_MANAGEMENT_REF_STATUS,
@@ -39,9 +40,10 @@ if (checkout !== undefined) checkManagementCheckout(root, checkout);
 const sources = loadInventorySources(root, process.env.PLUG_SERVER_MANAGEMENT_CHECKOUT);
 const parsed = parseApiMarkdown(sources.markdown);
 assertInventoryInvariants(parsed);
-if (parsed.http.length !== 77 || parsed.rpc.length !== 23) {
+const paths = new Set(parsed.http.map((row) => row.path)).size;
+if (parsed.http.length !== 84 || paths !== 76 || parsed.rpc.length !== 23) {
   throw new Error(
-    `Expected 77 HTTP and 23 RPC rows, got ${parsed.http.length}/${parsed.rpc.length}.`,
+    `Expected 84 HTTP operations on 76 paths and 23 RPC rows, got ${parsed.http.length}/${paths}/${parsed.rpc.length}.`,
   );
 }
 const missingOwner = [...parsed.http, ...parsed.rpc].filter((row) => !row.executor);
@@ -81,6 +83,10 @@ const projection = resolve(root, GESTAO_HUB_PROJECTION_FILE);
 if (!existsSync(projection)) {
   throw new Error(`${GESTAO_HUB_PROJECTION_FILE} is required as a local frozen projection.`);
 }
+const projectionSha256 = createHash("sha256").update(readFileSync(projection)).digest("hex");
+if (projectionSha256 !== GESTAO_HUB_PROJECTION_SHA256) {
+  throw new Error("Frozen management projection differs from the observed Hub revision.");
+}
 
 process.stdout.write(
   JSON.stringify({
@@ -93,10 +99,12 @@ process.stdout.write(
     managementRef: HUB_MANAGEMENT_REF,
     managementRefStatus: HUB_MANAGEMENT_REF_STATUS,
     http: inventory.http.length,
+    paths,
     rpc: inventory.rpc.length,
     examples: GESTAO_EXAMPLE_FILES.length,
     fingerprint: inventoryFingerprint(inventory),
-    projectionSha256: createHash("sha256").update(readFileSync(projection)).digest("hex"),
+    projectionSha256,
+    observedHub: inventory.observed.hubHead,
     liveHeads: { mcp: sources.mcpHead ?? null, hub: sources.hubHead ?? null },
     analysisHeads: { mcp: GESTAO_ANALYSIS_MCP, hub: GESTAO_ANALYSIS_HUB },
     divergences: inventory.divergences.map((row) => row.code),

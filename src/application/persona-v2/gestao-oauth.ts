@@ -25,6 +25,7 @@ import {
 import { gestaoCeilingGrantId } from "../../domain/persona-v2/gestao-oauth-record.js";
 import { GESTAO_ACTIONS, GESTAO_OAUTH_SCOPE } from "./gestao-catalog.js";
 import { globalAction, globalActions } from "./gestao-global-admin.js";
+import { directoryPreparation, validDirectoryActions } from "./gestao-directory-tools.js";
 import {
   ownerClientActions,
   ownerClientPreparation,
@@ -116,6 +117,8 @@ export class GestaoOAuth {
   }
 
   private ownerAction(action: string): boolean {
+    if (directoryPreparation(action))
+      return "verifyOwner" in this.authority && this.authority.canPrepare;
     if (ownerReads.has(action)) return true;
     if (!("verifyOwner" in this.authority)) return false;
     if (ownerClientPreparation(action)) return this.authority.canPrepareClients;
@@ -322,6 +325,7 @@ export class GestaoOAuth {
         parsed.actions.some((action) => !this.ownerAction(action)) ||
         (parsed.actions.some(globalAction) && !parsed.actions.every(globalAction)) ||
         !validOwnerClientActions(parsed.actions) ||
+        !validDirectoryActions(parsed.actions) ||
         (parsed.actions.includes(prepare) &&
           !parsed.actions.includes("listar_solicitacoes_recebidas")) ||
         new Set(parsed.actions).size !== parsed.actions.length ||
@@ -534,6 +538,7 @@ export class GestaoOAuth {
       !identity.selection.actions.some(
         (action) =>
           (ownerClientPreparation(action) ||
+            directoryPreparation(action) ||
             [prepare, "preparar_status_usuario", "preparar_desativacao_agente"].includes(action)) &&
           this.ownerAction(action),
       )

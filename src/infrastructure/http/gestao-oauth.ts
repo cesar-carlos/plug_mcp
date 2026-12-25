@@ -11,6 +11,12 @@ import {
 import type { GestaoOAuth } from "../../application/persona-v2/gestao-oauth.js";
 import { globalAction } from "../../application/persona-v2/gestao-global-admin.js";
 import {
+  directoryAction,
+  directoryLabels,
+  directoryDependency,
+  directoryPreparation,
+} from "../../application/persona-v2/gestao-directory-tools.js";
+import {
   ownerClientAction,
   ownerClientPreparation,
   ownerClientsOnly,
@@ -79,6 +85,7 @@ const actionLabel = (id: string): string => {
     return "Preparar aprovação, recusa, bloqueio ou reativação de um cliente";
   if (id === "preparar_revogacao_acesso")
     return "Preparar revogação de acesso de um cliente ao agente";
+  if (directoryAction(id)) return directoryLabels[id];
   if (id === "consultar_catalogo_global") return "Catálogo global dos agentes selecionados";
   if (id === "listar_agentes_de_usuario") return "Identificar agentes selecionados por usuário";
   if (id === "preparar_status_usuario")
@@ -90,6 +97,8 @@ const actionLabel = (id: string): string => {
 };
 
 const reviewHint = (action: string): string => {
+  const dependency = directoryDependency(action);
+  if (dependency) return "Selecione também a opção “" + directoryLabels[dependency] + "”.";
   if (action === "preparar_decisao_de_acesso")
     return "Selecione também a consulta de pedidos recebidos.";
   if (action === "preparar_manutencao_cliente")
@@ -100,6 +109,7 @@ const reviewHint = (action: string): string => {
 };
 
 const isPreparation = (action: string): boolean =>
+  directoryPreparation(action) ||
   ownerClientPreparation(action) ||
   ["preparar_decisao_de_acesso", "preparar_status_usuario", "preparar_desativacao_agente"].includes(
     action,
@@ -109,6 +119,9 @@ function managementScope(actions: readonly string[]): string {
   if (actions.some(globalAction)) {
     return (
       "<h2>Administração global</h2>" +
+      (actions.some(directoryAction)
+        ? "<p>Diretório de contas, auditoria e avisos abrangem a instância. Os agentes ficam restritos à seleção. Para usar essas ferramentas autorize o token em Tokens e conexões durante a sessão do administrador. Alterações exigem confirmação no navegador.</p>"
+        : "") +
       (actions.some(
         (action) => action === "preparar_status_usuario" || action === "consultar_metricas_do_hub",
       )

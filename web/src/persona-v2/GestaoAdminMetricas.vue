@@ -1,8 +1,20 @@
 <script setup lang="ts">
-import { ref, watch, onBeforeUnmount } from "vue";
+import { computed, nextTick, ref, watch, onBeforeUnmount } from "vue";
 import type { Services } from "./gestao/services";
-import { globalLabels } from "./owner-token-reduction";
-const props = defineProps<{ services: Services; ai: boolean }>();
+import GlobalDirectory from "./gestao/GlobalDirectory.vue";
+import GlobalReview from "./gestao/GlobalReview.vue";
+import {
+  directoryReads,
+  globalLabels,
+  hasDirectoryAccess,
+  validOwnerActions,
+} from "./owner-token-reduction";
+const props = defineProps<{ services: Services; ai: boolean; prepareDirectory: boolean }>();
+const directoryVersion = ref(0);
+const userInput = ref<HTMLInputElement>();
+const availableActions = computed(() =>
+  Object.entries(globalLabels).filter(([key]) => props.prepareDirectory || !directoryReads[key]),
+);
 const counters = ref<Awaited<ReturnType<Services["metrics"]>>>();
 const rows = ref<Awaited<ReturnType<Services["globalAgents"]>>>();
 const preview = ref<Awaited<ReturnType<Services["globalPreview"]>>>();
@@ -17,6 +29,12 @@ const user = ref(""),
 const selected = ref<string[]>([]),
   actions = ref<string[]>([]);
 const busy = ref(false);
+async function lookup(id: string) {
+  user.value = id;
+  await list();
+  await nextTick();
+  userInput.value?.focus();
+}
 let generation = 0;
 onBeforeUnmount(() => {
   generation++;
@@ -75,16 +93,23 @@ function prepare(body: Parameters<Services["globalPreview"]>[0]) {
   );
 }
 function confirmChange() {
-  const ticket = preview.value?.ticket;
-  if (ticket)
-    return run(
-      () => props.services.globalConfirm(ticket),
-      () => {
-        rows.value = undefined;
-        message.value = "Alteração confirmada. Consulte a lista para ver o estado atual.";
-      },
-      true,
-    );
+  const current = preview.value;
+  if (!current || busy.value) return;
+  if (!(Date.parse(current.expiresAt) > Date.now())) return expire();
+  directoryVersion.value++;
+  rows.value = undefined;
+  return run(
+    () => props.services.globalConfirm(current.ticket),
+    () => {
+      rows.value = undefined;
+      message.value = "Alteração confirmada. Consulte a lista para ver o estado atual.";
+    },
+    true,
+  );
+}
+function expire() {
+  preview.value = undefined;
+  message.value = "O prazo de confirmação terminou. Consulte o estado atual e revise novamente.";
 }
 function exportMetrics() {
   return run(
@@ -100,6 +125,11 @@ function exportMetrics() {
   );
 }
 function issue() {
+  if (
+    !validOwnerActions(actions.value) ||
+    actions.value.some((key) => !availableActions.value.some(([id]) => key === id))
+  )
+    return;
   return run(
     () =>
       props.services.globalToken(
@@ -121,6 +151,25 @@ function issue() {
 <template>
   <section class="access-card">
     <h4>Administração global</h4>
+    <p v-if="message || busy" role="status" class="notice">{{ busy ? "Aguarde…" : message }}</p>
+    <GlobalReview
+      v-if="preview"
+      :preview="preview"
+      @cancel="preview = undefined"
+      @expire="expire"
+      @confirm="confirmChange"
+    />
+    <fieldset :disabled="busy">
+      <GlobalDirectory
+        :key="directoryVersion"
+        v-model:selected="selected"
+        :services="services"
+        :ai="ai"
+        @prepare="prepare"
+        @lookup="lookup"
+      />
+    </fieldset>
+    <h5>Catálogo e acesso de usuários</h5>
     <p>
       O catálogo inclui agentes de outros proprietários. Para filtrar por responsável ou alterar uma
       conta, informe o ID do usuário.
@@ -128,6 +177,7 @@ function issue() {
     <fieldset :disabled="busy">
       <label
         >ID do usuário<input
+          ref="userInput"
           v-model.trim="user"
           placeholder="UUID do usuário"
           @input="
@@ -166,7 +216,13 @@ function issue() {
         <p>{{ rows.total }} agentes · Página {{ rows.page }}</p>
         <article v-for="row in rows.agents" :key="row.agentId" class="access-card">
           <label
-            ><input v-if="ai" v-model="selected" type="checkbox" :value="row.agentId" />
+            ><input
+              v-if="ai"
+              v-model="selected"
+              type="checkbox"
+              :value="row.agentId"
+              :disabled="selected.length >= 100 && !selected.includes(row.agentId)"
+            />
             {{ row.name }} · {{ row.status === "active" ? "Ativo" : "Inativo" }} ·
             {{ row.agentId }}</label
           >
@@ -189,8 +245,9 @@ function issue() {
         ><details>
           <summary>Conexão global de IA · {{ selected.length }} agentes selecionados</summary>
           <p>
-            Selecione até 100 agentes no catálogo. Status de usuários e métricas abrangem toda a
-            instância. A IA só prepara alterações, que exigem sua confirmação.
+            Selecione de 1 a 100 agentes no catálogo ou no diretório. As permissões para contas,
+            métricas e dispositivos abrangem a instância. A IA só prepara alterações, que exigem sua
+            confirmação.
           </p>
           <ul>
             <li v-for="id in selected" :key="id">
@@ -202,13 +259,40 @@ function issue() {
           </ul>
           <label>Nome da conexão<input v-model.trim="name" maxlength="200" /></label>
           <label>Validade local<input v-model="expiry" type="datetime-local" /></label>
-          <label v-for="(label, key) in globalLabels" :key="key"
-            ><input v-model="actions" type="checkbox" :value="key" />{{ label }}</label
+          <label v-for="[key, label] in availableActions" :key="key"
+            ><input
+              v-model="actions"
+              type="checkbox"
+              :value="key"
+              :disabled="
+                !!directoryReads[key] &&
+                !actions.includes(directoryReads[key]) &&
+                !actions.includes(key)
+              "
+            />{{ label }}</label
           >
+          <p v-if="!validOwnerActions(actions)" role="status" class="notice">
+            Mantenha a consulta de diretório ou de dispositivos correspondente ou remova a
+            preparação.
+          </p>
+          <p v-else-if="prepareDirectory" class="field-help">
+            Para preparar alterações em cadastros ou agentes, autorize a consulta ao diretório. Para
+            revogações, autorize a consulta às inscrições.
+          </p>
+          <p v-if="hasDirectoryAccess(actions) || secret" class="field-help">
+            Para usar o diretório, a auditoria ou os dispositivos pela IA, abra Tokens e conexões →
+            Tokens cadastrados e autorize o token nesta sessão.
+          </p>
           <button
             type="button"
             :disabled="
-              !selected.length || selected.length > 100 || !actions.length || !name || !expiry
+              !selected.length ||
+              selected.length > 100 ||
+              !actions.length ||
+              !validOwnerActions(actions) ||
+              !name ||
+              !expiry ||
+              !(Date.parse(expiry) > Date.now())
             "
             @click="issue"
           >
@@ -233,22 +317,6 @@ function issue() {
           Revisar proposta da IA
         </button>
       </template>
-      <article v-if="preview" class="access-card" role="alert">
-        <p v-if="'agentId' in preview.change">
-          Desativar {{ preview.impact.name }} ({{ preview.change.agentId }}) interrompe o acesso. Os
-          {{ preview.impact.links }} vínculos serão preservados.
-        </p>
-        <p v-else>
-          {{
-            preview.change.status === "blocked" ? "Bloquear o acesso de" : "Restaurar o acesso de"
-          }}
-          {{ preview.change.userId }} ({{ preview.impact.role }}). Estado atual ·
-          {{ preview.impact.status }}.
-        </p>
-        <p>Confirme até {{ new Date(preview.expiresAt).toLocaleTimeString() }}.</p>
-        <button type="button" @click="preview = undefined">Cancelar</button>
-        <button type="button" @click="confirmChange">Confirmar alteração global</button>
-      </article>
       <details>
         <summary>Diagnóstico da instância</summary>
         <button
@@ -271,7 +339,6 @@ function issue() {
         <button type="button" @click="exportMetrics">Baixar métricas completas (.txt)</button>
       </details>
     </fieldset>
-    <p role="status">{{ busy ? "Aguarde…" : message }}</p>
   </section>
 </template>
 <style scoped>

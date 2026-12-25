@@ -77,6 +77,7 @@
     "persona:test-deploy:check": "node scripts/check-persona-test-deploy.mjs",
     "test:gestao-i01": "vitest run --config tests/config/vitest.gestao-i01.config.ts",
     "test:gestao-web": "vitest run --config tests/config/vitest.gestao-web.config.ts",
+    "test:gestao-directory": "vitest run --config tests/config/vitest.gestao-directory.config.ts",
     "test:gestao-i02": "vitest run --config tests/config/vitest.gestao-i02.config.ts",
     "test:gestao-i02:browser": "npm run build --prefix web && playwright test --config tests/config/playwright.gestao-i02.config.ts",
     "test:gestao-q01": "vitest run --config tests/config/vitest.gestao-q01.config.ts",

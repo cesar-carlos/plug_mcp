@@ -482,7 +482,12 @@ function receipt() {
       "
     />
     <GestaoDispositivos v-if="enabled.includes('F05')" v-bind="deviceProps" />
-    <GestaoAdminMetricas v-if="enabled.includes('F09')" :services="services" :ai="!!ai" />
+    <GestaoAdminMetricas
+      v-if="enabled.includes('F09')"
+      :services="services"
+      :ai="!!ai"
+      :prepare-directory="!!prepareClients"
+    />
   </section>
 </template>
 <style scoped>

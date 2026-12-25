@@ -70,18 +70,12 @@ Schemas Zod: [schemas.ts](../../../src/application/persona-v2/gestao/schemas.ts)
 
 ## Hub
 
-Projeção local: [hub-management-projection.json](../../../contracts/gestao/hub-management-projection.json), cópia de desenvolvimento do gerador `plug_server` `scripts/generate-plug-mcp-management-contract.ts`. `HUB_MANAGEMENT_REF` é `null` até revisão.
+A [projeção local](../../../contracts/gestao/hub-management-projection.json) reproduz o [contrato publicado no Hub em 718910b](https://github.com/cesar-carlos/plug_server/blob/718910b5f8afc55fd58946143b41964061102b7d/contracts/plug-mcp-management-v1.json). Ela continua provisória e mantém `HUB_MANAGEMENT_REF` nulo. A revisão observada identifica a origem do arquivo, sem alterar o pin de execução `5229675a25cc617c493d533e8d43a87e73dee715`.
+
+Para conferir V01, execute `npm run management:check`. Com `PLUG_SERVER_MANAGEMENT_CHECKOUT`, o verificador exige os mesmos bytes do contrato de gestão no checkout indicado. Com `PLUG_SERVER_PUBLIC_OPENAPI_FILE`, ele confere o SHA-256 dos bytes públicos do [mapa da API](api.md#referência-conferida) e os 84 pares de método e caminho. São 76 caminhos e 23 métodos RPC. Ambiente e serialização podem produzir hashes distintos na geração local do Swagger.
 
 ## Divergências observadas em P00
 
-Registro da análise inicial. Para o contrato local após F07 e F08, use a [conferência das guardas](progresso.md#contratos-locais-após-as-guardas-f07-e-f08).
+A análise inicial usou o MCP `9b55e02efd74a82e4c88824487984922c2f5c464`, o Hub `2ec5682aa65ccde821df40ceacd883c9e238feb3` e o JSON público com SHA-256 iniciado em `71a5f38f`. Na ocasião eram 77 operações HTTP em 69 caminhos. Os recortes REST 1.15.0 e 2.2.0 cobriam 15 dessas operações. O inventário preserva essas referências em `analysis`. A verificação informa os checkouts locais em `liveHeads`.
 
-Registradas no inventário gerado. Resumo:
-
-- MCP HEAD saiu da análise `9b55e02efd74a82e4c88824487984922c2f5c464`. O HEAD
-  vivo sai em `management:check` (`liveHeads`); o JSON commitado não grava SHA
-  de checkout para não quebrar a CI.
-- Hub HEAD permanece `2ec5682aa65ccde821df40ceacd883c9e238feb3`.
-- SHA-256 público histórico `71a5f38f…` não é reproduzido pelos bytes do `buildSwaggerSpec` local (env, serialização). V01 compara o conjunto 77/69, não os bytes públicos.
-- Recorte REST 1.15.0 / 2.2.0 cobre 15 operações HTTP; o mapa completo tem 77. Isso é esperado.
-- Pin de execução `5229675a25cc617c493d533e8d43a87e73dee715` permanece.
+Consulte também a [conferência das guardas após F07 e F08](progresso.md#contratos-locais-após-as-guardas-f07-e-f08).

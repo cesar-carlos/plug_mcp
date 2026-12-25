@@ -14,6 +14,39 @@ const clientId = "https://chat.fixture.test/client.json";
 const redirectUri = "https://chat.fixture.test/callback";
 const verifier = "a".repeat(43);
 
+it("reduz a administração global por OAuth e exige a consulta necessária à revisão", async () => {
+  const actions = [
+    "consultar_diretorio_global",
+    "consultar_auditoria_global",
+    "preparar_transferencia_agente",
+    "listar_dispositivos_globais",
+    "preparar_revogacao_dispositivo",
+  ];
+  const f = await fixture(actions);
+  for (const choice of [
+    ["preparar_transferencia_agente"],
+    ["consultar_diretorio_global", "preparar_revogacao_dispositivo"],
+    ["consultar_auditoria_global", "preparar_decisao_cadastro"],
+  ]) {
+    await expect(f.consent(choice)).rejects.toMatchObject({ code: "access_denied" });
+  }
+  const selected = ["listar_dispositivos_globais", "preparar_revogacao_dispositivo"];
+  const tokens = await f.issue(selected);
+  const identity = await f.oauth.resolve(tokens.access_token);
+  const hash = f.crypto.sha256Hex(tokens.access_token);
+  expect((await f.oauth.resolveReview(hash, identity.grantId)).selection).toEqual({
+    accountLinkIds: [],
+    actions: selected,
+    agentIds: [f.agentIds[1]],
+  });
+  await f.oauth.connections(f.actor, identity.grantId);
+  await expect(f.oauth.resolveReview(hash, identity.grantId)).rejects.toThrow();
+  const readOnly = await fixture(actions, false);
+  expect(readOnly.review.selection.actions).toEqual(
+    actions.filter((a) => !a.startsWith("preparar_")),
+  );
+});
+
 async function fixture(
   actions: readonly string[],
   canPrepare = true,
@@ -70,7 +103,7 @@ async function fixture(
   const oauth = createOwnerOAuth({
     repository,
     crypto,
-    ownerReads: { canPrepare: false, canPrepareClients: canPrepare, verifyOwner },
+    ownerReads: { canPrepare, canPrepareClients: canPrepare, verifyOwner },
     clients,
     hubOrigin,
     publicBaseUrl: origin,

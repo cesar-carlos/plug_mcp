@@ -1,12 +1,14 @@
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
+import { tmpdir } from "node:os";
 import { describe, expect, it } from "vitest";
 import {
   coverageIds,
+  loadCommittedInventory,
   reconcileCoverage,
 } from "../../src/application/persona-v2/gestao/reconcile-coverage.js";
 import { I03_KNOWN_RESERVATIONS } from "../../src/domain/persona-v2/gestao/cobertura.js";
 import { parseApiMarkdown } from "../../src/application/persona-v2/gestao/parse-api-md.js";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 
 const root = resolve(".");
 
@@ -19,9 +21,9 @@ describe("I03 coverage reconciliation", () => {
     expect(coverageIds(report, "http")).toEqual(parsed.http.map((row) => row.id));
     expect(coverageIds(report, "rpc")).toEqual(parsed.rpc.map((row) => row.id));
     expect(coverageIds(report, "scenario")).toHaveLength(26);
-    expect(coverageIds(report, "http")).toHaveLength(77);
+    expect(coverageIds(report, "http")).toHaveLength(84);
     expect(coverageIds(report, "rpc")).toHaveLength(23);
-    expect(report.counts.total).toBe(77 + 23 + 26);
+    expect(report.counts.total).toBe(84 + 23 + 26);
     expect(
       report.counts.implemented +
         report.counts.validatedInIsolation +
@@ -29,6 +31,25 @@ describe("I03 coverage reconciliation", () => {
         report.counts.skip,
     ).toBe(report.counts.total);
     expect(report.suitesNotSummed).toBe(true);
+  });
+
+  it("verifica operação por operação mesmo com o total correto na projeção local", () => {
+    const inventory = loadCommittedInventory(root);
+    const directory = mkdtempSync(resolve(tmpdir(), "i03-inventory-"));
+    try {
+      const map = resolve(directory, inventory.source);
+      const file = resolve(directory, "contracts/gestao/inventory.json");
+      mkdirSync(dirname(map), { recursive: true });
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(map, readFileSync(resolve(root, inventory.source)));
+      const http = inventory.http.map((row) =>
+        row.id === "H083" ? { ...row, canalIa: "Consultar" } : row,
+      );
+      writeFileSync(file, JSON.stringify({ ...inventory, http }));
+      expect(() => reconcileCoverage(directory)).toThrow(/disagree on HTTP\/RPC operations/);
+    } finally {
+      rmSync(directory, { force: true, recursive: true });
+    }
   });
 
   it("does not declare first functional delivery, integral acceptance or H066 closed", () => {

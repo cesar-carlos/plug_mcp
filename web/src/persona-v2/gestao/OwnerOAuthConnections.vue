@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
-import { globalLabels, ownerReadLabel } from "../owner-token-reduction";
+import { globalLabels, hasDirectoryAccess, ownerReadLabel } from "../owner-token-reduction";
 interface Connection {
   connectionId: string;
   tokenId: string;
@@ -94,6 +94,11 @@ onMounted(() => {
       <p v-if="row.actions.includes('preparar_decisao_de_acesso')" class="field-help">
         A IA pode preparar a revisão. Aprovar ou recusar exige sua confirmação no navegador. Revogar
         a conexão invalida os links de revisão que ela gerou.
+      </p>
+      <p v-if="hasDirectoryAccess(row.actions)" class="field-help">
+        O diretório, a auditoria e os dispositivos usam as permissões concedidas nesta conexão. O
+        administrador também precisa autorizar o token em Tokens cadastrados durante a sessão atual.
+        Toda alteração exige confirmação no navegador.
       </p>
       <p
         v-if="

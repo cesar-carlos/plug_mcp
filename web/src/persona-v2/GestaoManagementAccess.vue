@@ -12,6 +12,7 @@ import type {
 import OwnerOAuthConnections from "./gestao/OwnerOAuthConnections.vue";
 import {
   validOwnerActions,
+  hasDirectoryAccess,
   onlyClientRecords,
   canReduceToken,
   canRotateToken,
@@ -29,6 +30,7 @@ const props = defineProps<{
   readOnly?: boolean;
   prepareDecision?: boolean;
   oauth?: boolean;
+  administrator?: boolean;
   api: <T>(url: string, body?: unknown) => Promise<T>;
 }>();
 const emit = defineEmits<{
@@ -51,6 +53,40 @@ const rotation = ref<{ id: string; email: string; password: string; confirmed: b
 const rotationUnconfirmed = ref("");
 const editing = ref<(OwnerTokenSelection & { tokenId: string }) | null>(null);
 const needsRefresh = ref(false);
+const directoryPending = ref("");
+async function authorizeDirectory(item: OwnerTokenSummary, enabled: boolean) {
+  if (
+    !props.administrator ||
+    !props.readOnly ||
+    props.busy ||
+    editing.value ||
+    pending.value ||
+    rotation.value ||
+    !tokens.value.includes(item) ||
+    !item.authorizationVersion ||
+    (enabled && (!canRotateToken(item) || directoryPending.value !== item.tokenId))
+  )
+    return;
+  directoryPending.value = "";
+  needsRefresh.value = true;
+  tokens.value = [];
+  await props.run(async () => {
+    await props.api<{ directoryUntil: string | null }>(
+      "/api/gestao/tokens/" + encodeURIComponent(item.tokenId) + "/diretorio",
+      {
+        expectedVersion: item.authorizationVersion,
+        enabled,
+      },
+    );
+    await refreshTokens();
+    emit(
+      "status",
+      enabled
+        ? "Consulta administrativa autorizada nesta sessão."
+        : "Autorização administrativa encerrada.",
+    );
+  });
+}
 async function refreshTokens() {
   if (!props.client.listTokens) return;
   needsRefresh.value = true;
@@ -59,6 +95,7 @@ async function refreshTokens() {
 }
 async function reload() {
   if (props.busy) return;
+  directoryPending.value = "";
   rotation.value = null;
   editing.value = null;
   pending.value = "";
@@ -165,6 +202,7 @@ async function selectTokenTab(
   focus: "tab" | "panel" | "input" = "panel",
 ): Promise<void> {
   tokenTab.value = tab;
+  directoryPending.value = "";
   rotation.value = null;
   pending.value = "";
   editing.value = null;
@@ -328,6 +366,51 @@ async function selectTokenTab(
           <p v-for="action in item.actions?.filter(extraAction)" :key="action">
             {{ ownerReadLabel(action) }}
           </p>
+          <div
+            v-if="administrator && hasDirectoryAccess(item.actions ?? []) && canRotateToken(item)"
+          >
+            <p class="field-help">
+              Diretório, auditoria e dispositivos exigem autorização temporária do administrador. O
+              acesso termina com esta sessão ou no prazo indicado. Encerrar ou renovar a autorização
+              invalida os códigos de revisão anteriores.
+            </p>
+            <p v-if="item.directoryUntil">
+              Prazo desta autorização · {{ new Date(item.directoryUntil).toLocaleString("pt-BR") }}
+            </p>
+            <fieldset :disabled="busy || !!editing || !!pending || !!rotation">
+              <template v-if="directoryPending === item.tokenId">
+                <p class="notice">
+                  Permitir que a IA e as conexões autorizadas deste token usem as permissões acima
+                  durante sua sessão? Confirme cada alteração separadamente no navegador.
+                </p>
+                <div class="access-actions">
+                  <button type="button" @click="authorizeDirectory(item, true)">
+                    Confirmar autorização temporária
+                  </button>
+                  <button type="button" class="secondary" @click="directoryPending = ''">
+                    Cancelar
+                  </button>
+                </div>
+              </template>
+              <div v-else class="access-actions">
+                <button type="button" class="secondary" @click="directoryPending = item.tokenId">
+                  {{
+                    item.directoryUntil
+                      ? "Renovar autorização nesta sessão"
+                      : "Autorizar IA nesta sessão"
+                  }}
+                </button>
+                <button
+                  v-if="item.directoryUntil"
+                  type="button"
+                  class="secondary destructive"
+                  @click="authorizeDirectory(item, false)"
+                >
+                  Encerrar autorização temporária
+                </button>
+              </div>
+            </fieldset>
+          </div>
           <details v-if="item.agentIds?.length">
             <summary>Agentes autorizados ({{ item.agentIds.length }})</summary>
             <ul>

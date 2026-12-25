@@ -13,6 +13,8 @@ Itens novos entram em **Unreleased**. Só promove para uma versão quando houver
 
 ### Gestão do plug_server
 
+- Administração global integra as sete operações de diretório, cadastros, transferência e reativação de agentes, auditoria e avisos. A IA recebe três consultas e quatro preparações sob autorização temporária do Admin por token, com redução via OAuth e confirmação humana. O inventário cobre 84 operações HTTP e 23 métodos RPC.
+
 - O proprietário pode conceder à IA as consultas de clientes e vínculos, a preparação de alterações cadastrais e a preparação de revogações. A confirmação em **Meu perfil** exige uma prévia válida e confere a versão no Hub. Tokens anteriores preservam seu escopo. O gestor que cuida apenas de cadastros pode omitir agentes.
 - O consentimento OAuth separa gestão pessoal e global e exige seleção individual das preparações. O console sinaliza aplicativos e retornos desabilitados.
 - O cadastro de uma base de outra conta pode começar pela IA. A conta da fonte autoriza a conexão e o responsável da persona confirma a prévia em sessões independentes. A base cadastrada não concede acesso automático ao token.

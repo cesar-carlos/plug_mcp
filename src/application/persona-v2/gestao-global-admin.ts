@@ -1,4 +1,10 @@
 import { z } from "zod";
+import { directoryChange } from "./gestao-admin-directory.js";
+import {
+  directoryActions,
+  directoryAction,
+  directoryDescriptor,
+} from "./gestao-directory-tools.js";
 
 export const globalActions = [
   "consultar_catalogo_global",
@@ -6,6 +12,7 @@ export const globalActions = [
   "preparar_status_usuario",
   "preparar_desativacao_agente",
   "consultar_metricas_do_hub",
+  ...directoryActions,
 ] as const;
 export const globalAction = (name: string): boolean => globalActions.some((a) => a === name);
 export const globalCounters = z.object({
@@ -34,13 +41,14 @@ export const globalUserImpact = z.object({
   status: userStatus,
   blockedFromStatus: userStatus.nullable(),
 });
-export const globalChange = z.union([
+export const legacyGlobalChange = z.union([
   z.strictObject({ agentId: z.uuid() }),
   z.strictObject({ userId: z.uuid(), status: z.enum(["active", "blocked"]) }),
 ]);
+export const globalChange = z.union([legacyGlobalChange, directoryChange]);
 export type GlobalChange = z.infer<typeof globalChange>;
 export function adminImpact(
-  change: GlobalChange,
+  change: z.infer<typeof legacyGlobalChange>,
   raw: unknown,
 ): z.infer<typeof globalAgentImpact> | z.infer<typeof globalUserImpact> {
   if ("agentId" in change)
@@ -67,6 +75,7 @@ export function globalDescriptors(
   return globalActions
     .filter((a) => actions.includes(a))
     .map((name) => {
+      if (directoryAction(name)) return directoryDescriptor(name);
       const properties: Record<string, unknown> = {};
       if (name === "listar_agentes_de_usuario" || name === "preparar_status_usuario")
         properties.userId = uuid;

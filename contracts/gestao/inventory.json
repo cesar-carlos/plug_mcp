@@ -9,8 +9,9 @@
   },
   "observed": {
     "mcpHead": null,
-    "hubHead": null,
-    "checkoutOpenApiSha256": "24e48969838fffeaee4e51ca034aaae6a3e7bee58bb6bbcf71bb7651ec3958d7",
+    "hubHead": "718910b5f8afc55fd58946143b41964061102b7d",
+    "publicOpenApiSha256": "e2e7bcc3ad36d4f9106be189cf6a4f2e29b77e30d86efecd8e33138110b2b575",
+    "checkoutOpenApiSha256": "be4897b8b8f85f74c5a4164402d306b70868cac6b1fab03c4dd7f9ef7a0a8a81",
     "managementRef": null,
     "managementRefStatus": "provisional"
   },
@@ -938,6 +939,90 @@
       "canalIa": "Consultar",
       "restContract": false,
       "resultado": "Exibir estado e horário de verificação sem divulgar detalhes internos indevidos."
+    },
+    {
+      "kind": "http",
+      "id": "H078",
+      "method": "GET",
+      "path": "/admin/activity/audit",
+      "executor": "User Admin vigente no Hub. Exigir permissão explícita para a operação, nova leitura de autoridade e confirmação humana no navegador para cada alteração.",
+      "tarefa": "F09",
+      "caso": "V11",
+      "canalIa": "Consultar",
+      "restContract": false,
+      "resultado": "Limitar a consulta a metadados autorizados e omitir o conteúdo dos eventos."
+    },
+    {
+      "kind": "http",
+      "id": "H079",
+      "method": "GET",
+      "path": "/admin/activity/devices",
+      "executor": "User Admin vigente no Hub. Exigir permissão explícita para a operação, nova leitura de autoridade e confirmação humana no navegador para cada alteração.",
+      "tarefa": "F09",
+      "caso": "V11",
+      "canalIa": "Consultar",
+      "restContract": false,
+      "resultado": "Listar inscrições de avisos sem expor endereços de entrega ou chaves."
+    },
+    {
+      "kind": "http",
+      "id": "H080",
+      "method": "GET",
+      "path": "/admin/directory",
+      "executor": "User Admin vigente no Hub. Exigir permissão explícita para a operação, nova leitura de autoridade e confirmação humana no navegador para cada alteração.",
+      "tarefa": "F09",
+      "caso": "V11",
+      "canalIa": "Consultar",
+      "restContract": false,
+      "resultado": "Consultar usuários, clientes, agentes e cadastros pendentes. Aplicar o escopo a filtros, páginas e totais."
+    },
+    {
+      "kind": "http",
+      "id": "H081",
+      "method": "POST",
+      "path": "/admin/activity/devices/{installationId}/revoke",
+      "executor": "User Admin vigente no Hub. Exigir permissão explícita para a operação, nova leitura de autoridade e confirmação humana no navegador para cada alteração.",
+      "tarefa": "F09",
+      "caso": "V11",
+      "canalIa": "Confirmar",
+      "restContract": false,
+      "resultado": "Conferir instalação, Client e revisão. Cancelar as entregas pendentes dessa inscrição."
+    },
+    {
+      "kind": "http",
+      "id": "H082",
+      "method": "POST",
+      "path": "/admin/agents/{agentId}/reactivate",
+      "executor": "User Admin vigente no Hub. Exigir permissão explícita para a operação, nova leitura de autoridade e confirmação humana no navegador para cada alteração.",
+      "tarefa": "F09",
+      "caso": "V11",
+      "canalIa": "Confirmar",
+      "restContract": false,
+      "resultado": "Exigir revisão vigente, titular ativo e agente inativo sem sessão. Não restaurar vínculos revogados."
+    },
+    {
+      "kind": "http",
+      "id": "H083",
+      "method": "POST",
+      "path": "/admin/agents/{agentId}/transfer",
+      "executor": "User Admin vigente no Hub. Exigir permissão explícita para a operação, nova leitura de autoridade e confirmação humana no navegador para cada alteração.",
+      "tarefa": "F09",
+      "caso": "V11",
+      "canalIa": "Confirmar",
+      "restContract": false,
+      "resultado": "Exigir agente inativo sem sessão e novo titular ativo. Informar a revogação de vínculos e a necessidade de recuperação e reativação."
+    },
+    {
+      "kind": "http",
+      "id": "H084",
+      "method": "POST",
+      "path": "/admin/registrations/{userId}/decision",
+      "executor": "User Admin vigente no Hub. Exigir permissão explícita para a operação, nova leitura de autoridade e confirmação humana no navegador para cada alteração.",
+      "tarefa": "F09",
+      "caso": "V11",
+      "canalIa": "Confirmar",
+      "restContract": false,
+      "resultado": "Aprovar ou recusar apenas a pendência vigente. A decisão pelo e-mail e pelo console consome a mesma autorização uma única vez."
     }
   ],
   "rpc": [
@@ -1233,7 +1318,7 @@
     },
     {
       "code": "public_openapi_sha_not_reproduced",
-      "summary": "Public analysis SHA-256 71a5f38f3e92ef5e551ecf814c93f1de9a1f01033eb313706f3014fbe82e2237; checkout spec SHA-256 24e48969838fffeaee4e51ca034aaae6a3e7bee58bb6bbcf71bb7651ec3958d7. Same 77/69 surface is compared by operation pair, not by historical bytes."
+      "summary": "Historical OpenAPI SHA-256 71a5f38f3e92ef5e551ecf814c93f1de9a1f01033eb313706f3014fbe82e2237. Checkout spec SHA-256 be4897b8b8f85f74c5a4164402d306b70868cac6b1fab03c4dd7f9ef7a0a8a81. V01 compares method and path pairs and validates supplied public bytes independently."
     }
   ]
 }

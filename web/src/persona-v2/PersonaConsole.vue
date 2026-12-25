@@ -896,6 +896,9 @@ onBeforeUnmount(() => {
           :busy="busy"
           :run="run"
           :client="gestaoTokenClient"
+          :administrator="
+            gestaoSession?.actor.role === 'admin' && gestaoSession.capabilities?.includes('F09')
+          "
           :read-only="management.ownerReadOnly"
           :prepare-decision="management.ownerPrepareDecision"
           :oauth="management.ownerOAuth"

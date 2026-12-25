@@ -34,6 +34,7 @@ export interface OwnerTokenSummary {
   expiresAt: string | null;
   revokedAt: string | null;
   authorizationVersion?: number;
+  directoryUntil?: string | null;
   actions?: readonly string[];
   agentIds?: readonly string[];
 }

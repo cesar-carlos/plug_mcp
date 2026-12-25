@@ -2,6 +2,11 @@ import { randomUUID } from "node:crypto";
 import express from "express";
 import requestHttp from "supertest";
 import { registerGestaoMcpRoutes } from "../../../src/infrastructure/mcp/gestao-http.js";
+import { registerGlobalAdmin } from "../../../src/infrastructure/http/gestao-global-admin.js";
+import { registerOwnerReadTokenRoutes } from "../../../src/infrastructure/http/gestao-owner-read-tokens.js";
+import { globalActions } from "../../../src/application/persona-v2/gestao-global-admin.js";
+import type { GestaoWebSessions } from "../../../src/application/persona-v2/gestao-web-sessions.js";
+import { z } from "zod";
 import { ownerClientActions } from "../../../src/application/persona-v2/gestao-owner-clients.js";
 import { expect, it, vi } from "vitest";
 import {
@@ -62,6 +67,263 @@ it("recusa escopo vazio, ferramenta de decisão e prazo ausente antes de pedir u
     { expiresAt: null },
   ]) {
     await expect(tokens.issue(actor, "access", { ...intent, ...change })).rejects.toThrow();
+  }
+  expect(hub.issue).not.toHaveBeenCalled();
+});
+
+it("encerra a autorização do diretório em 15 minutos mesmo com o token ainda válido", async () => {
+  const { actor, agentId, hub, intent, create } = fixture();
+  let now = Date.now();
+  const admin = { ...actor, admin: true, expiresAt: new Date(now + 3600000) };
+  intent.expiresAt = admin.expiresAt.toISOString();
+  hub.admin = vi.fn(async () => ({ admin: true }));
+  const tokens = create(undefined, () => new Date(now), true);
+  const issued = await tokens.issue(admin, "access", {
+    ...intent,
+    actions: ["consultar_diretorio_global"],
+  });
+  const read = vi.fn(async () => {
+    throw Error("consulta inesperada");
+  });
+  const end = await tokens.setDirectory(admin, issued.tokenId, 1, {
+    sessionId: "a".repeat(43),
+    validate: async () => undefined,
+    read,
+  });
+  now += 900000;
+  expect(end).toBe(new Date(now).toISOString());
+  await tokens.authorize(issued.bearer);
+  await expect(
+    tokens.authorize(issued.bearer, {
+      name: "consultar_diretorio_global",
+      arguments: { kind: "agents", search: agentId },
+    }),
+  ).rejects.toThrow("Autorizar IA nesta sessão");
+  expect(read).not.toHaveBeenCalled();
+});
+
+it("limita as sete ferramentas à sessão consentida e confirma apenas no navegador", async () => {
+  const { actor, agentId, hub, intent, create } = fixture();
+  const admin = { ...actor, admin: true };
+  hub.admin = vi.fn(async () => ({ admin: true }));
+  const tokens = create(undefined, undefined, true);
+  const issued = await tokens.issue(admin, "access", { ...intent, actions: globalActions });
+  const other = randomUUID(),
+    ownerId = randomUUID(),
+    newOwnerId = randomUUID(),
+    userId = randomUUID(),
+    clientId = randomUUID(),
+    installationId = randomUUID();
+  const revision = "a".repeat(64),
+    timestamp = "2026-02-03T00:00:00.000Z";
+  const rows: Record<string, unknown[]> = {
+    agents: [agentId, other].map((id) => ({
+      id,
+      status: "inactive",
+      label: "privado",
+      ownerId,
+      revision,
+    })),
+    registrations: [{ id: userId, status: "pending", label: "private@fixture.test", revision }],
+    users: [ownerId, newOwnerId].map((id) => ({
+      id,
+      status: "active",
+      label: "private@fixture.test",
+      revision,
+    })),
+    devices: [
+      {
+        id: installationId,
+        status: "subscribed",
+        label: clientId,
+        ownerId: clientId,
+        revision: timestamp,
+        endpoint: "private",
+      },
+    ],
+    audit: [agentId, other].map((id) => ({
+      id: randomUUID(),
+      agentId: id,
+      status: "admin",
+      label: "agent.transferred",
+      revision: timestamp,
+      payloadJson: "private",
+    })),
+  };
+  const sessionId = "a".repeat(43);
+  let live = true;
+  const sessions = {
+    readGestao: async () => ({ ...admin, admin: live }),
+    readAsOwner: async (_: string, read: (access: string) => Promise<unknown>) => read("jwt"),
+  } as unknown as GestaoWebSessions;
+  const writes: string[] = [];
+  let duringRead: (() => Promise<void>) | undefined;
+  const http = vi.fn(async (url: string, init?: RequestInit) => {
+    const u = new URL(url);
+    if (init?.method === "POST") {
+      writes.push(u.pathname);
+      return new Response(null, { status: 204 });
+    }
+    const kind = u.searchParams.get("kind") ?? u.pathname.split("/").at(-1)!;
+    const items = rows[kind]!;
+    await duringRead?.();
+    return Response.json({
+      success: true,
+      data: { page: 1, pageSize: 20, total: items.length, items },
+    });
+  });
+  const app = express();
+  app.use(express.json());
+  registerGlobalAdmin(
+    app,
+    sessions,
+    "https://hub.fixture.test",
+    "https://mcp.fixture.test",
+    false,
+    new NodeCryptoAdapter("a".repeat(64), "initial"),
+    tokens,
+    undefined,
+    http as unknown as typeof fetch,
+  );
+  registerOwnerReadTokenRoutes(app, tokens, sessions, false);
+  registerGestaoMcpRoutes(app, { ownerReads: tokens, publicBaseUrl: "https://mcp.fixture.test" });
+  app.use(
+    (_err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+      res.sendStatus(403);
+    },
+  );
+  const post = (path: string, data: object, sid = sessionId) =>
+    requestHttp(app)
+      .post("/api/gestao/" + path)
+      .set("Cookie", "persona_gestao=" + sid)
+      .send(data);
+  const authorize = (enabled: boolean, expectedVersion = 1) =>
+    post("tokens/" + issued.tokenId + "/diretorio", { expectedVersion, enabled });
+  const call = (name: string, args: object = {}) =>
+    tokens.authorize(issued.bearer, { name, arguments: args });
+  const consult = () => call("consultar_diretorio_global", { kind: "agents" });
+  const list = await requestHttp(app)
+    .post("/mcp/gestao")
+    .set("Host", "mcp.fixture.test")
+    .set("Authorization", "Bearer " + issued.bearer)
+    .send({ jsonrpc: "2.0", id: 1, method: "tools/list" })
+    .expect(200);
+  expect(
+    z
+      .object({ result: z.object({ tools: z.array(z.object({ name: z.string() })) }) })
+      .parse(list.body)
+      .result.tools.map((t) => t.name),
+  ).toEqual(globalActions);
+  await expect(consult()).rejects.toThrow();
+  const prompt = await requestHttp(app)
+    .post("/mcp/gestao")
+    .set("Host", "mcp.fixture.test")
+    .set("Authorization", "Bearer " + issued.bearer)
+    .send({
+      jsonrpc: "2.0",
+      id: 2,
+      method: "tools/call",
+      params: { name: "consultar_diretorio_global", arguments: { kind: "agents" } },
+    })
+    .expect(200);
+  expect(prompt.headers["www-authenticate"]).toBeUndefined();
+  expect(prompt.body).toMatchObject({
+    result: {
+      isError: true,
+      content: [{ type: "text", text: expect.stringContaining("Autorizar IA nesta sessão") }],
+    },
+  });
+  await authorize(true, 2).expect(403);
+  live = false;
+  await authorize(true).expect(403);
+  live = true;
+  expect(http).not.toHaveBeenCalled();
+  await authorize(true).expect(200);
+  expect(await tokens.list(admin, sessionId)).toMatchObject([
+    { directoryUntil: actor.expiresAt.toISOString() },
+  ]);
+  expect(await tokens.list(admin, "different")).toMatchObject([{ directoryUntil: null }]);
+  expect((await consult()).result).toMatchObject({ items: [{ id: agentId, revision }] });
+  expect((await call("consultar_auditoria_global")).result).toMatchObject({
+    items: [{ agentId, eventType: "agent.transferred" }],
+  });
+  expect((await call("listar_dispositivos_globais")).result).toMatchObject({
+    items: [{ installationId, clientId }],
+  });
+  for (const result of [
+    await call("consultar_diretorio_global", { kind: "registrations" }),
+    await call("listar_dispositivos_globais"),
+    await call("consultar_auditoria_global"),
+  ]) {
+    expect(JSON.stringify(result)).not.toMatch(/private|fixture\.test|endpoint|payloadJson/);
+  }
+  await expect(
+    call("consultar_diretorio_global", { kind: "users", search: "private@fixture.test" }),
+  ).rejects.toThrow();
+  await expect(
+    call("preparar_transferencia_agente", { revision, agentId: other, newOwnerId }),
+  ).rejects.toThrow();
+  await expect(
+    call("preparar_status_usuario", {
+      kind: "registration",
+      revision,
+      userId,
+      decision: "approve",
+    }),
+  ).rejects.toThrow();
+  const proposals = [
+    ["preparar_decisao_cadastro", { revision, userId, decision: "approve" }],
+    ["preparar_reativacao_agente", { revision, agentId }],
+    ["preparar_transferencia_agente", { revision, agentId, newOwnerId }],
+    ["preparar_revogacao_dispositivo", { revision: timestamp, installationId, clientId }],
+  ] as const;
+  const codes: string[] = [];
+  for (const [name, args] of proposals) {
+    const { review } = z.object({ review: z.string() }).parse((await call(name, args)).result);
+    codes.push(review);
+    await post("global/previa", { review }, "b".repeat(43)).expect(403);
+    await post("global/previa", { review }).expect(200);
+  }
+  expect(writes).toEqual([]);
+  const preview = () => post("global/previa", { review: codes[0] });
+  const ticket = z.object({ ticket: z.string() }).parse((await preview().expect(200)).body).ticket;
+  const confirm = () => post("global/confirmar", { ticket, confirmed: true });
+  await confirm().expect(200);
+  await confirm().expect(403);
+  expect(writes).toEqual(["/api/v1/admin/registrations/" + userId + "/decision"]);
+  await authorize(false).expect(200);
+  await expect(consult()).rejects.toThrow();
+  await authorize(true).expect(200);
+  await preview().expect(403);
+  duringRead = async () => {
+    await authorize(false).expect(200);
+  };
+  await expect(consult()).rejects.toThrow();
+  duringRead = undefined;
+  await authorize(true).expect(200);
+  live = false;
+  await expect(consult()).rejects.toThrow();
+  live = true;
+  await tokens.reduce(admin, issued.tokenId, {
+    expectedVersion: 1,
+    actions: ["consultar_diretorio_global"],
+    agentIds: [agentId],
+  });
+  await expect(consult()).rejects.toThrow();
+});
+
+it("recusa preparação global isolada, misturada ou com a função desabilitada", async () => {
+  const { actor, intent, hub, tokens } = fixture();
+  hub.admin = vi.fn(async () => ({ admin: true }));
+  for (const actions of [
+    ["preparar_reativacao_agente"],
+    ["consultar_diretorio_global", "preparar_revogacao_dispositivo"],
+    ["consultar_diretorio_global", "listar_meus_agentes"],
+    ["consultar_diretorio_global", "preparar_reativacao_agente"],
+  ]) {
+    await expect(
+      tokens.issue({ ...actor, admin: true }, "jwt", { ...intent, actions }),
+    ).rejects.toThrow();
   }
   expect(hub.issue).not.toHaveBeenCalled();
 });

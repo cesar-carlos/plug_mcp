@@ -7,6 +7,7 @@ import {
   readFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
+import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
@@ -26,7 +27,9 @@ import {
   GESTAO_ANALYSIS_PUBLIC_OPENAPI_SHA256,
   GESTAO_EXECUTION_PIN,
   GESTAO_HUB_PROJECTION_FILE,
+  GESTAO_HUB_PROJECTION_SHA256,
   GESTAO_PUBLIC_OPENAPI_SHA256,
+  HUB_MANAGEMENT_OBSERVED_HEAD,
   HUB_MANAGEMENT_REF,
 } from "../../../src/application/persona-v2/gestao/refs.js";
 import { HUB_CONTRACT_REF } from "../../../src/application/use-cases/shared/treinamento-base.js";
@@ -68,6 +71,14 @@ describe("V01 inventário de gestão", () => {
     expect(GESTAO_PUBLIC_OPENAPI_SHA256).not.toBe(GESTAO_ANALYSIS_PUBLIC_OPENAPI_SHA256);
     const inventory = buildInventory(sources);
     expect(inventory.analysis.publicOpenApiSha256).toBe(GESTAO_ANALYSIS_PUBLIC_OPENAPI_SHA256);
+    expect(inventory.observed.publicOpenApiSha256).toBe(GESTAO_PUBLIC_OPENAPI_SHA256);
+    expect(inventory.observed.hubHead).toBe(HUB_MANAGEMENT_OBSERVED_HEAD);
+    expect(inventory.observed.hubHead).not.toBe(inventory.analysis.hub);
+    expect(
+      createHash("sha256")
+        .update(readFileSync(resolve(root, GESTAO_HUB_PROJECTION_FILE)))
+        .digest("hex"),
+    ).toBe(GESTAO_HUB_PROJECTION_SHA256);
     expect(
       readFileSync(resolve(root, "docs/features/gestao-plug-server/progresso.md"), "utf8"),
     ).toContain(GESTAO_PUBLIC_OPENAPI_SHA256);
@@ -75,6 +86,9 @@ describe("V01 inventário de gestão", () => {
     if (file !== undefined) {
       const bytes = readFileSync(file);
       expect(checkPublicManagementSpec(bytes, inventory.http)).toBe(GESTAO_PUBLIC_OPENAPI_SHA256);
+      expect(() => checkPublicManagementSpec(bytes, inventory.http.slice(0, 77))).toThrow(
+        /operations differ/,
+      );
       expect(() =>
         checkPublicManagementSpec(Buffer.concat([bytes, Buffer.from(" ")]), inventory.http),
       ).toThrow(/SHA-256/);
@@ -90,18 +104,56 @@ describe("V01 inventário de gestão", () => {
     ).toThrow(/SHA-256/);
   });
 
-  it("deriva 77 HTTP e 23 RPC únicos com executor, tarefa e caso V", () => {
+  it("deriva 84 operações HTTP em 76 caminhos e 23 RPC únicos com executor, tarefa e caso V", () => {
     const parsed = parseApiMarkdown(markdown);
     assertInventoryInvariants(parsed);
-    expect(parsed.http).toHaveLength(77);
+    expect(parsed.http).toHaveLength(84);
     expect(parsed.rpc).toHaveLength(23);
-    expect(new Set(parsed.http.map((row) => row.id)).size).toBe(77);
+    expect(new Set(parsed.http.map((row) => row.id)).size).toBe(84);
+    expect(new Set(parsed.http.map((row) => row.path)).size).toBe(76);
+    expect(new Set(parsed.http.map((row) => `${row.method} ${row.path}`)).size).toBe(84);
     expect(new Set(parsed.rpc.map((row) => row.id)).size).toBe(23);
     for (const row of [...parsed.http, ...parsed.rpc]) {
       expect(row.executor.length).toBeGreaterThan(0);
       expect(row.tarefa).toMatch(/^[A-Z]\d{2}$/);
       expect(row.caso).toMatch(/^V\d{2}$/);
     }
+  });
+
+  it("mantém os IDs anteriores e reserva H078 a H084 para o Admin em F09", () => {
+    const { http } = parseApiMarkdown(markdown);
+    // Original H001–H077 map in 9758619, independent of wording and generated JSON.
+    const original = http.slice(0, 77).map(({ id, method, path }) => ({ id, method, path }));
+    expect(createHash("sha256").update(JSON.stringify(original)).digest("hex")).toBe(
+      "8630f6341f8691a26e9dc4777a0c3ae9be9d8882330f955ebe47799efcc803b2",
+    );
+    const admin = http.slice(77);
+    expect(admin.map((row) => `${row.id} ${row.method} ${row.path}`)).toEqual([
+      "H078 GET /admin/activity/audit",
+      "H079 GET /admin/activity/devices",
+      "H080 GET /admin/directory",
+      "H081 POST /admin/activity/devices/{installationId}/revoke",
+      "H082 POST /admin/agents/{agentId}/reactivate",
+      "H083 POST /admin/agents/{agentId}/transfer",
+      "H084 POST /admin/registrations/{userId}/decision",
+    ]);
+    for (const row of admin) {
+      expect(row).toMatchObject({
+        tarefa: "F09",
+        caso: "V11",
+        restContract: false,
+        canalIa: row.method === "GET" ? "Consultar" : "Confirmar",
+      });
+      expect(row.executor).toContain("Admin vigente");
+    }
+    const sources = loadInventorySources(root);
+    const previous = buildInventory({
+      ...sources,
+      hubOperations: original,
+    });
+    expect(previous.divergences.filter((d) => d.code === "http_missing_from_openapi")).toHaveLength(
+      7,
+    );
   });
 
   it("recusa ID duplicado e método HTTP sem responsável", () => {

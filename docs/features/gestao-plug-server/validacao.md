@@ -65,6 +65,14 @@ Este é um roteiro de implementação e verificação. Nenhum dos cenários a se
 | V25 | Exceder o limite de corpo da rota no proxy, MCP e hub. Variar formulário de setup, JSON de token, imagem e evento multipart. Cancelar o upload.                                                                                                                   | Recusa antes do efeito, descarte de segredos e temporários, mensagem acionável e limites globais preservados. Executar só as variantes da etapa entregue.                                                                                                                                         |
 | V26 | Consultar catálogo pessoal, conectados, perfil e totais com dois proprietários. Testar catálogo inativo, cursor de outro titular, agente de outra réplica e conta Admin em modo pessoal.                                                                          | Escopo aplicado antes de contar e paginar. Não expor dados de outros proprietários. Diferenciar cadastro ativo de conexão observada localmente. A listagem funciona sem recuperar a instalação.                                                                                                   |
 
+### V11 · Administração global
+
+Repetir as [sete operações H078 a H084](api.md#administração-global--diretório-atividade-e-decisões) com e sem permissão. Conferir se uma pesquisa ou um total revela dados fora do escopo, se o resumo de auditoria omite o corpo dos eventos e se as inscrições ocultam chaves e endereços de entrega. Em cada escrita, invalidar a revisão entre prévia e confirmação e verificar a recusa. Repetir com perda do papel Admin, reutilização da confirmação e retorno perdido. Em caso de resultado incerto, consultar o estado sem reenviar a decisão.
+
+- Dispositivos · Revogar apenas a inscrição do Client e da instalação revisados. Conferir as entregas pendentes.
+- Agentes · Tentar transferir uma instalação ativa ou ainda conectada. A transferência de um agente elegível invalida os vínculos anteriores e mantém o agente inativo. Validar a reativação separadamente.
+- Cadastros · Concorrer com a decisão por e-mail. Só uma decisão sobre a mesma pendência pode prevalecer.
+
 ## Comandos de referência para os implementadores
 
 Executar no diretório de cada projeto, com dependências e pré-requisitos da respectiva CI. Os blocos indicam verificações a executar durante a implementação. Antes de rodar suítes de banco e navegador, confirmar que todos os destinos são descartáveis.

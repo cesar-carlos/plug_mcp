@@ -2,6 +2,14 @@
 
 [Índice por tarefa](README.md) · [Plano](../gestao-plug-server.md) · [Tarefas](tarefas.md) · [Mapa](api.md) · [Contratos](contratos.md) · [Validação](validacao.md)
 
+## Inventário administrativo de 25 de dezembro de 2026
+
+- **F09** · [Diretório e atividade](f09.md#diretório-e-atividade) integra H078 a H084 no console e nas ferramentas de IA. O catálogo global passa de cinco para doze ferramentas. As sete novas exigem autorização temporária do mesmo Admin por token. A confirmação permanece no navegador. A integração é local e o aceite de clientes permanece separado.
+
+- **V01** · O [mapa do Hub](api.md#referência-conferida) em `718910b` preserva as 77 operações anteriores e inclui H078 a H084. Conferidos 84 pares HTTP em 76 caminhos e 23 métodos RPC. SHA-256 público `e2e7bcc3ad36d4f9106be189cf6a4f2e29b77e30d86efecd8e33138110b2b575` e [projeção local](../../../contracts/gestao/hub-management-projection.json) `055ddca3347d766577b896dab6afdb186d38474df8936599192cce86b46ea50d`. A referência formal de gestão continua provisória.
+
+- **Integração** · O [teste de diretório](f09.md#como-repetir-a-integração-das-sete-operações) passou com o Hub `718910b`, Prisma e dois bancos PostgreSQL descartáveis. Conferiu as quatro gravações no banco, a substituição de prévia e a recusa de confirmação repetida.
+
 ## Implementação local de 25 de dezembro de 2026
 
 - **T02, F01 e F02** · O proprietário dispõe de [cinco ferramentas de clientes](../../persona-v2/gestao-owner-tools.md) além das três ferramentas anteriores. A gestão de cadastros pode ser concedida sem agentes. A consulta de vínculos e a preparação de revogação exigem agentes selecionados. Para conferir o código da IA, use **Gestão do servidor → Meu perfil → Serviços da conta → Revisar alteração de cliente proposta pela IA**. O Hub deve reconhecer as novas permissões H03 e a versão esperada antes de habilitar o fluxo no MCP. Não há migração adicional.
@@ -129,6 +137,7 @@ A configuração `PERSONA_V2_MANAGEMENT_OAUTH_CLIENTS` recebe um objeto JSON com
 2. Rode `npm run management:check`, `npm test` e `npm run test:persona-v2:postgres`. A referência de execução permanece `5229675a25cc617c493d533e8d43a87e73dee715`.
 3. Com o Hub em `../plug_server` ou `GESTAO_I02_HUB_CHECKOUT` e dependências instaladas, execute separadamente `npm run test:gestao-i02`, `npm run test:gestao-i02:browser` e `npm run test:gestao-web`. Os processos compartilham portas fixas. O último comando também exige `PERSONA_V2_TEST_DATABASE_URL` e usa prova sintética do agente.
 4. Para as rotas H03 do Hub, configure `MCP_MANAGEMENT_ENABLED=true` e origens HTTPS exatas em `MCP_MANAGEMENT_ORIGINS` somente no ambiente de teste correspondente. Nenhum segredo deve ir para o chat.
+5. Para H078 a H084, execute `npm run test:gestao-directory` com os [pré-requisitos do cenário F09](f09.md#como-repetir-a-integração-das-sete-operações). A suíte inicia o próprio Hub em porta local temporária.
 
 ## Histórico de 22 de dezembro de 2026
 
