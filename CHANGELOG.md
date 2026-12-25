@@ -11,6 +11,10 @@ Itens novos entram em **Unreleased**. Só promove para uma versão quando houver
 
 ## [Unreleased]
 
+### Conexão do deploy
+
+- O GitHub Actions recupera falhas transitórias da porta 22 no mesmo executor antes de solicitar outro. Registra o motivo e o tempo de conexão, preservando a autenticação e o envio único da imagem.
+
 ### Segurança das dependências e homologação
 
 - A CI audita também as dependências de desenvolvimento do MCP, do console e da cópia isolada do Hub. Atualizamos o esbuild usado pelo Drizzle Kit, as dependências transitivas do console e o mysql2 da cópia de testes.

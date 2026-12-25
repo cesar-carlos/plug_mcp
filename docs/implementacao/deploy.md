@@ -22,8 +22,10 @@ Ver docs/persona-v2/first-test-deploy.md.
 Deploy de teste compara com a última etapa de publicação efetivamente concluída,
 sem tratar workflow verde sem envio como baseline. Inclui commits acumulados;
 falha de histórico não permite ignorar deploy nem contornar gates de imagem/CI.
-O deploy pode trocar de runner somente diante de falha de conexão de rede
-identificada antes do envio. Manter validação de host, credenciais restritas
+O deploy tenta conectar até três vezes no mesmo runner, com pausas de 1 e 3
+segundos, antes de trocar de runner. Cada nova tentativa exige falha de rede
+identificada antes da autenticação e ausência de socket de controle.
+Manter validação de host, credenciais restritas
 e envio único pelo canal autenticado. Não repetir após falha de autenticação,
 perda do canal, envio ou efeito incerto. Ver docs/persona-v2/first-test-deploy.md.
 Campos/finalidades e recusa de binários na consulta comum precedem paginação;

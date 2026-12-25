@@ -178,14 +178,18 @@ composição pelo procedimento de operação, preservando a identidade da imagem
 
 Cada runner confere o contrato, a origem do CI e a imagem antes de abrir o
 transporte SSH. O script `scripts/connect-test-deploy.sh` autentica sem executar
-comando remoto. Usa a chave restrita, a chave do host fixada e até duas tentativas
-de conexão com timeout de 12 segundos por tentativa. O envio usa somente o canal
+comando remoto. Usa a chave restrita e a chave do host fixada. Cada chamada ao
+OpenSSH faz uma conexão com limite de 12 segundos. O envio usa somente o canal
 autenticado. A perda do socket impede uma conexão nova durante o envio.
 
 Se a porta 22 expirar, recusar a conexão ou ficar inacessível por falta de rota,
-o workflow passa ao próximo runner. Há no máximo três jobs sequenciais. Cada
+o mesmo runner pode tentar abrir o transporte mais duas vezes, após 1 e 3 segundos.
+Se as três conexões falharem por esses motivos, o workflow passa ao próximo
+runner. Um socket inesperado interrompe a operação. Cada conexão registra
+o número da tentativa, resultado e tempo acumulado, sem endereço ou credenciais.
+Há no máximo três jobs sequenciais. Cada
 substituto repete as verificações de origem e imagem. A troca de runner não
-garante uma rota de rede distinta. A troca exige um único diagnóstico de conexão
+garante uma rota de rede distinta. Cada nova tentativa exige um único diagnóstico de conexão
 do OpenSSH para o host configurado na porta 22. O script aceita finais de linha
 LF e CRLF, inclusive no Linux. Diagnósticos mistos ou de outro destino bloqueiam
 a troca. Os logs indicam indisponibilidade da porta, falha de verificação da

@@ -39,7 +39,7 @@ const { publish, publish_retry: retry, publish_last: last } = workflow.jobs;
 const send = publish.steps.find((step) => step.id === "deploy")!;
 
 // Run the actual shell steps with a local SSH double. Never use a real key or network.
-function attempt(job: string, failure: string, upload = false) {
+function attempt(job: string, failure: string | string[], upload = false) {
   const dir = mkdtempSync(join(tmpdir(), "mcp-ssh-"));
   const read = (name: string) =>
     existsSync(join(dir, name)) ? readFileSync(join(dir, name), "utf8") : "";
@@ -55,6 +55,8 @@ function attempt(job: string, failure: string, upload = false) {
     const script = `set -eu
 export RUNNER_TEMP=$(cd "$FIXTURE" && pwd)
 export GITHUB_OUTPUT="$RUNNER_TEMP/output"
+sleep() { echo "$1" >> "$RUNNER_TEMP/waits"; }
+index=0
 ssh() {
   echo "$*" >> "$RUNNER_TEMP/calls"
   if [[ $* == *deploy-test* ]]; then
@@ -62,7 +64,14 @@ ssh() {
     echo 'connection lost after send' >&2
     return 255
   fi
-  if [[ -n $FAILURE ]]; then printf '%s\\n' "$FAILURE" >&2; return 255; fi
+  index=$((index+1))
+  local key=RESPONSE_$index
+  local diagnostic=\${!key-$FAILURE}
+  if [[ $diagnostic == socket ]]; then
+    : > "$RUNNER_TEMP/mcp.sock"
+    diagnostic="ssh: connect to host host.fixture port 22: Connection timed out"
+  fi
+  if [[ -n $diagnostic ]]; then printf '%s\\n' "$diagnostic" >&2; return 255; fi
   return 0
 }
 ${body}`;
@@ -73,7 +82,10 @@ ${body}`;
         ...process.env,
         FIXTURE: dir.replaceAll("\\", "/"),
         GITHUB_JOB: job,
-        FAILURE: failure,
+        FAILURE: typeof failure === "string" ? failure : "",
+        ...(Array.isArray(failure)
+          ? Object.fromEntries(failure.map((reason, i) => [`RESPONSE_${i + 1}`, reason]))
+          : {}),
         DEPLOY_HOST: "host.fixture",
         DEPLOY_USER: "service",
         DEPLOY_SSH_KEY: "private-fixture",
@@ -89,6 +101,7 @@ ${body}`;
       log: result.stdout,
       output: read("output").trim(),
       calls: read("calls").trim(),
+      waits: read("waits").trim(),
       sent: read("upload"),
     };
   } finally {
@@ -106,15 +119,43 @@ it("autentica sem comando, com destino fixado e limites de conexão", () => {
     "IdentitiesOnly=yes",
     "BatchMode=yes",
     "ConnectTimeout=12",
-    "ConnectionAttempts=2",
+    "ConnectionAttempts=1",
   ])
     expect(result.calls).toContain(option);
   expect(result.calls).not.toContain("deploy-test");
+  expect(result.calls.split("\n")).toHaveLength(1);
+  expect(result.waits).toBe("");
+});
+const timeout = "ssh: connect to host host.fixture port 22: Connection timed out\r";
+it("não troca de executor se houver um socket após o último erro", () => {
+  const result = attempt("publish", [timeout, timeout, "socket"]);
+  expect(result).toMatchObject({ status: 1, output: "", sent: "" });
+  expect(result.log).toContain("Unexpected SSH control socket");
+});
+it("recupera dois timeouts no próprio executor antes de solicitar outro job", () => {
+  const result = attempt("publish", [timeout, timeout, ""]);
+  expect(result).toMatchObject({ status: 0, output: "ready=true", waits: "1\n3", sent: "" });
+  expect(result.calls.split("\n")).toHaveLength(3);
+  expect(result.calls).not.toContain("deploy-test");
+  expect(result.log).toContain("reason=timeout");
+  expect(result.log).toMatch(/attempt=3 .*elapsed=\d+s/);
+});
+it.each([
+  "Host key verification failed.",
+  "Permission denied (publickey).",
+  "Connection reset by peer",
+  "Connection timed out during banner exchange",
+])("interrompe se o diagnóstico mudar para %s após timeout", (reason) => {
+  const result = attempt("publish", [timeout, reason, ""]);
+  expect(result).toMatchObject({ status: 1, output: "", waits: "1", sent: "" });
+  expect(result.calls.split("\n")).toHaveLength(2);
 });
 it("limita o failover a duas trocas de runner antes do envio", () => {
   const error = "ssh: connect to host host.fixture port 22: Connection timed out\r";
   for (const job of ["publish", "publish_retry"]) {
-    expect(attempt(job, error)).toMatchObject({ status: 0, output: "retry=true", sent: "" });
+    const result = attempt(job, error);
+    expect(result).toMatchObject({ status: 0, output: "retry=true", sent: "", waits: "1\n3" });
+    expect(result.calls.split("\n")).toHaveLength(3);
   }
   expect(attempt("publish_last", error)).toMatchObject({ status: 1, output: "", sent: "" });
 });
