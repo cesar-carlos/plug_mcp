@@ -165,6 +165,8 @@ const acaoConcedida = z.enum([
   "reenviar",
   "reabrir",
   "preparar_decisao",
+  "consultar_clientes",
+  "consultar_vinculos",
 ]);
 
 export const gestaoVinculoGrantSchema = z.strictObject({

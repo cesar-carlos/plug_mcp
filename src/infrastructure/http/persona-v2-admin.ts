@@ -354,6 +354,20 @@ export const createPersonaAdministrationApp = (input: {
     json: defaultJson,
     readAdminSession: session,
   });
+  const contributions = input.setups?.contributions;
+  if (input.profileTransport && contributions) {
+    const path = "/api/admin/contas/contribuicoes";
+    app.get(path, async (req, res) => {
+      res
+        .set("Cache-Control", "no-store")
+        .json(await contributions.list(session(req.get("cookie"))));
+    });
+    app.post(path, defaultJson, async (req, res) => {
+      res
+        .set("Cache-Control", "no-store")
+        .json(await contributions.act(session(req.get("cookie")), req.body));
+    });
+  }
   if (input.interactionErrors)
     registerInteractionErrorRoutes(app, input.interactionErrors, session);
   app.get("/api/admin/personas", async (req, res) => {
@@ -987,6 +1001,7 @@ export const createPersonaAdministrationApp = (input: {
   }
   app.post("/api/admin/logout", async (req, res) => {
     const id = session(req.get("cookie"));
+    contributions?.logout(id);
     const result = await input.administration.endSession(id);
     const extras = (await input.profileTransport?.onAdminLogout(id)) ?? "skipped";
     csrfTokens.delete(input.crypto.sha256Hex(id));

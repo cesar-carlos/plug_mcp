@@ -2,6 +2,15 @@
 
 [Índice por tarefa](README.md) · [Plano](../gestao-plug-server.md) · [Tarefas](tarefas.md) · [Mapa](api.md) · [Contratos](contratos.md) · [Validação](validacao.md)
 
+## Implementação local de 25 de dezembro de 2026
+
+- **T02, F01 e F02** · O proprietário dispõe de [cinco ferramentas de clientes](../../persona-v2/gestao-owner-tools.md) além das três ferramentas anteriores. A gestão de cadastros pode ser concedida sem agentes. A consulta de vínculos e a preparação de revogação exigem agentes selecionados. Para conferir o código da IA, use **Gestão do servidor → Meu perfil → Serviços da conta → Revisar alteração de cliente proposta pela IA**. O Hub deve reconhecer as novas permissões H03 e a versão esperada antes de habilitar o fluxo no MCP. Não há migração adicional.
+- **M06** · O [OAuth administrativo](../../persona-v2/gestao-oauth.md) limita a seleção às ações e aos agentes autorizados. No destino, ainda é necessário cadastrar o aplicativo e seus retornos HTTPS exatos. A configuração OAuth da persona é independente.
+- **M04 e T01** · O [cadastro de conta adicional](persona-runtime.md#conta-adicional-em-dois-navegadores) admite dois titulares e exige sessões vigentes na mesma instância. A [integração](../../../tests/homologation/gestao-web-postgres.test.ts) usa um Hub local, PostgreSQL descartável e prova de identidade simulada. Persistem os ensaios com instalação e motores reais.
+- O [cenário administrativo](../../../tests/homologation/gestao-global-postgres.test.ts) exercita o titular de cadastros sem agente, a recusa de revisão por outro proprietário, o bloqueio, a reativação e o consumo da confirmação. A ativação no destino e o aceite de clientes continuam separados. Os limites de F06, F07, F08 e F10 descritos abaixo permanecem.
+- **Verificação local** · Passaram os três cenários integrados de gestão com Hub e PostgreSQL descartáveis. O ensaio de migração do MCP completou 102 verificações HTTP sem falhas, 36 durante a expansão, quatro ciclos do worker e retorno à versão preparada. No Hub, 48 das 61 escritas ocorreram durante a expansão. A projeção de 77 operações HTTP e 23 métodos RPC coincidiu entre os projetos. A referência de gestão continua provisória.
+- **Transporte do agente** · Com a revisão `f1e1f933` do agente, passaram os 31 testes de contrato do Hub, o codec Dart, os dois cenários de Socket.IO e os dois de transporte e recuperação simulada de SQL. A validação usou dados fictícios e não atesta a execução em bases de clientes.
+
 ## Consolidação local de 24 de dezembro de 2026
 
 As contribuições de 25 worktrees do MCP e 16 do Hub foram reunidas nos diretórios principais. O [quadro anterior](historico-2026-12-22.md#quadro) preserva o estado antes da integração. A [ativação no servidor de teste](#ativação-no-servidor-de-teste) continua separada do aceite integral para clientes.

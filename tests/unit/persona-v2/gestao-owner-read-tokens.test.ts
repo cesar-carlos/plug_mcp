@@ -1,4 +1,8 @@
 import { randomUUID } from "node:crypto";
+import express from "express";
+import requestHttp from "supertest";
+import { registerGestaoMcpRoutes } from "../../../src/infrastructure/mcp/gestao-http.js";
+import { ownerClientActions } from "../../../src/application/persona-v2/gestao-owner-clients.js";
 import { expect, it, vi } from "vitest";
 import {
   OwnerReadTokens,
@@ -385,4 +389,282 @@ it("exige Admin atual, separa ferramentas globais, filtra dados e invalida propo
   active = true;
   await tokens.revoke(admin, "access", tokenId);
   await expect(tokens.verifyGlobalReview(actor.userId, result.review)).rejects.toThrow();
+});
+
+async function clientFixture() {
+  const { actor, hub, create, agentId, intent, tokens: disabled } = fixture();
+  const clientId = randomUUID();
+  const row = { clientId, status: "pending", version: "1.12345" };
+  const link = { clientId, agentId, status: "active", version: new Date().toISOString() };
+  const ownerClients = vi.fn<NonNullable<OwnerReadHub["ownerClients"]>>(async (_ctx, q) => ({
+    items: ["agentId" in q ? link : row],
+    offset: q.offset,
+    limit: q.limit,
+  }));
+  hub.ownerClients = ownerClients;
+  const issue = vi.mocked(hub.issue).getMockImplementation()!;
+  vi.mocked(hub.issue).mockImplementation(async (...args) => {
+    const receipt = await issue(...args);
+    return { ...receipt, grant: { ...receipt.grant, actions: args[2].actions } };
+  });
+  const tokens = create(undefined, undefined, true);
+  const body = { ...intent, actions: [...ownerClientActions] };
+  const { bearer, tokenId } = await tokens.issue(actor, "access", body);
+  const call = { name: "preparar_manutencao_cliente", arguments: { clientId, action: "approve" } };
+  return {
+    body,
+    bearer,
+    tokens,
+    tokenId,
+    actor,
+    agentId,
+    clientId,
+    row,
+    link,
+    hub,
+    ownerClients,
+    disabled,
+    call,
+    create,
+  };
+}
+it("descobre ferramentas pessoais de clientes apenas no token autorizado, sem ampliar a concessão anterior", async () => {
+  const { body, bearer, tokens, tokenId, actor, agentId, hub, disabled } = await clientFixture();
+  expect(vi.mocked(hub.issue).mock.calls[0]?.[2].actions).toEqual([
+    "consultar",
+    "consultar_clientes",
+    "consultar_vinculos",
+  ]);
+  const app = express();
+  app.use(express.json());
+  registerGestaoMcpRoutes(app, { ownerReads: tokens, publicBaseUrl: "https://mcp.fixture.test" });
+  const list = () =>
+    requestHttp(app)
+      .post("/mcp/gestao")
+      .set("Host", "mcp.fixture.test")
+      .set("Authorization", "Bearer " + bearer)
+      .send({ jsonrpc: "2.0", id: 1, method: "tools/list" })
+      .expect(200);
+  const response = await list();
+  expect(
+    (response.body as { result: { tools: { name: string }[] } }).result.tools.map((t) => t.name),
+  ).toEqual(ownerClientActions);
+  for (const actions of [
+    ["preparar_manutencao_cliente"],
+    ["preparar_revogacao_acesso"],
+    ["listar_meus_clientes", "consultar_catalogo_global"],
+  ]) {
+    await expect(tokens.issue(actor, "access", { ...body, actions })).rejects.toThrow();
+  }
+  await expect(disabled.issue(actor, "access", body)).rejects.toThrow();
+  expect(hub.issue).toHaveBeenCalledTimes(1);
+  const actions = ["listar_meus_clientes"];
+  await tokens.reduce(actor, tokenId, { actions, agentIds: [agentId], expectedVersion: 1 });
+  expect((await list()).body).toMatchObject({ result: { tools: [{ name: actions[0] }] } });
+  await expect(
+    tokens.reduce(actor, tokenId, {
+      actions: body.actions,
+      agentIds: [agentId],
+      expectedVersion: 2,
+    }),
+  ).rejects.toThrow();
+  await expect(
+    tokens.authorize(bearer, { name: "listar_clientes_do_agente", arguments: { agentId } }),
+  ).rejects.toThrow();
+});
+it("projeção de clientes e vínculos exige seleção antes da paginação, valida IDs e não expõe a versão", async () => {
+  const { tokens, bearer, agentId, clientId, row, link, ownerClients } = await clientFixture();
+  const links = { name: "listar_clientes_do_agente", arguments: { agentId, offset: 10, limit: 1 } };
+  await expect(
+    tokens.authorize(bearer, { ...links, arguments: { agentId: randomUUID() } }),
+  ).rejects.toThrow();
+  await expect(
+    tokens.authorize(bearer, { ...links, arguments: { agentId, limit: 101 } }),
+  ).rejects.toThrow();
+  expect(ownerClients).not.toHaveBeenCalled();
+  const { result } = await tokens.authorize(bearer, links);
+  expect(result).toEqual({
+    items: [{ agentId, clientId, status: "active" }],
+    offset: 10,
+    limit: 1,
+    nextOffset: 11,
+  });
+  expect((await tokens.authorize(bearer, { name: "listar_meus_clientes" })).result).toEqual({
+    items: [{ clientId, status: "pending" }],
+    offset: 0,
+    limit: 25,
+    nextOffset: null,
+  });
+  const detail = { name: "consultar_meu_cliente", arguments: { clientId } };
+  expect((await tokens.authorize(bearer, detail)).result).toEqual({
+    items: [{ clientId, status: "pending" }],
+    offset: 0,
+    limit: 1,
+    nextOffset: null,
+  });
+  for (const item of [
+    { ...row, clientId: randomUUID() },
+    { ...row, secret: "forbidden" },
+    { ...row, version: "" },
+  ]) {
+    ownerClients.mockResolvedValueOnce({ items: [item], offset: 0, limit: 1 });
+    await expect(tokens.authorize(bearer, detail)).rejects.toThrow();
+  }
+  ownerClients.mockResolvedValueOnce({
+    items: [{ ...link, agentId: randomUUID() }],
+    offset: 10,
+    limit: 1,
+  });
+  await expect(tokens.authorize(bearer, links)).rejects.toThrow();
+  const ctx = ownerClients.mock.calls[0]![0];
+  const send = vi.fn<typeof fetch>(async () => Response.json({}));
+  const adapter = new HubManagementGrants(
+    "https://hub.fixture.test",
+    "https://mcp.fixture.test",
+    send,
+  );
+  const query = { kind: "links" as const, agentId, offset: 10, limit: 1 };
+  await expect(
+    adapter.ownerClients({ ...ctx, grant: { ...ctx.grant, actions: ["consultar"] } }, query),
+  ).rejects.toThrow();
+  await adapter.ownerClients(ctx, query);
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(send.mock.calls[0]?.[0]).toBe(
+    "https://hub.fixture.test/api/v1/management/owner-clients?kind=links&agentId=" +
+      agentId +
+      "&offset=10&limit=1",
+  );
+  expect(send.mock.calls[0]?.[1]).toMatchObject({
+    method: "GET",
+    headers: { "X-MCP-Agent-Ids": agentId, "X-MCP-Grant-Id": ctx.grantId },
+  });
+});
+it("revisão da manutenção exige estado, vínculo, versão da proposta, titular e token ainda válidos", async () => {
+  const {
+    tokens,
+    bearer,
+    agentId,
+    clientId,
+    row,
+    link,
+    call,
+    disabled,
+    actor,
+    create,
+    tokenId,
+    ownerClients,
+  } = await clientFixture();
+  await expect(
+    tokens.authorize(bearer, { ...call, arguments: { clientId, action: "blocked" } }),
+  ).rejects.toThrow();
+  await expect(
+    tokens.authorize(bearer, { ...call, arguments: { ...call.arguments, confirmed: true } }),
+  ).rejects.toThrow();
+  const { result } = await tokens.authorize(bearer, call);
+  if (!result || !("review" in result)) throw Error("sem proposta");
+  const { review } = result;
+  expect(await tokens.verifyClientReview(actor.userId, review)).toMatchObject({
+    change: call.arguments,
+    expectedVersion: row.version,
+  });
+  await expect(tokens.verifyClientReview(randomUUID(), review)).rejects.toThrow();
+  await expect(tokens.verifyClientReview(actor.userId, review + "x")).rejects.toThrow();
+  await expect(
+    create(undefined, () => new Date(result.expiresAt), true).verifyClientReview(
+      actor.userId,
+      review,
+    ),
+  ).rejects.toThrow();
+  await expect(disabled.verifyClientReview(actor.userId, review)).rejects.toThrow();
+  row.version = "1.12346";
+  await expect(tokens.verifyClientReview(actor.userId, review)).rejects.toThrow();
+  const proposal = (
+    await tokens.authorize(bearer, {
+      name: "preparar_revogacao_acesso",
+      arguments: { agentId, clientId },
+    })
+  ).result;
+  if (!proposal || !("review" in proposal)) throw Error("sem revogação");
+  expect(await tokens.verifyClientReview(actor.userId, proposal.review)).toMatchObject({
+    change: { action: "revoke", agentId, clientId },
+    expectedVersion: link.version,
+  });
+  ownerClients.mockImplementationOnce(async () => {
+    await tokens.reduce(actor, tokenId, {
+      expectedVersion: 1,
+      agentIds: [agentId],
+      actions: ["listar_meus_clientes"],
+    });
+    return { items: [link], offset: 0, limit: 1 };
+  });
+  await expect(tokens.verifyClientReview(actor.userId, proposal.review)).rejects.toThrow();
+});
+
+it("gestor sem agente emite, reduz, rotaciona e verifica o token de cadastro sem ampliar outros escopos", async () => {
+  const { actor, hub, create, intent } = fixture();
+  const tokens = create(undefined, undefined, true);
+  const ownerClients = vi.fn<NonNullable<OwnerReadHub["ownerClients"]>>(async (_ctx, q) => ({
+    items: [],
+    offset: q.offset,
+    limit: q.limit,
+  }));
+  hub.ownerClients = ownerClients;
+  const issue = vi.mocked(hub.issue).getMockImplementation()!;
+  vi.mocked(hub.issue).mockImplementation(async (...args) => {
+    const receipt = await issue(...args);
+    return {
+      ...receipt,
+      grant: { ...receipt.grant, agentIds: args[2].agentIds, actions: args[2].actions },
+    };
+  });
+  const actions = ["listar_meus_clientes", "consultar_meu_cliente", "preparar_manutencao_cliente"];
+  const body = { ...intent, actions, agentIds: [] };
+  for (const other of [
+    "listar_meus_agentes",
+    "listar_solicitacoes_recebidas",
+    "listar_clientes_do_agente",
+    "consultar_catalogo_global",
+  ]) {
+    await expect(
+      tokens.issue(actor, "access", { ...body, actions: [...actions, other] }),
+    ).rejects.toThrow();
+  }
+  const { tokenId, bearer } = await tokens.issue(actor, "access", body);
+  expect((await tokens.list(actor))[0]).toMatchObject({ actions, agentIds: [] });
+  expect((await tokens.authorize(bearer)).selection.actions).toEqual(actions);
+  expect(hub.agents).not.toHaveBeenCalled();
+  const ctx = ownerClients.mock.calls[0]![0];
+  expect(ctx.grant.actions).toEqual(["consultar", "consultar_clientes"]);
+  const send = vi.fn<typeof fetch>(async () => Response.json({ items: [], offset: 0, limit: 1 }));
+  const adapter = new HubManagementGrants(
+    "https://hub.fixture.test",
+    "https://mcp.fixture.test",
+    send,
+  );
+  await adapter.ownerClients(ctx, { kind: "clients", offset: 0, limit: 1 });
+  expect(send.mock.calls[0]?.[1]?.headers).not.toHaveProperty("X-MCP-Agent-Ids");
+  await tokens.verifyOwner(tokenId, 1, actor.userId, {
+    actions: ["listar_meus_clientes"],
+    agentIds: [],
+    accountLinkIds: [],
+  });
+  await expect(
+    tokens.reduce(actor, tokenId, {
+      expectedVersion: 1,
+      actions: ["listar_meus_clientes"],
+      agentIds: intent.agentIds,
+    }),
+  ).rejects.toThrow();
+  await tokens.reduce(actor, tokenId, {
+    expectedVersion: 1,
+    actions: ["listar_meus_clientes"],
+    agentIds: [],
+  });
+  const assertCurrent = vi.fn<() => void>();
+  const rotated = await tokens.rotate({ ...actor, assertCurrent }, tokenId, 2);
+  expect(assertCurrent).toHaveBeenCalled();
+  await expect(tokens.authorize(bearer)).rejects.toThrow();
+  expect((await tokens.authorize(rotated.bearer)).selection.actions).toEqual([
+    "listar_meus_clientes",
+  ]);
 });

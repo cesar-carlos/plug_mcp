@@ -12,10 +12,12 @@ import type {
 import OwnerOAuthConnections from "./gestao/OwnerOAuthConnections.vue";
 import {
   validOwnerActions,
+  onlyClientRecords,
   canReduceToken,
   canRotateToken,
   ownerReadLabel,
   globalLabels,
+  clientLabels,
   validReduction,
 } from "./owner-token-reduction";
 
@@ -35,6 +37,8 @@ const emit = defineEmits<{
   status: [value: string];
 }>();
 
+const extraAction = (key: string) =>
+  Object.hasOwn(globalLabels, key) || Object.hasOwn(clientLabels, key);
 const origin = window.location.origin;
 const tokenTab = ref<AccessTokenTab>("new");
 const secret = ref("");
@@ -254,7 +258,8 @@ async function selectTokenTab(
       tabindex="-1"
     >
       <OwnerOAuthConnections
-        v-if="oauth && tokenTab === 'connections'"
+        v-if="readOnly && tokenTab === 'connections'"
+        :enabled="!!oauth"
         :api="api"
         :run="run"
         :busy="busy"
@@ -320,10 +325,7 @@ async function selectTokenTab(
           <p v-if="item.actions?.includes('preparar_decisao_de_acesso')">
             Preparar decisão de acesso para revisão no navegador
           </p>
-          <p
-            v-for="action in item.actions?.filter((a) => Object.hasOwn(globalLabels, a))"
-            :key="action"
-          >
+          <p v-for="action in item.actions?.filter(extraAction)" :key="action">
             {{ ownerReadLabel(action) }}
           </p>
           <details v-if="item.agentIds?.length">
@@ -364,11 +366,16 @@ async function selectTokenTab(
             </label>
           </fieldset>
           <p role="status">
-            <template v-if="!editing.actions.length || !editing.agentIds.length">
+            <template
+              v-if="
+                !editing.actions.length ||
+                (!editing.agentIds.length && !onlyClientRecords(editing.actions))
+              "
+            >
               Mantenha pelo menos uma ação e um agente. Para encerrar o acesso, revogue o token.
             </template>
             <template v-else-if="!validOwnerActions(editing.actions)">
-              Mantenha a listagem de solicitações ou retire também a preparação de decisões.
+              Mantenha a permissão de consulta correspondente ou retire a preparação da alteração.
             </template>
             <template v-else>
               Ações mantidas {{ editing.actions.length }} de {{ item.actions?.length }} · Agentes

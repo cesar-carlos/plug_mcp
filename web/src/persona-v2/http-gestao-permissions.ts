@@ -1,6 +1,8 @@
 import type { GestaoPermissionClient, OwnerTokenSummary } from "./use-gestao-permissions";
-import { validOwnerActions, validReduction } from "./owner-token-reduction";
+import { onlyClientRecords, validOwnerActions, validReduction } from "./owner-token-reduction";
 import {
+  clientReads,
+  clientPreparations,
   GESTAO_PERMISSION_PATHS,
   type GestaoAction,
   type GestaoTokenWriteBody,
@@ -8,6 +10,8 @@ import {
 } from "./gestao-permissions";
 
 const T02_ACTIONS = new Set([
+  ...clientReads,
+  ...clientPreparations,
   "listar_meus_agentes",
   "listar_solicitacoes_recebidas",
   "preparar_decisao_de_acesso",
@@ -172,10 +176,14 @@ export function httpGestaoOwnerTokenClient(
           accountRef: current.id,
           clientId: null,
           revision: 1,
-          actions:
-            readOnly && !prepareDecision
-              ? ["listar_meus_agentes", "consultar"]
-              : ["listar_meus_agentes", "consultar", "preparar_decisao"],
+          actions: readOnly
+            ? [
+                "listar_meus_agentes",
+                "consultar",
+                ...clientReads,
+                ...(prepareDecision ? ["preparar_decisao" as const, ...clientPreparations] : []),
+              ]
+            : ["listar_meus_agentes", "consultar", "preparar_decisao"],
           agentIds: readOnly
             ? [...activeAgents.keys()]
             : unique(current.agentIds).filter((id) => UUID.test(id)),
@@ -191,9 +199,9 @@ export function httpGestaoOwnerTokenClient(
         (!body.expiresAt ||
           !(Date.parse(body.expiresAt) > Date.now()) ||
           !selection.actions.length ||
-          (!prepareDecision && selection.actions.includes("preparar_decisao_de_acesso")) ||
+          (!prepareDecision && selection.actions.some((a) => a.startsWith("preparar_"))) ||
           !validOwnerActions(selection.actions) ||
-          !selection.agentIds.length ||
+          (!selection.agentIds.length && !onlyClientRecords(selection.actions)) ||
           selection.agentIds.length > 100 ||
           selection.agentIds.some((id) => !activeAgents.has(id)))
       )

@@ -1,3 +1,4 @@
+import { SourceContributions, setupSourceSchema } from "./gestao/source-contributions.js";
 import { z } from "zod";
 import { parseIntegrationSetup } from "../../domain/persona-v2/integration-credential.js";
 import type { PersonaServices, PersonaTransaction } from "../../domain/ports/persona-v2.port.js";
@@ -44,16 +45,7 @@ export interface GestaoSourceSetupStart {
   readonly oneTime: true;
   readonly resultRef: string;
 }
-export const setupSourceSchema = z.strictObject({
-  name: z.string().trim().min(1).max(200),
-  purpose: z.string().trim().min(1).max(5000),
-  environment: z.string().trim().min(1).max(100),
-  agentId: z.uuid(),
-  dialect: z.enum(["postgres", "mssql", "sybase"]),
-  email: z.email().max(320),
-  password: z.string().min(1).max(1024),
-  clientToken: z.string().min(1).max(8192),
-});
+export { setupSourceSchema } from "./gestao/source-contributions.js";
 export class PersonaTemporarySetups {
   constructor(
     private readonly s: PersonaServices,
@@ -62,7 +54,37 @@ export class PersonaTemporarySetups {
     private readonly maintenance: PersonaMaintenance,
     private readonly origin: string,
     private readonly management?: Pick<PersonaManagement, "readApprovedFor" | "assertApprovedFor">,
-  ) {}
+  ) {
+    if (management)
+      this.contributions = new SourceContributions(
+        s,
+        admin,
+        async (v, ownerId) => {
+          const { identity, approvedAccess } = v;
+          if (!approvedAccess || v.expiresAt <= s.now())
+            throw new PersonaV2Error("AUTHORIZATION_DENIED", "Pedido indisponível.");
+          const proof = await delegation.verify(identity);
+          if (proof.ownerId !== ownerId || proof.version !== v.delegationVersion)
+            throw new PersonaV2Error("AUTHORIZATION_DENIED", "Delegação alterada.");
+          await revalidateApprovedAccess(approvedAccess, this.approvedLookup(identity));
+          return s.repository.transaction(
+            { personaIds: [identity.personaId], tokenIds: [identity.tokenId] },
+            async (tx) => {
+              const setup = await tx.security.setup(v.hash);
+              if (!setup || setup.consumedAt || setup.expiresAt <= s.now())
+                throw new PersonaV2Error("AUTHORIZATION_DENIED", "Setup expirado.");
+              await this.authorize(tx, v);
+              const persona = await tx.findPersona(identity.personaId);
+              if (!persona?.active || persona.ownerId !== ownerId)
+                throw new PersonaV2Error("AUTHORIZATION_DENIED", "Responsável divergente.");
+              return persona.name;
+            },
+          );
+        },
+        (v) => this.sourceGuard(v),
+      );
+  }
+  readonly contributions?: SourceContributions;
   private approvedLookup(identity: ConsumerIdentity): GestaoApprovedAccessLookup {
     const management = this.management;
     if (!management)
@@ -340,6 +362,7 @@ export class PersonaTemporarySetups {
     credentials: { email: string; password: string },
     raw: unknown,
   ): Promise<
+    | { invited: true; completed: false }
     | { completed: true; sourceId: string; credentialsReturned: false }
     | { completed: true; tokenId: string; bearer: string; issued?: boolean }
     | { completed: true; integrationId: string; version: number; credentialsReturned: false }
@@ -466,39 +489,16 @@ export class PersonaTemporarySetups {
         );
         return { completed: true, tokenId, bearer, issued };
       }
-      const guard = {
-        beforeWrite: async () => {
-          await this.delegation.verify(v.identity);
-          if (v.approvedAccess)
-            await revalidateApprovedAccess(v.approvedAccess, this.approvedLookup(v.identity));
-        },
-        commit: async (tx: PersonaTransaction) => {
-          await this.authorize(tx, v);
-          if (v.expiresAt <= this.s.now())
-            throw new PersonaV2Error("AUTHORIZATION_DENIED", "Setup expirou.");
-          await tx.security.consumeSetup(v.hash, this.s.now());
-        },
-        finish: async (tx: PersonaTransaction, sourceId?: string) => {
-          if (v.purpose === "source_create" && v.resultRef && tx.gestaoFonte && sourceId) {
-            await tx.gestaoFonte.updateAttempt({
-              personaId: v.identity.personaId,
-              attemptId: v.resultRef,
-              contentHash: this.receiptHash(v.identity, v.resultRef, v.delegationVersion),
-              state: "committed",
-              fonteId: sourceId,
-              resultado: { status: "saved", sourceId },
-            });
-          }
-          await this.authorize(tx, v);
-          if (v.expiresAt <= this.s.now())
-            throw new PersonaV2Error("AUTHORIZATION_DENIED", "Setup expirou antes da gravação.");
-        },
-      };
+      if (v.approvedAccess && session.owner.hubClientId !== v.approvedAccess.clientId) {
+        if (!this.contributions)
+          throw new PersonaV2Error("AUTHORIZATION_DENIED", "Conta adicional indisponível.");
+        return await this.contributions.invite(v, session.owner.id, raw);
+      }
+      const guard = this.sourceGuard(v);
       const parsedSource = v.purpose === "source_create" ? setupSourceSchema.parse(raw) : undefined;
       if (
         v.approvedAccess &&
         (parsedSource?.agentId !== v.approvedAccess.agentId ||
-          session.owner.hubClientId !== v.approvedAccess.clientId ||
           !v.approvedAccess.localGrantId ||
           !v.approvedAccess.roundId)
       ) {
@@ -537,5 +537,35 @@ export class PersonaTemporarySetups {
     } finally {
       await this.admin.endSession(login.sessionId);
     }
+  }
+  private sourceGuard(v: PersonaSetup) {
+    return {
+      beforeWrite: async () => {
+        await this.delegation.verify(v.identity);
+        if (v.approvedAccess)
+          await revalidateApprovedAccess(v.approvedAccess, this.approvedLookup(v.identity));
+      },
+      commit: async (tx: PersonaTransaction) => {
+        await this.authorize(tx, v);
+        if (v.expiresAt <= this.s.now())
+          throw new PersonaV2Error("AUTHORIZATION_DENIED", "Setup expirou.");
+        await tx.security.consumeSetup(v.hash, this.s.now());
+      },
+      finish: async (tx: PersonaTransaction, sourceId?: string) => {
+        if (v.purpose === "source_create" && v.resultRef && tx.gestaoFonte && sourceId) {
+          await tx.gestaoFonte.updateAttempt({
+            personaId: v.identity.personaId,
+            attemptId: v.resultRef,
+            contentHash: this.receiptHash(v.identity, v.resultRef, v.delegationVersion),
+            state: "committed",
+            fonteId: sourceId,
+            resultado: { status: "saved", sourceId },
+          });
+        }
+        await this.authorize(tx, v);
+        if (v.expiresAt <= this.s.now())
+          throw new PersonaV2Error("AUTHORIZATION_DENIED", "Setup expirou antes da gravação.");
+      },
+    };
   }
 }

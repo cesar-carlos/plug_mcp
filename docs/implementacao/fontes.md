@@ -1,5 +1,7 @@
 # Personas, bases, identidade e exclusão
 
+Para conectar uma conta adicional a partir de um pedido aprovado pela IA, consulte o [fluxo entre dois navegadores](../features/gestao-plug-server/persona-runtime.md#conta-adicional-em-dois-navegadores), a [validação da contribuição](../../src/application/persona-v2/gestao/source-contributions.ts) e o [painel do Client](../../web/src/persona-v2/gestao/SourceContributions.vue).
+
 [Índice](README.md) · [Contrato](../persona-v2/console.md#identificação-de-bases-e-cadastros-com-o-mesmo-nome) · [Implementação](../../src/application/persona-v2/source-registration.ts) · [Teste de referência](../../tests/unit/persona-v2/source-onboarding.test.ts)
 
 [Onboarding, suspensão e substituição](../persona-v2/onboarding.md#suspensão-recuperação-e-substituição-de-fontes) · [Prova da fonte](../persona-v2/source-identity.md) · [Console](../../web/src/persona-v2/use-console-sources.ts) · [Teste de manutenção](../../tests/persona-v2-browser/ui-sources.spec.ts).

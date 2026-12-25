@@ -165,11 +165,38 @@ const page = (items: unknown[], limit = 25) =>
   Response.json({ items, total: items.length, offset: 0, limit });
 
 describe("persona H03 no runtime manual e OAuth", () => {
-  it("vincula a referência aprovada somente ao titular, concessão e agente selecionado", async () => {
+  it("autoriza a conta adicional selecionada sem confundir o titular nem ampliar o OAuth", async () => {
+    const { a, b, service, send, tx, consent } = await fixture();
+    const request = { agentId: first, accountRef: b.accountRef, requestId };
+    const item = {
+      agentId: first,
+      requestId,
+      clientId: b.grant.hubClientId,
+      roundId: randomUUID(),
+      revision: 2,
+      estado: "approved",
+      approvedActive: true,
+    };
+    send.mockResolvedValueOnce(page([item], 1));
+    const bound = await service.readApprovedFor(identity, request);
+    expect(bound).toMatchObject({ clientId: b.grant.hubClientId, localGrantId: b.localId });
+    await service.assertApprovedFor(identity, bound!, tx);
+    await consent({ accountLinkId: b.accountRef, grantId: b.localId });
+    await expect(
+      service.readApprovedFor(oauth, { ...request, accountRef: a.accountRef }),
+    ).rejects.toThrow();
+    await expect(service.readApprovedFor(oauth, { ...request, agentId: second })).rejects.toThrow();
+    expect(send).toHaveBeenCalledTimes(1);
+    send.mockResolvedValueOnce(page([{ ...item, clientId: a.grant.hubClientId }], 1));
+    await expect(service.readApprovedFor(oauth, request)).rejects.toThrow();
+    send.mockResolvedValueOnce(page([item], 1));
+    expect(await service.readApprovedFor(oauth, request)).toEqual(bound);
+  });
+  it("vincula a referência aprovada somente à conta, concessão e agente selecionado", async () => {
     const { a, b, service, send, tx, consent } = await fixture();
     const input = { agentId: first, accountRef: a.accountRef, requestId };
     await expect(
-      service.readApprovedFor(identity, { ...input, accountRef: b.accountRef }),
+      service.readApprovedFor(identity, { ...input, accountRef: b.grant.hubClientId }),
     ).rejects.toThrow();
     await expect(
       service.readApprovedFor(identity, { ...input, agentId: unlisted }),

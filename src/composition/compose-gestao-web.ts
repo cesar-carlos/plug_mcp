@@ -150,7 +150,6 @@ export function composeGestaoWeb(
     clientSession,
     afterAdminSession(app, ctx) {
       transport.afterAdminSession(app, ctx);
-      registerBrowserAccounts(app, ctx, gestao, hub);
       app.get("/api/admin/sessao", async (req, res) => {
         const id = ctx.readAdminSession(req.get("cookie"));
         const { expiresAt } = await administration.validateSession(id);
@@ -210,6 +209,17 @@ export function composeGestaoWeb(
           logger,
         });
       }
+      registerBrowserAccounts(
+        app,
+        ctx,
+        gestao,
+        hub,
+        undefined,
+        undefined,
+        tokens && prepare
+          ? (id, review) => tokens.verifyClientReview(id, review, oauth)
+          : undefined,
+      );
       registerGlobalAdmin(
         app,
         gestao,

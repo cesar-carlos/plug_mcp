@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
-import { ownerReadLabel } from "../owner-token-reduction";
+import { globalLabels, ownerReadLabel } from "../owner-token-reduction";
 interface Connection {
   connectionId: string;
   tokenId: string;
   clientId: string;
+  applicationAvailable?: boolean;
   expiresAt: string;
   actions: string[];
   agentIds: string[];
 }
 const props = defineProps<{
+  enabled: boolean;
   api: <T>(url: string, body?: unknown) => Promise<T>;
   run: (action: () => Promise<void>) => Promise<void>;
   busy: boolean;
@@ -20,6 +22,7 @@ const pending = ref("");
 const refreshNeeded = ref(false);
 const active = ref(false);
 async function refresh() {
+  if (!props.enabled || active.value) return;
   pending.value = "";
   connections.value = [];
   refreshNeeded.value = true;
@@ -33,7 +36,7 @@ async function refresh() {
   }
 }
 async function revoke(id: string) {
-  if (props.busy || active.value || pending.value !== id) return;
+  if (!props.enabled || props.busy || active.value || pending.value !== id) return;
   pending.value = "";
   connections.value = [];
   refreshNeeded.value = true;
@@ -42,10 +45,20 @@ async function revoke(id: string) {
     await refresh();
   });
 }
-onMounted(() => props.run(refresh));
+onMounted(() => {
+  if (props.enabled) return props.run(refresh);
+});
 </script>
 <template>
-  <section aria-labelledby="oauth-admin-title">
+  <section v-if="!enabled" aria-labelledby="oauth-disabled-title">
+    <h3 id="oauth-disabled-title">OAuth administrativo indisponível</h3>
+    <p>
+      Use a conexão por token abaixo. Para conectar um aplicativo por OAuth, o administrador precisa
+      cadastrar o identificador do aplicativo e seus endereços de retorno HTTPS na configuração da
+      gestão. O cadastro da persona é separado.
+    </p>
+  </section>
+  <section v-else aria-labelledby="oauth-admin-title">
     <h3 id="oauth-admin-title">Conexões OAuth da gestão</h3>
     <p>
       Revogar uma conexão encerra apenas o acesso daquele aplicativo. O token original continua
@@ -63,7 +76,18 @@ onMounted(() => props.run(refresh));
     <article v-for="row in connections" :key="row.connectionId" class="access-card">
       <h4>{{ row.clientId }}</h4>
       <p>Conexão {{ row.connectionId }} · Token {{ row.tokenId }}</p>
-      <p>Válida até {{ new Date(row.expiresAt).toLocaleString("pt-BR") }}</p>
+      <p v-if="row.applicationAvailable === false" class="notice">
+        Aplicativo ou endereço de retorno removido da configuração. O acesso está suspenso. Revogue
+        a conexão para impedir a retomada se o cadastro for restaurado.
+      </p>
+      <p>
+        {{
+          row.actions.some((action) => Object.hasOwn(globalLabels, action))
+            ? "Administração global"
+            : "Gestão do proprietário"
+        }}
+        · Vencimento em {{ new Date(row.expiresAt).toLocaleString("pt-BR") }}
+      </p>
       <p>
         {{ row.actions.map((action) => ownerReadLabel(action) ?? "Ação indisponível").join(" · ") }}
       </p>
@@ -71,12 +95,32 @@ onMounted(() => props.run(refresh));
         A IA pode preparar a revisão. Aprovar ou recusar exige sua confirmação no navegador. Revogar
         a conexão invalida os links de revisão que ela gerou.
       </p>
-      <details>
+      <p
+        v-if="
+          row.actions.includes('consultar_metricas_do_hub') ||
+          row.actions.includes('preparar_status_usuario')
+        "
+        class="field-help"
+      >
+        As permissões de métricas e status de usuários abrangem toda a instância.
+      </p>
+      <p
+        v-if="
+          row.actions.includes('consultar_meu_cliente') ||
+          row.actions.includes('listar_meus_clientes')
+        "
+        class="field-help"
+      >
+        A consulta de cadastros abrange todos os seus clientes. Os vínculos continuam limitados aos
+        agentes autorizados.
+      </p>
+      <details v-if="row.agentIds.length">
         <summary>Agentes autorizados ({{ row.agentIds.length }})</summary>
         <ul>
           <li v-for="id in row.agentIds" :key="id">{{ id }}</li>
         </ul>
       </details>
+      <p v-else class="field-help">Somente cadastros de clientes. Sem acesso a agentes.</p>
       <div v-if="pending === row.connectionId" class="access-actions">
         <button type="button" class="danger" :disabled="busy" @click="revoke(row.connectionId)">
           Confirmar revogação da conexão

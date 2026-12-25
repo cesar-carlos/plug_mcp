@@ -30,9 +30,24 @@ POST em `/api/gestao/tokens/{tokenId}/rotacionar` exige sessão do proprietário
 
 A ferramenta `preparar_decisao_de_acesso` recebe `requestId` e `expectedRevision` e retorna `url` e `expiresAt`. O navegador lê a referência cifrada no fragmento do link e envia `review` apenas com a decisão humana. Nunca inclua essa referência em logs ou na consulta HTTP. A conexão [OAuth administrativa](../../persona-v2/oauth.md#conexão-administrativa-do-proprietário) exige consentimento explícito para leitura e preparação, limitado aos agentes escolhidos.
 
+As [ferramentas pessoais de clientes](../../persona-v2/gestao-owner-tools.md#gestão-de-clientes-e-vínculos-no-console-integrado)
+devolvem `review`, `expiresAt` e instruções quando a IA prepara uma alteração.
+Envie o código por `POST /api/gestao/clientes/revisao` com sessão de Gestão e CSRF.
+A resposta inclui `clientId`, `action`, `expiresAt` e, para `revoke`, `agentId`.
+A prévia mais recente vale por até dois minutos na mesma sessão e instância.
+
+Após confirmação humana, envie `review` e `confirmed: true` com a ação em
+`POST /api/gestao/clientes/{clientId}/decidir` ou com o ID do cliente em
+`POST /api/gestao/agentes/{agentId}/revogar`. A tentativa consome a prévia
+antes do envio. O MCP confere novamente o titular, o token, a concessão,
+a seleção OAuth e o alvo. O Hub recebe `X-MCP-Expected-Version` com a versão
+da autoridade e o instante de atualização do cadastro separados por ponto,
+ou a data ISO da aprovação do vínculo. Uma atualização concorrente exige
+releitura. A IA nunca confirma a proposta.
+
 ## Redução de permissões do proprietário
 
-Com gestão web e leituras do proprietário habilitadas, a listagem de tokens inclui `authorizationVersion`. O navegador autenticado envia `POST /api/gestao/tokens/:tokenId/reduzir` com proteção CSRF, `expectedVersion` igual à versão exibida e as listas completas de `actions` e `agentIds` a manter. Cada lista precisa conservar ao menos um item válido. Pelo menos uma delas precisa diminuir. Nenhuma pode adicionar itens.
+Com gestão web e leituras do proprietário habilitadas, a listagem de tokens inclui `authorizationVersion`. O navegador autenticado envia `POST /api/gestao/tokens/:tokenId/reduzir` com proteção CSRF, `expectedVersion` igual à versão exibida e as listas completas de `actions` e `agentIds` a manter. Preserve ao menos uma ação. Só é permitido manter `agentIds: []` quando todas as ações restantes forem de gestão de cadastros, sem acesso a agentes ou vínculos. Pelo menos uma delas precisa diminuir. Nenhuma pode adicionar itens.
 
 A alteração aceita retorna 204. A troca de versão invalida o escopo anterior e as respostas ainda em trânsito. A prova remota original continua sujeita à revogação. Um conflito de versão retorna 409. Em conflito ou perda de confirmação, consultar a lista atual sem repetir a gravação automaticamente. Para retirar todo o acesso, revogar o token.
 

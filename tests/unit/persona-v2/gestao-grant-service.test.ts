@@ -59,6 +59,53 @@ const setup = (
 };
 
 describe("T01 ManagementGrantService", () => {
+  it("H03 separa cadastros do proprietário e vínculos por agente e não amplia concessões antigas", async () => {
+    const { service, principals } = setup();
+    const principalId = randomUUID(),
+      agentId = randomUUID();
+    const user = { principalId, principalType: "user" as const, profile: "owner" as const };
+    const clientId = randomUUID();
+    principals.put(snapshot({ ...user, role: "admin" }));
+    principals.put(snapshot({ principalType: "client", principalId: clientId }));
+    const actions = ["consultar", "consultar_clientes", "consultar_vinculos"];
+    const agentIds = [agentId];
+    for (const input of [
+      issueInput({ ...user, profile: "admin", actions, agentIds }),
+      issueInput({ ...user, actions, agentIds: [] }),
+      issueInput({ ...user, actions: ["consultar_vinculos"], agentIds }),
+      issueInput({ ...user, actions, agentIds, personaId: randomUUID() }),
+      issueInput({
+        principalType: "client",
+        principalId: clientId,
+        profile: "client",
+        actions,
+        agentIds,
+      }),
+    ])
+      expect((await service.issue(input)).ok).toBe(false);
+    for (const full of [false, true]) {
+      const result = await service.issue(
+        issueInput({ ...user, actions: full ? actions : ["consultar"], agentIds }),
+      );
+      if (!result.ok) throw Error("sem prova");
+      const presentation = {
+        proof: result.value.proof,
+        origin: ORIGIN,
+        authorityVersion: 1,
+        credentialsUpdatedAt: now,
+        personaId: null,
+      };
+      const check = async (
+        action: "consultar_clientes" | "consultar_vinculos",
+        id: string | null,
+      ) => (await service.authorize(presentation, { action, clientId: null, agentId: id })).ok;
+      expect(await check("consultar_clientes", null)).toBe(full);
+      expect(await check("consultar_clientes", agentId)).toBe(false);
+      expect(await check("consultar_vinculos", agentId)).toBe(full);
+      expect(await check("consultar_vinculos", null)).toBe(false);
+      expect(await check("consultar_vinculos", randomUUID())).toBe(false);
+    }
+  });
   it("V03: Matriz may request a new id, Sul only the selected agent, Norte only follows", async () => {
     const { service, principals } = setup();
     const matrizId = randomUUID();

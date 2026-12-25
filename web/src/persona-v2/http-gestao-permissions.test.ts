@@ -13,6 +13,47 @@ const emptyBody: GestaoTokenWriteBody = {
 };
 
 describe("cliente HTTP T02 do isolado", () => {
+  it("emite e reduz permissões de cadastro sem atribuir agentes ou preparar sem consulta", async () => {
+    const api = vi.fn<GestaoJson>().mockResolvedValue({ tokenId: "fixture", bearer: "fixture" });
+    const client = httpGestaoOwnerTokenClient(api as GestaoJson, undefined, true, true);
+    const grant = {
+      accountRef: "owner",
+      revision: 1,
+      newIds: false,
+      agentIds: [],
+      actions: ["consultar_meu_cliente", "preparar_manutencao_cliente"] as const,
+    };
+    const body = {
+      name: "Cadastros",
+      expiresAt: new Date(Date.now() + 600000).toISOString(),
+      grants: [grant],
+    };
+    for (const action of [
+      "listar_meus_agentes",
+      "preparar_manutencao_cliente",
+      "listar_clientes_do_agente",
+    ] as const) {
+      await expect(
+        client.issue({ ...body, grants: [{ ...grant, actions: [action] }] }),
+      ).rejects.toThrow();
+    }
+    expect(api).not.toHaveBeenCalled();
+    await client.issue(body);
+    expect(api.mock.calls[0]?.[1]).toMatchObject({ actions: grant.actions, agentIds: [] });
+    const token = {
+      ...body,
+      tokenId: "55555555-5555-4555-8555-555555555555",
+      revokedAt: null,
+      authorizationVersion: 1,
+      agentIds: [],
+      actions: [...grant.actions],
+    };
+    await client.reduceToken?.(token, { actions: ["consultar_meu_cliente"], agentIds: [] });
+    expect(api.mock.calls[1]?.[1]).toMatchObject({
+      actions: ["consultar_meu_cliente"],
+      agentIds: [],
+    });
+  });
   it("reduz apenas o escopo listado na versão atual, sem emitir nem trocar o segredo", async () => {
     const tokenId = "55555555-5555-4555-8555-555555555555";
     const agentIds = ["22222222-2222-4222-8222-222222222222"];

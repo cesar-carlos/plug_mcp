@@ -15,7 +15,12 @@ const done: ErrorRequestHandler = (_e, _req, res, _next) => {
   res.status(403).end();
 };
 const token = "t".repeat(43);
-function fixture(send: typeof fetch, freshId = clientId, rpc?: typeof clientRpc) {
+function fixture(
+  send: typeof fetch,
+  freshId = clientId,
+  rpc?: typeof clientRpc,
+  verify?: Parameters<typeof registerBrowserAccounts>[6],
+) {
   const app = express();
   const ctx = { origin, secure: false, json: express.json(), readAdminSession: () => "session" };
   const auth = {
@@ -38,7 +43,7 @@ function fixture(send: typeof fetch, freshId = clientId, rpc?: typeof clientRpc)
     readAsOwner: async (_id: string, fn: (token: string) => Promise<unknown>) => fn("owner"),
   } as unknown as GestaoWebSessions;
   registerBrowserRegistration(app, ctx, auth.hubOrigin, send);
-  registerBrowserAccounts(app, ctx, sessions, auth, send, rpc);
+  registerBrowserAccounts(app, ctx, sessions, auth, send, rpc, verify);
   app.use(done);
   return { app, auth };
 }
@@ -306,4 +311,88 @@ it("foto só aceita uma imagem com tipo compatível, sem encaminhar o nome origi
     )
     .expect(200, { saved: true });
   expect(send).toHaveBeenCalledOnce();
+});
+
+it("uma prévia de cliente da IA exige mesma sessão e efeito, revalida e consome antes de resposta incerta", async () => {
+  const version = "1.123456789";
+  const send = vi.fn<typeof fetch>(async (_url, init) => {
+    if (init?.method === "POST") throw Error("resposta perdida");
+    return Response.json({
+      client: { id: clientId, name: "Cliente", role: "client", status: "pending", userId: "owner" },
+    });
+  });
+  const verify = vi.fn(async () => ({
+    change: { clientId, action: "approve" as const },
+    expectedVersion: version,
+    until: Date.now() + 60000,
+  }));
+  const { app } = fixture(send, clientId, undefined, verify);
+  const sid = "persona_gestao=" + token;
+  const preview = () =>
+    request(app)
+      .post("/api/gestao/clientes/revisao")
+      .set("Cookie", sid)
+      .send({ review: "fixture" });
+  const confirm = (action = "approve", cookie = sid) =>
+    request(app)
+      .post("/api/gestao/clientes/" + clientId + "/decidir")
+      .set("Cookie", cookie)
+      .send({ review: "fixture", action, confirmed: true });
+  await confirm().expect(403);
+  const before = await preview().expect(200);
+  expect(before.body).toEqual({ clientId, action: "approve", expiresAt: expect.any(String) });
+  await confirm("approve", "persona_gestao=" + "z".repeat(43)).expect(403);
+  await confirm("reject").expect(403);
+  await confirm().expect(403);
+  expect(send.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(0);
+  await preview().expect(200);
+  await Promise.all([confirm().expect(403), confirm().expect(403)]);
+  const writes = send.mock.calls.filter(([, init]) => init?.method === "POST");
+  expect(writes).toHaveLength(1);
+  expect(writes[0]?.[1]?.headers).toMatchObject({ "X-MCP-Expected-Version": version });
+  expect(verify).toHaveBeenCalledTimes(4);
+});
+
+it("revogação da IA confronta o par, envia a data de aprovação e confere a remoção", async () => {
+  const approvedAt = new Date().toISOString();
+  let bound = true;
+  const send = vi.fn<typeof fetch>(async (_url, init) => {
+    if (init?.method === "DELETE") {
+      bound = false;
+      return new Response(null, { status: 204 });
+    }
+    return Response.json({
+      clients: bound ? [{ clientId, approvedAt }] : [],
+      total: Number(bound),
+      count: Number(bound),
+      page: 1,
+      pageSize: 50,
+    });
+  });
+  const verify = vi.fn(async () => ({
+    change: { clientId, agentId, action: "revoke" as const },
+    expectedVersion: approvedAt,
+    until: Date.now() + 60000,
+  }));
+  const { app } = fixture(send, clientId, undefined, verify);
+  const sid = "persona_gestao=" + token;
+  const preview = () =>
+    request(app)
+      .post("/api/gestao/clientes/revisao")
+      .set("Cookie", sid)
+      .send({ review: "fixture" });
+  const confirm = (id: string) =>
+    request(app)
+      .post("/api/gestao/agentes/" + id + "/revogar")
+      .set("Cookie", sid)
+      .send({ review: "fixture", clientId, confirmed: true });
+  await preview().expect(200);
+  await confirm(clientId).expect(403);
+  expect(bound).toBe(true);
+  await preview().expect(200);
+  await confirm(agentId).expect(200, { removed: true });
+  expect(bound).toBe(false);
+  const writes = send.mock.calls.filter(([, init]) => init?.method === "DELETE");
+  expect(writes).toHaveLength(1);
+  expect(writes[0]?.[1]?.headers).toMatchObject({ "X-MCP-Expected-Version": approvedAt });
 });

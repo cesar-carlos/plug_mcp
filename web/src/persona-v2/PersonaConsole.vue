@@ -1015,6 +1015,7 @@ onBeforeUnmount(() => {
           v-if="area === 'gestao-profile' && gestaoSession"
           :key="gestaoSession.actor.id + profile"
           :ai="ownerTokens"
+          :prepare-clients="!!management.ownerPrepareDecision"
           :session="gestaoSession"
           :api="api"
         />

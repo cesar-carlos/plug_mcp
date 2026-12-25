@@ -9,6 +9,9 @@ import { clientRpc } from "../plug-server/gestao-client-rpc.js";
 import { GestaoBrowserHub, unavailable } from "../plug-server/gestao-browser-hub.js";
 import { profileCookieName, readOpaqueSessionId } from "./profile-cookies.js";
 import type { ProfileTransportContext } from "./persona-v2-profile-transport.js";
+import type { OwnerReadTokens } from "../../application/persona-v2/gestao-owner-read-tokens.js";
+import type { OwnerClientChange } from "../../application/persona-v2/gestao-owner-clients.js";
+const reviewCode = z.string().regex(/^[a-zA-Z0-9_-]{1,4096}$/);
 
 const password = z.string().min(1).max(1024);
 const change = z.strictObject({
@@ -32,6 +35,7 @@ const actions = z.strictObject({
   confirmed: z.literal(true),
   action: z.enum(["approve", "reject", "active", "blocked"]),
   reason: z.string().trim().max(500).optional(),
+  review: reviewCode.optional(),
 });
 const token = z
   .string()
@@ -70,6 +74,7 @@ export function registerBrowserAccounts(
   auth: Pick<GestaoRestAdapter, "login" | "logout" | "profile" | "hubOrigin">,
   send: typeof fetch = fetch,
   rpc: typeof clientRpc = clientRpc,
+  verify?: OwnerReadTokens["verifyClientReview"],
 ): void {
   const reads = new GestaoOwnerReads(auth.hubOrigin, send);
   const hub = new GestaoBrowserHub(auth.hubOrigin, send);
@@ -169,9 +174,44 @@ export function registerBrowserAccounts(
     await check();
     res.json(summary);
   });
+  const pending = new Map<string, { userId: string; review: string; until: number }>();
+  if (verify)
+    app.post("/api/gestao/clientes/revisao", ctx.json, async (req, res) => {
+      const { review } = z.strictObject({ review: reviewCode }).parse(req.body);
+      const sid = owner(req.get("cookie"));
+      const { userId } = await gestao.readGestao(sid);
+      const result = await gestao.readAsOwner(sid, () => verify(userId, review));
+      for (const [key, item] of pending) if (item.until <= Date.now()) pending.delete(key);
+      if (pending.size >= 1000 || result.until <= Date.now()) return deny();
+      const until = Math.min(result.until, Date.now() + 120000);
+      pending.set(sid, { userId, review, until });
+      res
+        .set("Cache-Control", "no-store")
+        .json({ ...result.change, expiresAt: new Date(until).toISOString() });
+    });
+  async function consumeReview(
+    sid: string,
+    userId: string,
+    review: string,
+    change: OwnerClientChange,
+  ) {
+    const item = pending.get(sid);
+    if (!verify || item?.userId !== userId || item.review !== review || item.until <= Date.now())
+      return deny();
+    pending.delete(sid);
+    const { change: current, expectedVersion } = await verify(userId, review);
+    if (
+      item.until <= Date.now() ||
+      current.action !== change.action ||
+      current.clientId !== change.clientId ||
+      ("agentId" in change && (!("agentId" in current) || current.agentId !== change.agentId))
+    )
+      return deny();
+    return expectedVersion;
+  }
   app.post("/api/gestao/clientes/:id/decidir", ctx.json, async (req, res) => {
     const id = z.uuid().parse(req.params.id);
-    const { action, reason } = actions.parse(req.body);
+    const { action, reason, review } = actions.parse(req.body);
     const sid = owner(req.get("cookie"));
     const { userId } = await gestao.readGestao(sid);
     const result = await gestao.readAsOwner(sid, async (access) => {
@@ -183,6 +223,9 @@ export function registerBrowserAccounts(
         blocked: "active",
       }[action];
       if (before.status !== expected) return deny();
+      const expectedVersion = review
+        ? await consumeReview(sid, userId, review, { clientId: id, action })
+        : undefined;
       const base = "/me/clients/" + id;
       if (action === "approve" || action === "reject")
         await hub.call(
@@ -190,8 +233,20 @@ export function registerBrowserAccounts(
           "POST",
           access,
           action === "reject" && reason ? { reason } : {},
+          [],
+          false,
+          expectedVersion,
         );
-      else await hub.call(base + "/status", "PATCH", access, { status: action });
+      else
+        await hub.call(
+          base + "/status",
+          "PATCH",
+          access,
+          { status: action },
+          [],
+          false,
+          expectedVersion,
+        );
       const after = await reads.clientDetail(access, userId, id);
       if (
         after.status !==
@@ -204,14 +259,34 @@ export function registerBrowserAccounts(
   });
   app.post("/api/gestao/agentes/:id/revogar", ctx.json, async (req, res) => {
     const id = z.uuid().parse(req.params.id);
-    const { clientId } = z
-      .strictObject({ confirmed: z.literal(true), clientId: z.uuid() })
+    const { clientId, review } = z
+      .strictObject({
+        confirmed: z.literal(true),
+        clientId: z.uuid(),
+        review: reviewCode.optional(),
+      })
       .parse(req.body);
-    await gestao.readAsOwner(owner(req.get("cookie")), async (access) => {
+    const sid = owner(req.get("cookie"));
+    await gestao.readAsOwner(sid, async (access) => {
       const bound = async () =>
         (await reads.approved(access, id)).some((item) => item.clientId === clientId);
       if (!(await bound())) return deny();
-      await hub.call("/me/agents/" + id + "/clients/" + clientId, "DELETE", access);
+      const expectedVersion = review
+        ? await consumeReview(sid, (await gestao.readGestao(sid)).userId, review, {
+            action: "revoke",
+            agentId: id,
+            clientId,
+          })
+        : undefined;
+      await hub.call(
+        "/me/agents/" + id + "/clients/" + clientId,
+        "DELETE",
+        access,
+        undefined,
+        [],
+        false,
+        expectedVersion,
+      );
       if (await bound()) return unavailable();
     });
     res.json({ removed: true });

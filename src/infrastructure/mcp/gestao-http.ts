@@ -3,6 +3,7 @@ import {
   globalAction,
 } from "../../application/persona-v2/gestao-global-admin.js";
 import type { OwnerReadTokens } from "../../application/persona-v2/gestao-owner-read-tokens.js";
+import { ownerClientDescriptors } from "../../application/persona-v2/gestao-owner-clients.js";
 import { randomUUID } from "node:crypto";
 import type { Express, Request, Response } from "express";
 import { z } from "zod";
@@ -217,7 +218,9 @@ export const registerGestaoMcpRoutes = (
                       },
                 )
           : gestaoToolDescriptors();
-      res.json(jsonRpcResult(rpc.id, { tools }));
+      const clients =
+        "result" in principal ? ownerClientDescriptors(principal.selection.actions) : [];
+      res.json(jsonRpcResult(rpc.id, { tools: [...tools, ...clients] }));
       return;
     }
     if (rpc.method === "tools/call") {

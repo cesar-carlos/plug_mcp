@@ -3,7 +3,25 @@ import {
   TOKEN_REQUEST_TOO_LARGE,
 } from "../../../src/domain/persona-v2/admin-request-limits";
 
+export const clientLabels = {
+  listar_meus_clientes: "Listar todos os meus clientes",
+  consultar_meu_cliente: "Consultar cadastro de cliente por ID",
+  listar_clientes_do_agente: "Listar clientes dos agentes selecionados",
+  preparar_manutencao_cliente: "Preparar aprovação, recusa, bloqueio ou reativação de cliente",
+  preparar_revogacao_acesso: "Preparar revogação do acesso de um cliente ao agente",
+};
+export const clientReads = [
+  "listar_meus_clientes",
+  "consultar_meu_cliente",
+  "listar_clientes_do_agente",
+] as const;
+export const clientPreparations = [
+  "preparar_manutencao_cliente",
+  "preparar_revogacao_acesso",
+] as const;
 export const GESTAO_ACTIONS = [
+  ...clientReads,
+  ...clientPreparations,
   "consultar",
   "primeiro_pedido_selecionados",
   "primeiro_pedido_novo_id",
@@ -124,6 +142,7 @@ export const PERMISSION_SURFACE_COPY: Record<
 };
 
 export const GESTAO_ACTION_LABELS: Record<GestaoAction, string> = {
+  ...clientLabels,
   consultar: "Consultar",
   primeiro_pedido_selecionados: "Primeiro pedido a IDs escolhidos",
   primeiro_pedido_novo_id: "Primeiro pedido a ID novo",

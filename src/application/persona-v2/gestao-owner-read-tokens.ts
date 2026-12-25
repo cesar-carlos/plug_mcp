@@ -9,6 +9,20 @@ import {
   type GlobalChange,
 } from "./gestao-global-admin.js";
 import { z } from "zod";
+import {
+  checkClientPage,
+  clientPageResult,
+  ownerClientAction,
+  ownerClientActions,
+  ownerClientsOnly,
+  ownerClientChange,
+  ownerClientPreparation,
+  ownerClientQuery,
+  parseOwnerClientChange,
+  validOwnerClientActions,
+  type ClientQuery,
+  type OwnerClientChange,
+} from "./gestao-owner-clients.js";
 import type { CryptoPort } from "../../domain/ports/crypto.port.js";
 import type { GestaoUserToken } from "../../domain/persona-v2/gestao-persistence.js";
 import type {
@@ -51,6 +65,20 @@ const adminTicket = z.strictObject({
   until: z.int().positive(),
   oauth: reviewConnection.optional(),
 });
+const clientTicket = adminTicket.extend({
+  kind: z.literal("owner-client-preview-v1"),
+  change: ownerClientChange,
+});
+type OwnerGrantAction =
+  "consultar" | "preparar_decisao" | "consultar_clientes" | "consultar_vinculos";
+function grantActions(selected: readonly string[]): OwnerGrantAction[] {
+  const names: OwnerGrantAction[] = ["consultar"];
+  if (selected.includes(preparation)) names.push("preparar_decisao");
+  if (selected.includes("listar_meus_clientes") || selected.includes("consultar_meu_cliente"))
+    names.push("consultar_clientes");
+  if (selected.includes("listar_clientes_do_agente")) names.push("consultar_vinculos");
+  return names;
+}
 interface OwnerReference {
   tokenId: string;
   version: number;
@@ -59,34 +87,42 @@ interface OwnerReference {
 }
 type OAuthResolver = Pick<GestaoOAuth, "resolve" | "resolveReview">;
 const actions = z
-  .array(z.enum(["listar_meus_agentes", inbox, preparation, ...globalActions]))
+  .array(
+    z.enum(["listar_meus_agentes", inbox, preparation, ...ownerClientActions, ...globalActions]),
+  )
   .min(1)
-  .max(5)
+  .max(8)
+  .refine(validOwnerClientActions)
   .refine((a) => !a.some(globalAction) || a.every(globalAction))
   .refine((a) => !a.includes(preparation) || a.includes(inbox))
   .refine((a) => new Set(a).size === a.length);
 const agents = z
   .array(z.uuid())
-  .min(1)
   .max(100)
   .refine((a) => new Set(a).size === a.length);
-export const ownerReadIssue = z.strictObject({
-  attemptId: z.uuid(),
-  name: z
-    .string()
-    .trim()
-    .min(1)
-    .max(200)
-    .refine((value) => !pareceSegredoEmTexto(value)),
-  actions,
-  agentIds: agents,
-  expiresAt: z.iso.datetime(),
-});
-const reduction = z.strictObject({
-  expectedVersion: z.int().positive(),
-  actions,
-  agentIds: agents,
-});
+const validScope = (scope: { actions: readonly string[]; agentIds: readonly string[] }) =>
+  scope.agentIds.length > 0 || ownerClientsOnly(scope.actions);
+export const ownerReadIssue = z
+  .strictObject({
+    attemptId: z.uuid(),
+    name: z
+      .string()
+      .trim()
+      .min(1)
+      .max(200)
+      .refine((value) => !pareceSegredoEmTexto(value)),
+    actions,
+    agentIds: agents,
+    expiresAt: z.iso.datetime(),
+  })
+  .refine(validScope);
+const reduction = z
+  .strictObject({
+    expectedVersion: z.int().positive(),
+    actions,
+    agentIds: agents,
+  })
+  .refine(validScope);
 const page = z.strictObject({
   offset: z.int().min(0).max(100000).default(0),
   limit: z.int().min(1).max(100).default(25),
@@ -102,7 +138,7 @@ export interface OwnerReadHub {
       attemptId: string;
       profile: "owner" | "admin";
       personaId: null;
-      actions: ["consultar"] | ["consultar", "preparar_decisao"];
+      actions: OwnerGrantAction[];
       agentIds: string[];
       expiresAt: string;
       bindingRevision: 1;
@@ -120,6 +156,7 @@ export interface OwnerReadHub {
     limit: number,
   ): Promise<readonly { agentId: string; requestId: string; estado: string }[]>;
   admin?(context: OwnerGrantContext, query: AdminQuery): Promise<unknown>;
+  ownerClients?(context: OwnerGrantContext, query: ClientQuery): Promise<unknown>;
   review?(
     context: OwnerGrantContext,
     requestId: string,
@@ -155,6 +192,7 @@ interface ReadProjection {
     | { review: string; expiresAt: string; instructions: string }
     | { items: z.infer<typeof globalAgent>[] }
     | z.infer<typeof globalCounters>
+    | ReturnType<typeof clientPageResult>
     | {
         items: Awaited<ReturnType<OwnerReadHub["agents"] | OwnerReadHub["requests"]>>;
         offset: number;
@@ -177,6 +215,9 @@ export class OwnerReadTokens {
   get canPrepare(): boolean {
     return this.enablePreparation && !!this.hub.review;
   }
+  get canPrepareClients(): boolean {
+    return this.enablePreparation && !!this.hub.ownerClients;
+  }
 
   async issue(
     actor: Actor,
@@ -186,15 +227,20 @@ export class OwnerReadTokens {
     const body = ownerReadIssue.parse(raw);
     const global = body.actions.some(globalAction);
     if (global && (!actor.admin || !this.hub.admin)) throw denied();
-    const prepare = body.actions.includes(preparation);
-    if (prepare && (!this.enablePreparation || !this.hub.review)) throw denied();
+    if (body.actions.includes(preparation) && !this.canPrepare) throw denied();
+    if (
+      (body.actions.some(ownerClientAction) && !this.hub.ownerClients) ||
+      (body.actions.some(ownerClientPreparation) && !this.canPrepareClients)
+    )
+      throw denied();
+    const requested = grantActions(body.actions);
     const expiresAt = new Date(body.expiresAt);
     if (expiresAt <= this.now() || actor.expiresAt <= this.now()) throw denied();
     const receipt = await this.hub.issue(access, null, {
       attemptId: body.attemptId,
       profile: global ? "admin" : "owner",
       personaId: null,
-      actions: prepare ? ["consultar", "preparar_decisao"] : ["consultar"],
+      actions: requested,
       agentIds: body.agentIds,
       expiresAt: body.expiresAt,
       bindingRevision: 1,
@@ -204,8 +250,8 @@ export class OwnerReadTokens {
       if (
         grant.accountRef !== opaqueAccountRef("user", actor.userId) ||
         grant.clientId !== null ||
-        !grant.actions.includes("consultar") ||
-        prepare !== grant.actions.includes("preparar_decisao") ||
+        grant.actions.length !== requested.length ||
+        !requested.every((action) => grant.actions.includes(action)) ||
         !grant.expiresAt ||
         Date.parse(grant.expiresAt) !== expiresAt.getTime() ||
         grant.agentIds.length !== body.agentIds.length ||
@@ -352,6 +398,7 @@ export class OwnerReadTokens {
       const { row } = scope;
       const currentActions = actions.parse(row.payload.actions);
       const currentIds = agents.parse(row.payload.agentIds);
+      if (!validScope({ actions: currentActions, agentIds: currentIds })) throw denied();
       if (
         "actions" in body &&
         (!body.actions.every((action) => currentActions.includes(action)) ||
@@ -498,11 +545,16 @@ export class OwnerReadTokens {
       }
       const ceiling = actions.parse(row.payload.actions);
       const selected = agents.parse(row.payload.agentIds);
+      if (!validScope({ actions: ceiling, agentIds: selected })) throw denied();
       const requested = identity?.selection ?? selection;
       const effective = requested
         ? this.consent(requested, ceiling, selected)
         : {
-            actions: ceiling.filter((a) => this.enablePreparation || a !== preparation),
+            actions: ceiling.filter(
+              (a) =>
+                (a !== preparation || this.canPrepare) &&
+                (!ownerClientPreparation(a) || this.canPrepareClients),
+            ),
             agentIds: selected,
           };
       const context: OwnerGrantContext = {
@@ -513,9 +565,7 @@ export class OwnerReadTokens {
           grantId: binding.grantId,
           accountRef: opaqueAccountRef("user", user.hubUserId),
           clientId: null,
-          actions: effective.actions.includes(preparation)
-            ? ["consultar", "preparar_decisao"]
-            : ["consultar"],
+          actions: grantActions(effective.actions),
           agentIds: effective.agentIds,
           revision: 1,
           newIds: false,
@@ -546,7 +596,9 @@ export class OwnerReadTokens {
     const ids = agents.parse(selection.agentIds);
     if (
       selection.accountLinkIds.length ||
+      !validScope({ actions: consent, agentIds: ids }) ||
       (consent.includes(preparation) && !this.canPrepare) ||
+      (consent.some(ownerClientPreparation) && !this.canPrepareClients) ||
       !consent.every((action) => ceiling.includes(action)) ||
       !ids.every((id) => selected.includes(id))
     )
@@ -564,7 +616,7 @@ export class OwnerReadTokens {
     const scope = await this.load(ref, undefined, selection);
     if (scope.actions.some(globalAction)) await this.checkGlobal(scope.context);
     else if (scope.actions.includes(inbox)) await this.hub.requests(scope.context, 0, 1);
-    else await this.hub.agents(scope.context, 0, 1);
+    else await this.verifyPersonal(scope);
     if ((await this.load(ref, undefined, selection)).context.grantId !== scope.context.grantId)
       throw denied();
   }
@@ -676,6 +728,79 @@ export class OwnerReadTokens {
       throw denied();
     return ref.change;
   }
+  private async verifyPersonal(scope: Awaited<ReturnType<OwnerReadTokens["load"]>>) {
+    if (scope.context.grant.agentIds.length) await this.hub.agents(scope.context, 0, 1);
+    else await this.queryClients(scope, { kind: "clients", offset: 0, limit: 1 });
+  }
+
+  private async queryClients(
+    scope: Awaited<ReturnType<OwnerReadTokens["load"]>>,
+    query: ClientQuery,
+  ) {
+    if (
+      !this.hub.ownerClients ||
+      ("agentId" in query && !scope.context.grant.agentIds.includes(query.agentId))
+    )
+      throw denied();
+    return checkClientPage(query, await this.hub.ownerClients(scope.context, query));
+  }
+
+  private async previewClient(
+    scope: Awaited<ReturnType<OwnerReadTokens["load"]>>,
+    change: OwnerClientChange,
+  ) {
+    const { clientId } = change;
+    const revoke = change.action === "revoke";
+    if (
+      !this.canPrepareClients ||
+      !scope.actions.includes(revoke ? "preparar_revogacao_acesso" : "preparar_manutencao_cliente")
+    )
+      throw denied();
+    const [item] = await this.queryClients(
+      scope,
+      revoke
+        ? { kind: "link", clientId, agentId: change.agentId, offset: 0, limit: 1 }
+        : { kind: "client", clientId, offset: 0, limit: 1 },
+    );
+    if (
+      !item ||
+      (!revoke &&
+        item.status !==
+          { approve: "pending", reject: "pending", active: "blocked", blocked: "active" }[
+            change.action
+          ])
+    )
+      throw denied();
+    return { hash: this.crypto.sha256Hex(JSON.stringify(item)), expectedVersion: item.version };
+  }
+
+  async verifyClientReview(
+    userId: string,
+    review: string,
+    oauth?: OAuthResolver,
+  ): Promise<{ change: OwnerClientChange; expectedVersion: string; until: number }> {
+    let ref: z.infer<typeof clientTicket>;
+    try {
+      if (!/^[a-zA-Z0-9_-]{1,4096}$/.test(review)) throw denied();
+      const bytes = Buffer.from(review, "base64url");
+      if (bytes.toString("base64url") !== review) throw denied();
+      ref = clientTicket.parse(JSON.parse(this.crypto.decrypt(bytes.toString("utf8"))));
+    } catch {
+      throw denied();
+    }
+    if (ref.userId !== userId || ref.until <= this.now().getTime()) throw denied();
+    const scope = await this.load(ref, oauth);
+    if (scope.context.grantId !== ref.grantId) throw denied();
+    const { hash, expectedVersion } = await this.previewClient(scope, ref.change);
+    if (
+      hash !== ref.hash ||
+      (await this.load(ref, oauth)).context.grantId !== ref.grantId ||
+      ref.until <= this.now().getTime()
+    )
+      throw denied();
+    return { change: ref.change, expectedVersion, until: ref.until };
+  }
+
   async authorize(
     bearer: string,
     call?: { name: string; arguments?: unknown },
@@ -688,7 +813,36 @@ export class OwnerReadTokens {
     if (!target) throw denied();
     try {
       let result: ReadProjection["result"];
-      if (globalAction(target)) {
+      if (ownerClientAction(target)) {
+        if (!call) await this.verifyPersonal(scope);
+        else if (ownerClientPreparation(target)) {
+          const change = parseOwnerClientChange(target, call.arguments);
+          const { hash } = await this.previewClient(scope, change);
+          const until = Math.min(this.now().getTime() + 600000, scope.expiresAt.getTime());
+          const payload = clientTicket.parse({
+            kind: "owner-client-preview-v1",
+            userId: scope.userId,
+            tokenId: scope.tokenId,
+            version: scope.version,
+            grantId: scope.context.grantId,
+            change,
+            hash,
+            until,
+            ...(scope.oauthId
+              ? { oauth: { grantId: scope.oauthId, accessHash: this.crypto.sha256Hex(bearer) } }
+              : {}),
+          });
+          result = {
+            review: Buffer.from(this.crypto.encrypt(JSON.stringify(payload))).toString("base64url"),
+            expiresAt: new Date(until).toISOString(),
+            instructions:
+              "Entregue o código ao proprietário para revisar a proposta em Gestão do servidor. A mudança exige confirmação no navegador.",
+          };
+        } else {
+          const query = ownerClientQuery(target, call.arguments);
+          result = clientPageResult(query, await this.queryClients(scope, query));
+        }
+      } else if (globalAction(target)) {
         if (!this.hub.admin) throw denied();
         if (!call) await this.checkGlobal(scope.context);
         else if (target === "preparar_status_usuario" || target === "preparar_desativacao_agente") {

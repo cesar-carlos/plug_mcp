@@ -4,6 +4,7 @@ import type { SessionAccount } from "./types";
 import type { Persona } from "../model";
 import type { Link } from "./persona-grants";
 import ClientActions from "./ClientActions.vue";
+import SourceContributions from "./SourceContributions.vue";
 import PersonaGrants from "./PersonaGrants.vue";
 const props = defineProps<{
   persona: Persona | undefined;
@@ -106,6 +107,7 @@ async function confirm() {
 }
 </script>
 <template>
+  <SourceContributions :accounts="accounts" :api="api" :run="run" :busy="busy" />
   <section class="gestao-workspace" aria-labelledby="persona-accounts-title">
     <h3 id="persona-accounts-title">Contas da persona</h3>
     <p v-if="!persona?.active">Selecione uma persona ativa acima para gerenciar seus vínculos.</p>

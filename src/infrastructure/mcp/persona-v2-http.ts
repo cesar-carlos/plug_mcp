@@ -517,7 +517,7 @@ export const createPersonaV2McpHandler = (
               "iniciar_cadastro_fonte",
               {
                 description:
-                  "Abre setup temporário para o responsável cadastrar base no navegador. Objeto vazio preserva o cadastro sem vínculo. requestId, accountRef e agentId juntos amarram um pedido aprovado, validado no servidor. Não envie credenciais por chat.",
+                  "Abre setup temporário para o responsável cadastrar base no navegador. Objeto vazio preserva o cadastro sem vínculo. requestId, accountRef e agentId juntos amarram um pedido aprovado, validado no servidor. Conta adicional exige autorização do titular e confirmação do responsável em Minhas contas. Não envie credenciais por chat.",
                 inputSchema: iniciarCadastroFonteSchema,
                 annotations: { ...annotations, readOnlyHint: false, idempotentHint: false },
               },

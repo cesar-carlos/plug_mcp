@@ -169,7 +169,15 @@ export class ManagementGrantService {
     }
 
     const actions = normalizeGrantActions(input.actions);
-    if (actions.length === 0) {
+    if (
+      actions.length === 0 ||
+      (actions.some((a) => a === "consultar_clientes" || a === "consultar_vinculos") &&
+        (input.profile !== "owner" ||
+          !actions.includes("consultar") ||
+          input.personaId !== null ||
+          (!input.agentIds?.length &&
+            actions.some((a) => a !== "consultar" && a !== "consultar_clientes"))))
+    ) {
       return h03Err(gestaoError(403, supportId));
     }
     if (input.ceiling) {
@@ -344,7 +352,10 @@ export class ManagementGrantService {
     if (requestActions.has(intent.action)) {
       const allowed = grantAllowsAgentRequest({
         grant: { actions: grant.actions, agentIds: grant.agentIds },
-        action: intent.action as Exclude<H03GrantActionV1, "consultar" | "preparar_decisao">,
+        action: intent.action as Exclude<
+          H03GrantActionV1,
+          "consultar" | "preparar_decisao" | "consultar_clientes" | "consultar_vinculos"
+        >,
         agentIds,
       });
       if (!allowed) {

@@ -9,6 +9,12 @@ import {
   GESTAO_RESOURCE_METADATA_PATH,
 } from "../../application/persona-v2/gestao-catalog.js";
 import type { GestaoOAuth } from "../../application/persona-v2/gestao-oauth.js";
+import { globalAction } from "../../application/persona-v2/gestao-global-admin.js";
+import {
+  ownerClientAction,
+  ownerClientPreparation,
+  ownerClientsOnly,
+} from "../../application/persona-v2/gestao-owner-clients.js";
 import { OAuthError } from "../../domain/errors/oauth-error.js";
 import { gestaoConsentSelectionV1Schema } from "../../domain/persona-v2/gestao-persistence.js";
 import { browserPage, escapeHtml, hiddenField } from "./browser-page.js";
@@ -61,11 +67,18 @@ const cookie = (req: Request, name: string): string => {
 const page = (body: string): string =>
   browserPage({ title: "Conectar gestão ao ChatGPT", product: "Se7e — Gestão", body });
 
-import { globalAction } from "../../application/persona-v2/gestao-global-admin.js";
 const actionLabel = (id: string): string => {
   if (id === "listar_meus_agentes") return "Consultar meus agentes";
   if (id === "listar_solicitacoes_recebidas") return "Consultar pedidos de acesso recebidos";
   if (id === "preparar_decisao_de_acesso") return "Preparar um pedido para revisão humana";
+  if (id === "listar_meus_clientes") return "Listar meus clientes";
+  if (id === "consultar_meu_cliente") return "Consultar detalhes de um cliente";
+  if (id === "listar_clientes_do_agente")
+    return "Listar clientes vinculados aos agentes selecionados";
+  if (id === "preparar_manutencao_cliente")
+    return "Preparar aprovação, recusa, bloqueio ou reativação de um cliente";
+  if (id === "preparar_revogacao_acesso")
+    return "Preparar revogação de acesso de um cliente ao agente";
   if (id === "consultar_catalogo_global") return "Catálogo global dos agentes selecionados";
   if (id === "listar_agentes_de_usuario") return "Identificar agentes selecionados por usuário";
   if (id === "preparar_status_usuario")
@@ -75,6 +88,56 @@ const actionLabel = (id: string): string => {
   if (id === "consultar_metricas_do_hub") return "Consultar resumo global de autenticação";
   return id;
 };
+
+const reviewHint = (action: string): string => {
+  if (action === "preparar_decisao_de_acesso")
+    return "Selecione também a consulta de pedidos recebidos.";
+  if (action === "preparar_manutencao_cliente")
+    return "Selecione também a consulta de detalhes de um cliente.";
+  if (action === "preparar_revogacao_acesso")
+    return "Selecione também a listagem de clientes vinculados aos agentes.";
+  return "";
+};
+
+const isPreparation = (action: string): boolean =>
+  ownerClientPreparation(action) ||
+  ["preparar_decisao_de_acesso", "preparar_status_usuario", "preparar_desativacao_agente"].includes(
+    action,
+  );
+
+function managementScope(actions: readonly string[]): string {
+  if (actions.some(globalAction)) {
+    return (
+      "<h2>Administração global</h2>" +
+      (actions.some(
+        (action) => action === "preparar_status_usuario" || action === "consultar_metricas_do_hub",
+      )
+        ? "<p>A consulta de métricas e a preparação de mudanças em usuários, quando autorizadas, abrangem toda a instância. A seleção de agentes não limita essas permissões.</p>"
+        : "")
+    );
+  }
+  return (
+    "<h2>Gestão do proprietário</h2>" +
+    (actions.some((action) => ownerClientsOnly([action]))
+      ? "<p>A gestão dos cadastros abrange todos os seus clientes. O acesso exclusivo a cadastros dispensa a seleção de agentes.</p>"
+      : "")
+  );
+}
+
+function reviewChoices(actions: readonly string[]): string {
+  if (!actions.length) return "";
+  return (
+    '<fieldset class="section"><legend>Revisão opcional</legend><p>A IA poderá preparar estas mudanças. Cada decisão exige sua confirmação no navegador.</p>' +
+    actions
+      .map(
+        (action) =>
+          `<label class="choice"><input type="checkbox" name="actions" value="${escapeHtml(action)}"><span>${escapeHtml(actionLabel(action))}</span></label>` +
+          (reviewHint(action) ? `<p class="hint">${reviewHint(action)}</p>` : ""),
+      )
+      .join("") +
+    "</fieldset>"
+  );
+}
 
 const choiceGroup = (title: string, name: string, items: readonly string[]): string =>
   `<details class="consent-group" ${items.length ? "open" : ""}><summary>${title} · ${items.length}</summary><fieldset class="section" data-choice-group><legend>${title}</legend>${
@@ -244,19 +307,31 @@ export const registerGestaoOAuthRoutes = (
       const actions = result.selection.actions.filter(
         (action) =>
           (GESTAO_ACTIONS as readonly string[]).includes(action) ||
-          (oauth.ownerOnly && globalAction(action)),
+          (oauth.ownerOnly && (globalAction(action) || ownerClientAction(action))),
       );
-      const prepare = "preparar_decisao_de_acesso";
-      const optionalReview =
-        oauth.ownerOnly && actions.includes(prepare)
-          ? `<fieldset class="section"><legend>Revisão opcional</legend><label class="choice"><input type="checkbox" name="actions" value="${prepare}"><span>${actionLabel(prepare)}</span></label><p class="hint">Selecione também a consulta de pedidos recebidos. A IA poderá gerar um link temporário para os agentes selecionados. Só você pode aprovar ou recusar no navegador.</p></fieldset>`
-          : "";
-      const choices = optionalReview ? actions.filter((name) => name !== prepare) : actions;
+      const optionalReview = oauth.ownerOnly ? reviewChoices(actions.filter(isPreparation)) : "";
+      const choices = optionalReview ? actions.filter((name) => !isPreparation(name)) : actions;
+      const requireAgent = actions.some((action) => ownerClientsOnly([action]))
+        ? "Escolha ao menos uma ação. Para incluir qualquer outra função além dos cadastros, selecione também um agente."
+        : "Escolha ao menos uma ação e um agente.";
       res
         .type("html")
         .send(
           page(
-            `<style>${consentStyle}</style><p class="hint">Etapa 2 de 2 · Revise o acesso de gestão</p><p>Nenhum item começa selecionado. ${oauth.ownerOnly ? "Escolha ao menos uma ação e um agente. Métricas e status de usuários têm alcance global quando concedidos." : "A omissão deixa a conexão sem poder sobre a ação."}</p><p>Aplicativo solicitante · ${escapeHtml(result.clientId)}</p><form method="post" action="${root}/consent">${hiddenField("transaction", body.transaction)}${hiddenField("csrf", result.csrf)}${choiceGroup("Ações de gestão", "actions", choices)}${optionalReview}${choiceGroup("Agentes", "agentIds", result.selection.agentIds)}<div class="actions"><button name="confirmed" value="yes" type="submit">Confirmar conexão</button><button class="secondary" name="confirmed" value="no" type="submit" formnovalidate>Cancelar</button></div></form><script>${consentScript}</script>`,
+            `<style>${consentStyle}</style><p class="hint">Etapa 2 de 2 · Revise o acesso de gestão</p>` +
+              (oauth.ownerOnly ? managementScope(actions) : "") +
+              `<p>Nenhum item começa selecionado. ${oauth.ownerOnly ? requireAgent : "A omissão deixa a conexão sem poder sobre a ação."}</p>` +
+              `<p class="client">Aplicativo solicitante · ${escapeHtml(result.clientId)}</p><form method="post" action="${root}/consent">` +
+              hiddenField("transaction", body.transaction) +
+              hiddenField("csrf", result.csrf) +
+              (choices.length || !optionalReview
+                ? choiceGroup("Ações de gestão", "actions", choices)
+                : "") +
+              optionalReview +
+              (oauth.ownerOnly && ownerClientsOnly(actions)
+                ? ""
+                : choiceGroup("Agentes", "agentIds", result.selection.agentIds)) +
+              `<div class="actions"><button name="confirmed" value="yes" type="submit">Confirmar conexão</button><button class="secondary" name="confirmed" value="no" type="submit" formnovalidate>Cancelar</button></div></form><script>${consentScript}</script>`,
           ),
         );
     }),
