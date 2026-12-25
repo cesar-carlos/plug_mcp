@@ -8,6 +8,26 @@ import {
 } from "./console-navigation";
 
 describe("guarda de navegação do console", () => {
+  it("limita a área global à sessão administrativa de gestão", () => {
+    const state = {
+      logged: true,
+      personaId: "",
+      personaActive: undefined,
+      profile: "management" as const,
+    };
+    expect(consoleRouteAfterAreaChange("gestao-global", state)).toEqual({ name: "inbox" });
+    expect(consoleRouteAfterAreaChange("gestao-global", { ...state, administrator: true })).toBe(
+      true,
+    );
+    expect(
+      consoleRouteAfterAreaChange("gestao-global", {
+        ...state,
+        profile: "client",
+        personaId: "abc",
+        administrator: true,
+      }),
+    ).toEqual({ name: "personas" });
+  });
   it.each([
     [{ available: true, ownerTokens: true }, true, true],
     [{ available: true, ownerTokens: "true" }, true, false],

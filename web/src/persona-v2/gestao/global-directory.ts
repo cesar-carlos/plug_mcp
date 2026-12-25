@@ -53,11 +53,19 @@ export function checkPreview(data: GlobalPreview, request: GlobalChange | { revi
       !change.revision ||
       impact.target?.id !== id ||
       impact.target.revision !== change.revision ||
-      (change.kind === "registration" && !["approve", "reject"].includes(change.decision)) ||
+      (change.kind === "registration" &&
+        (impact.target.status !== "pending" || !["approve", "reject"].includes(change.decision))) ||
+      ((change.kind === "transfer" || change.kind === "reactivate") &&
+        (impact.target.status !== "inactive" || !impact.target.ownerId)) ||
       (change.kind === "transfer" &&
-        (!change.newOwnerId || impact.newOwner?.id !== change.newOwnerId)) ||
+        (!change.newOwnerId ||
+          impact.newOwner?.id !== change.newOwnerId ||
+          impact.newOwner.status !== "active" ||
+          impact.target.ownerId === change.newOwnerId)) ||
       (change.kind === "revokeDevice" &&
-        (!change.clientId || impact.target.ownerId !== change.clientId)) ||
+        (impact.target.status !== "subscribed" ||
+          !change.clientId ||
+          impact.target.ownerId !== change.clientId)) ||
       !["registration", "transfer", "reactivate", "revokeDevice"].includes(change.kind)
     )
       throw new Error("Confirmação indisponível para este cadastro.");

@@ -71,14 +71,21 @@ function readSession(value: unknown, fallbackProfile: LoginProfile): GestaoSessi
       })
     : [];
   const kind = actor?.kind === "user" ? "user" : "client";
-  const role = actor?.role === "admin" || actor?.role === "owner" ? actor.role : "none";
+  const role =
+    actor?.role === "admin" && kind === "user" && record?.admin === true
+      ? "admin"
+      : actor?.role === "owner"
+        ? "owner"
+        : "none";
   const status =
     actor?.status === "pending" ||
     actor?.status === "blocked" ||
     actor?.status === "rejected" ||
-    actor?.status === "unknown"
+    actor?.status === "active"
       ? actor.status
-      : "active";
+      : fallbackProfile === "client" && actor?.status === undefined
+        ? "active"
+        : "unknown";
   return {
     managementAvailable:
       record?.profile === "gestao" ||

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref, watch } from "vue";
+import { nextTick, ref, watch, watchEffect } from "vue";
 import AccessBearerSession from "./AccessBearerSession.vue";
 import AccessTokenTabs from "./AccessTokenTabs.vue";
 import GestaoPermissionsWorkspace from "./GestaoPermissionsWorkspace.vue";
@@ -54,6 +54,25 @@ const rotationUnconfirmed = ref("");
 const editing = ref<(OwnerTokenSelection & { tokenId: string }) | null>(null);
 const needsRefresh = ref(false);
 const directoryPending = ref("");
+const now = ref(Date.now());
+watchEffect((cleanup) => {
+  if (tokenTab.value !== "list") return;
+  const deadlines = tokens.value
+    .flatMap((token) =>
+      [token.directoryUntil, token.expiresAt].map((date) => (date ? Date.parse(date) : 0)),
+    )
+    .filter((time) => time > now.value);
+  if (!deadlines.length) return;
+  const timer = window.setTimeout(
+    () => {
+      now.value = Date.now();
+    },
+    Math.min(2_147_483_647, Math.max(1, Math.min(...deadlines) - Date.now())),
+  );
+  cleanup(() => window.clearTimeout(timer));
+});
+const authorized = (item: OwnerTokenSummary) =>
+  !!item.directoryUntil && Date.parse(item.directoryUntil) > now.value;
 async function authorizeDirectory(item: OwnerTokenSummary, enabled: boolean) {
   if (
     !props.administrator ||
@@ -91,6 +110,7 @@ async function refreshTokens() {
   if (!props.client.listTokens) return;
   needsRefresh.value = true;
   tokens.value = await props.client.listTokens();
+  now.value = Date.now();
   needsRefresh.value = false;
 }
 async function reload() {
@@ -228,6 +248,15 @@ async function selectTokenTab(
     <p>
       O proprietário entra sem persona. Autorizar uma conta e emitir um token de gestão são decisões
       distintas. Este token não lista skills, fontes nem SQL.
+    </p>
+    <p v-if="administrator && readOnly" class="field-help">
+      Para criar uma conexão global, abra
+      <RouterLink :to="{ name: 'gestao-global' }">Administração global</RouterLink>. Para autorizar
+      a IA nesta sessão, abra Tokens cadastrados.
+    </p>
+    <p v-else-if="!administrator" class="field-help">
+      As ferramentas globais da IA exigem uma sessão de administrador do Hub.
+      <RouterLink :to="{ name: 'gestao-profile' }">Conferir meu acesso</RouterLink>
     </p>
     <AccessTokenTabs
       :selected="tokenTab"
@@ -370,12 +399,15 @@ async function selectTokenTab(
             v-if="administrator && hasDirectoryAccess(item.actions ?? []) && canRotateToken(item)"
           >
             <p class="field-help">
-              Diretório, auditoria e dispositivos exigem autorização temporária do administrador. O
-              acesso termina com esta sessão ou no prazo indicado. Encerrar ou renovar a autorização
-              invalida os códigos de revisão anteriores.
+              Diretório, auditoria e dispositivos exigem autorização temporária do administrador por
+              até 15 minutos. O acesso termina com esta sessão ou no prazo indicado. Encerrar ou
+              renovar a autorização invalida os códigos de revisão anteriores.
             </p>
-            <p v-if="item.directoryUntil">
+            <p v-if="item.directoryUntil && authorized(item)">
               Prazo desta autorização · {{ new Date(item.directoryUntil).toLocaleString("pt-BR") }}
+            </p>
+            <p v-else-if="item.directoryUntil" role="status">
+              Autorização temporária expirada. Autorize novamente para usar a IA.
             </p>
             <fieldset :disabled="busy || !!editing || !!pending || !!rotation">
               <template v-if="directoryPending === item.tokenId">
@@ -395,13 +427,13 @@ async function selectTokenTab(
               <div v-else class="access-actions">
                 <button type="button" class="secondary" @click="directoryPending = item.tokenId">
                   {{
-                    item.directoryUntil
+                    authorized(item)
                       ? "Renovar autorização nesta sessão"
                       : "Autorizar IA nesta sessão"
                   }}
                 </button>
                 <button
-                  v-if="item.directoryUntil"
+                  v-if="authorized(item)"
                   type="button"
                   class="secondary destructive"
                   @click="authorizeDirectory(item, false)"

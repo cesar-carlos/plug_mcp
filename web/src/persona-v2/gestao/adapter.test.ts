@@ -3,8 +3,34 @@ import type { GestaoJson } from "./adapter";
 import { ConsoleRequestError } from "../model";
 import { createFixtureGestaoPort, createHttpGestaoPort, readPage } from "./adapter";
 import { GESTAO_CONTRACT_EXAMPLES } from "./contracts";
+import { availableServices } from "./services";
 
 describe("adaptador estreito M02/M03", () => {
+  it.each([
+    [true, "admin", "active", "user", true],
+    [false, "owner", "active", "user", false],
+    [false, "admin", "active", "user", false],
+    [undefined, "admin", "active", "user", false],
+    [true, "admin", undefined, "user", false],
+    [true, "admin", "suspended", "user", false],
+    [true, "admin", "active", "client", false],
+  ] as const)(
+    "confere F09 com admin=%s, papel=%s, situação=%s e tipo=%s",
+    async (admin, role, status, kind, enabled) => {
+      const port = createHttpGestaoPort(
+        async <T>() =>
+          ({
+            profile: "gestao",
+            admin,
+            capabilities: ["F09"],
+            csrfToken: "fixture",
+            actor: { id: "fixture", role, status, kind },
+          }) as T,
+      );
+      const session = await port.login("management", "test@example.test", "fixture");
+      expect(availableServices(session).includes("F09")).toBe(enabled);
+    },
+  );
   it("preserva o responsável ao receber contas adicionais e trata logout sem confirmação", async () => {
     const response = {
       ownerClientId: "owner",

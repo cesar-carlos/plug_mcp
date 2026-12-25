@@ -1,6 +1,7 @@
 import type {
   AccessRequest,
   ClientPermittedAction,
+  ManagementRole,
   ObservedPairState,
   OwnerPermittedAction,
   RequestFilters,
@@ -151,6 +152,12 @@ export function observedFromRequest(
   };
 }
 
+export const managementRoleLabels: Record<ManagementRole, string> = {
+  admin: "Administrador do Hub",
+  owner: "Proprietário",
+  none: "Papel não confirmado",
+};
+
 export function actingContextLabel(input: {
   profile: "client" | "management";
   actorName: string;
@@ -159,7 +166,9 @@ export function actingContextLabel(input: {
   actingIsOwner: boolean;
 }): string {
   if (input.profile === "management") {
-    return `Gestão do servidor · ${input.actorName}`;
+    return input.actorName && input.actorName !== "Gestão"
+      ? `Gestão do servidor · ${input.actorName}`
+      : "Gestão do servidor";
   }
   if (!input.actingName || input.actingIsOwner) {
     return `Cliente · ${input.actorName}${input.ownerName ? ` · ${input.ownerName}` : ""}`;

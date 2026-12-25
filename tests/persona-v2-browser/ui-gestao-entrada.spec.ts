@@ -1023,6 +1023,8 @@ test("F09 só envia alteração global após a revisão do administrador", async
   });
   await login(page, "Gestão do servidor");
   await page.getByRole("link", { name: "Meu perfil" }).click();
+  await page.getByRole("link", { name: "Abrir administração global" }).click();
+  await page.getByText("Catálogo e acesso de usuários", { exact: true }).click();
   await page.getByRole("button", { name: "Consultar catálogo global" }).click();
   await page.getByRole("button", { name: "Revisar desativação" }).click();
   const submit = page.getByRole("button", { name: "Confirmar alteração global" });

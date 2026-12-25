@@ -14,6 +14,7 @@ const paths = {
     "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M20 8a3 3 0 1 1-6 0 3 3 0 1 1 6 0M22 21v-2a4 4 0 0 0-3-3.87",
   agents: "M12 3l9 4.5v9L12 21l-9-4.5v-9zM12 12l9-4.5M12 12v9M12 12L3 7.5",
   inbox: "M4 4h16v16H4zM4 10h16M9 14h6",
+  "gestao-global": "M12 2 3 6v5c0 5 4 9 9 11 5-2 9-6 9-11V6zM8 12l3 3 5-6",
   "gestao-profile": "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20a8 8 0 0 1 16 0",
   tokens: "M13 12a6 6 0 1 0-2-3L2 18v4h5v-3h3v-3l3-3zM16 7h.01",
   queries:

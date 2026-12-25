@@ -83,6 +83,22 @@ export const directoryLabels = {
   preparar_revogacao_dispositivo:
     "Preparar revogação da inscrição de avisos e cancelamento das entregas pendentes",
 };
+const guidance: Record<Action, string> = {
+  consultar_diretorio_global:
+    "Use kind=registrations para pendências, users para titulares, clients para clientes ou agents para agentes. Identifique o alvo pelo ID, sem deduzir nomes.",
+  consultar_auditoria_global:
+    "Filtre pelo ID do autor, do agente ou do pedido. A revisão indica a data do evento.",
+  listar_dispositivos_globais:
+    "Filtre pelo ID da instalação ou do cliente. Use installationId, clientId e revision da mesma inscrição.",
+  preparar_decisao_cadastro:
+    "Consulte consultar_diretorio_global com kind=registrations. Use id como userId e copie revision. Confirme a escolha de approve ou reject.",
+  preparar_reativacao_agente:
+    "Consulte consultar_diretorio_global com kind=agents. Use id como agentId e copie revision. O titular deve estar ativo.",
+  preparar_transferencia_agente:
+    "Em consultar_diretorio_global, use agentId e revision de agents e o id de outro usuário ativo de users como newOwnerId. O agente deve estar desconectado e continuará inativo.",
+  preparar_revogacao_dispositivo:
+    "Copie installationId, clientId e revision da mesma inscrição em listar_dispositivos_globais.",
+};
 export function directoryDescriptor(name: Action): {
   name: Action;
   description: string;
@@ -92,10 +108,12 @@ export function directoryDescriptor(name: Action): {
     name,
     description:
       directoryLabels[name] +
-      ". Exige autorização temporária em Tokens e conexões." +
+      ". " +
+      guidance[name] +
+      " Exige autorização temporária em Tokens e conexões → Tokens cadastrados." +
       (directoryPreparation(name)
-        ? " Use id e revision da consulta atual. Entregue o código para confirmação no console. A operação não é executada pela IA."
-        : " A busca aceita apenas UUID. Uma página filtrada pode ficar vazia."),
+        ? " Entregue o código para revisão em Administração global na mesma sessão. A IA não executa a alteração."
+        : " A busca aceita apenas UUID. Siga nextPage mesmo em páginas vazias até encontrar o alvo ou chegar a null."),
     inputSchema: z.toJSONSchema(schemas[name], { io: "input", target: "draft-7" }),
   };
 }
@@ -130,7 +148,7 @@ export class DirectoryConsentRequired extends PersonaV2Error {
   constructor() {
     super(
       "AUTHORIZATION_DENIED",
-      "Em Tokens e conexões, selecione Autorizar IA nesta sessão para este token.",
+      "Em Tokens e conexões → Tokens cadastrados, selecione Autorizar IA nesta sessão para este token.",
     );
   }
 }

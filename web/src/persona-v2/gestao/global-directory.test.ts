@@ -69,7 +69,12 @@ describe("Diretório administrativo", () => {
       const target = {
         id: agentId,
         label: "Alvo",
-        status: "inactive",
+        status:
+          change.kind === "registration"
+            ? "pending"
+            : change.kind === "revokeDevice"
+              ? "subscribed"
+              : "inactive",
         ownerId,
         revision: change.revision,
       };
@@ -81,6 +86,26 @@ describe("Diretório administrativo", () => {
         .mockResolvedValueOnce({ confirmed: true });
       const service = createServices(api as GestaoJson, admin);
       const data = await service.globalPreview(change);
+      expect(() =>
+        checkPreview(
+          {
+            ...result,
+            impact: { ...impact, target: { ...target, status: "active" } },
+          },
+          { review: "ai" },
+        ),
+      ).toThrow();
+      if (change.kind === "transfer") {
+        expect(() =>
+          checkPreview(
+            {
+              ...result,
+              impact: { ...impact, newOwner: { ...impact.newOwner, status: "blocked" } },
+            },
+            { review: "ai" },
+          ),
+        ).toThrow();
+      }
       expect(api.mock.calls).toEqual([["/api/gestao/global/previa", change]]);
       expect(() =>
         checkPreview(
@@ -101,6 +126,11 @@ describe("Diretório administrativo", () => {
       ]);
     },
   );
+  it("não anuncia sucesso para uma confirmação sem comprovante", async () => {
+    const api = vi.fn<GestaoJson>().mockResolvedValue({});
+    await expect(createServices(api as GestaoJson, admin).globalConfirm(ticket)).rejects.toThrow();
+    expect(api).toHaveBeenCalledTimes(1);
+  });
   it.each(Object.entries(directoryReads))(
     "exige leitura para emitir e reduzir %s",
     (prepare, read) => {

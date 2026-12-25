@@ -41,6 +41,7 @@ export interface ConsoleDiscardBindings {
   managementDirty: Ref<boolean>;
   profile: Ref<"client" | "management">;
   ownerTokens: Readonly<Ref<boolean>>;
+  administrator: Readonly<Ref<boolean>>;
   discardManagement: () => void;
 }
 
@@ -283,6 +284,7 @@ export function useConsoleDiscard(): {
         personaActive: deps.persona.value?.active,
         profile: deps.profile.value,
         ownerTokens: deps.ownerTokens.value,
+        administrator: deps.administrator.value,
       });
     });
     window.addEventListener("beforeunload", beforeUnload);

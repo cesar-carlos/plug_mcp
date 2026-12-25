@@ -12,6 +12,7 @@ const props = defineProps<{
   api: GestaoJson;
   ai?: boolean;
   prepareClients?: boolean;
+  globalAdmin?: boolean;
 }>();
 const enabled = computed(() => availableServices(props.session));
 const services = computed(() => createServices(props.api, props.session));
@@ -259,7 +260,15 @@ function receipt() {
 }
 </script>
 <template>
-  <section v-if="enabled.length" class="gestao-workspace" aria-labelledby="hub-services">
+  <template v-if="globalAdmin">
+    <GestaoAdminMetricas
+      v-if="enabled.includes('F09')"
+      :services="services"
+      :ai="!!ai"
+      :prepare-directory="!!prepareClients"
+    />
+  </template>
+  <section v-else-if="enabled.length" class="gestao-workspace" aria-labelledby="hub-services">
     <h3 id="hub-services">Serviços da conta</h3>
     <ClientReview
       v-if="ai && prepareClients && session.profile === 'management' && enabled.includes('F01')"
@@ -482,12 +491,9 @@ function receipt() {
       "
     />
     <GestaoDispositivos v-if="enabled.includes('F05')" v-bind="deviceProps" />
-    <GestaoAdminMetricas
-      v-if="enabled.includes('F09')"
-      :services="services"
-      :ai="!!ai"
-      :prepare-directory="!!prepareClients"
-    />
+    <RouterLink v-if="enabled.includes('F09')" :to="{ name: 'gestao-global' }">
+      Abrir administração global
+    </RouterLink>
   </section>
 </template>
 <style scoped>

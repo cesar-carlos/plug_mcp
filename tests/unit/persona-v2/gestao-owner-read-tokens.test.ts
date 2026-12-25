@@ -214,6 +214,24 @@ it("limita as sete ferramentas à sessão consentida e confirma apenas no navega
       .parse(list.body)
       .result.tools.map((t) => t.name),
   ).toEqual(globalActions);
+  const descriptions = z
+    .object({
+      result: z.object({ tools: z.array(z.object({ name: z.string(), description: z.string() })) }),
+    })
+    .parse(list.body).result.tools;
+  for (const [name, instruction] of Object.entries({
+    consultar_diretorio_global: "kind=registrations",
+    consultar_auditoria_global: "nextPage",
+    listar_dispositivos_globais: "installationId",
+    preparar_decisao_cadastro: "userId",
+    preparar_transferencia_agente: "newOwnerId",
+    preparar_reativacao_agente: "agentId",
+    preparar_revogacao_dispositivo: "listar_dispositivos_globais",
+  })) {
+    const help = descriptions.find((tool) => tool.name === name)?.description;
+    expect(help).toContain(instruction);
+    expect(help).toContain("Tokens cadastrados");
+  }
   await expect(consult()).rejects.toThrow();
   const prompt = await requestHttp(app)
     .post("/mcp/gestao")

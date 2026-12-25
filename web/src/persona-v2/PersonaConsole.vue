@@ -17,6 +17,7 @@ import AgentsWorkspace from "./gestao/AgentsWorkspace.vue";
 import DecisionDialog from "./gestao/DecisionDialog.vue";
 import InboxWorkspace from "./gestao/InboxWorkspace.vue";
 import ServiceWorkspace from "./gestao/ServiceWorkspace.vue";
+import { availableServices } from "./gestao/services";
 import ProfileWorkspace from "./gestao/ProfileWorkspace.vue";
 import ProfileMaintenance from "./gestao/ProfileMaintenance.vue";
 import AgentMaintenance from "./gestao/AgentMaintenance.vue";
@@ -191,6 +192,14 @@ watch(
   { immediate: true },
 );
 const ownerTokens = computed(() => management.value.ownerTokens);
+const administrator = computed(() => {
+  const session = gestaoSession.value;
+  return (
+    profile.value === "management" &&
+    !!session?.managementAvailable &&
+    availableServices(session).includes("F09")
+  );
+});
 
 const gestao = useGestaoConsole(gestaoPort, run, profile, logged);
 const ownerReview = ref<OwnerReview | null>(null);
@@ -310,6 +319,7 @@ const navGroups = computed(() =>
   navigationGroupsFor(
     logged.value && gestaoSession.value?.managementAvailable ? profile.value : null,
     ownerTokens.value,
+    administrator.value,
   ),
 );
 watch(
@@ -703,6 +713,7 @@ bindDiscard({
   knowledgeRequests,
   managementDirty: gestao.dirty,
   ownerTokens,
+  administrator,
   profile,
   discardManagement: gestao.discardInFlight,
 } satisfies ConsoleDiscardBindings);
@@ -815,6 +826,7 @@ onBeforeUnmount(() => {
         </header>
         <ActingContext
           :label="gestao.actingLabel.value"
+          :role="gestaoSession?.actor.role"
           :profile="profile"
           :owner-name="gestao.ownerAccount.value?.displayName ?? ''"
           :acting-name="gestao.actingAccount.value?.displayName ?? ''"
@@ -896,9 +908,7 @@ onBeforeUnmount(() => {
           :busy="busy"
           :run="run"
           :client="gestaoTokenClient"
-          :administrator="
-            gestaoSession?.actor.role === 'admin' && gestaoSession.capabilities?.includes('F09')
-          "
+          :administrator="administrator"
           :read-only="management.ownerReadOnly"
           :prepare-decision="management.ownerPrepareDecision"
           :oauth="management.ownerOAuth"
@@ -1015,9 +1025,13 @@ onBeforeUnmount(() => {
           @changed-password="logout"
         />
         <ServiceWorkspace
-          v-if="area === 'gestao-profile' && gestaoSession"
-          :key="gestaoSession.actor.id + profile"
-          :ai="ownerTokens"
+          v-if="
+            gestaoSession &&
+            (area === 'gestao-profile' || (area === 'gestao-global' && administrator))
+          "
+          :key="gestaoSession.actor.id + profile + area"
+          :global-admin="area === 'gestao-global'"
+          :ai="ownerTokens && (area !== 'gestao-global' || !!management.ownerReadOnly)"
           :prepare-clients="!!management.ownerPrepareDecision"
           :session="gestaoSession"
           :api="api"

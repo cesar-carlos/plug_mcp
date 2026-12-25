@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref, watch } from "vue";
-import type { Services } from "./services";
+import { nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { validId, type Services } from "./services";
 import type { DirectoryKind, DirectoryPage, DirectoryRow, GlobalChange } from "./global-directory";
 
-const props = defineProps<{ services: Services; ai: boolean }>();
+const props = defineProps<{ services: Services; ai: boolean; resultVersion: number }>();
 const emit = defineEmits<{ prepare: [change: GlobalChange]; lookup: [userId: string] }>();
 const selected = defineModel<string[]>("selected", { required: true });
 const sections: Record<DirectoryKind, { title: string; filter: string }> = {
@@ -35,6 +35,8 @@ const transfer = ref<DirectoryRow>(),
   candidates = ref<DirectoryPage>();
 const busy = ref(false),
   problem = ref("");
+const statusLine = ref<HTMLParagraphElement>();
+const ownerStatus = ref<HTMLParagraphElement>();
 let version = 0;
 function resetTransfer() {
   transfer.value = undefined;
@@ -48,6 +50,7 @@ function clear() {
   problem.value = "";
   resetTransfer();
 }
+watch(() => props.resultVersion, clear);
 watch(
   () => props.services,
   () => {
@@ -63,6 +66,13 @@ async function load(page = 1, owners = false) {
   if (busy.value) return;
   if (owners) candidates.value = undefined;
   else clear();
+  if (kind.value === "devices" && search.value && !validId(search.value)) {
+    problem.value =
+      "Informe o ID completo da instalação ou do cliente (UUID) ou deixe a busca em branco.";
+    await nextTick();
+    statusLine.value?.focus();
+    return;
+  }
   const generation = version;
   busy.value = true;
   problem.value = "";
@@ -77,12 +87,15 @@ async function load(page = 1, owners = false) {
     else result.value = data;
   } catch {
     if (version === generation)
-      problem.value =
-        kind.value === "devices" && search.value
-          ? "Use o UUID completo da instalação ou do cliente e confira o acesso."
-          : "Consulta indisponível. Confira o acesso e tente atualizar a lista.";
+      problem.value = "Consulta indisponível. Confira o acesso e tente atualizar a lista.";
   } finally {
-    if (version === generation) busy.value = false;
+    if (version === generation) {
+      busy.value = false;
+      await nextTick();
+      if (version === generation) {
+        (owners && !problem.value ? ownerStatus : statusLine).value?.focus();
+      }
+    }
   }
 }
 function openTransfer(row: DirectoryRow) {
@@ -121,13 +134,13 @@ function openTransfer(row: DirectoryRow) {
       </label>
       <button type="submit">Buscar registros</button>
     </form>
-    <p v-if="problem" role="alert">{{ problem }}</p>
-    <p v-else role="status" class="field-help">
+    <p v-if="problem" ref="statusLine" tabindex="-1" role="alert">{{ problem }}</p>
+    <p v-else ref="statusLine" tabindex="-1" role="status" class="field-help">
       <template v-if="busy">Consultando…</template>
       <template v-else-if="result">{{
         result.total
           ? result.total +
-            " registros · Página " +
+            (result.total === 1 ? " registro · Página " : " registros · Página ") +
             result.page +
             " de " +
             Math.ceil(result.total / 20)
@@ -222,7 +235,9 @@ function openTransfer(row: DirectoryRow) {
             type="checkbox"
             :value="row.id"
             :disabled="selected.length >= 100 && !selected.includes(row.id)"
-          />Incluir na conexão de IA</label
+          />Incluir na conexão de IA<span class="sr-only">
+            · {{ row.label }} · {{ row.id }}</span
+          ></label
         >
         <button
           v-if="row.status === 'active'"
@@ -233,6 +248,9 @@ function openTransfer(row: DirectoryRow) {
           Revisar desativação
         </button>
         <template v-else-if="row.status === 'inactive' && row.ownerId">
+          <p class="field-help">
+            O agente deve estar desconectado. Para reativá-lo, o titular deve estar ativo.
+          </p>
           <div class="access-actions">
             <button
               type="button"
@@ -269,11 +287,12 @@ function openTransfer(row: DirectoryRow) {
               <button type="submit" :disabled="!ownersQuery">Buscar titular</button>
             </form>
             <template v-if="candidates">
-              <p
-                v-if="!candidates.items.some((c) => c.status === 'active' && c.id !== row.ownerId)"
-                role="status"
-              >
-                Nenhum outro titular ativo nesta página.
+              <p ref="ownerStatus" tabindex="-1" role="status">
+                {{
+                  candidates.items.some((c) => c.status === "active" && c.id !== row.ownerId)
+                    ? "Confira o e-mail e o ID do novo titular antes de revisar."
+                    : "Nenhum outro titular ativo nesta página."
+                }}
               </p>
               <template v-for="person in candidates.items" :key="person.id">
                 <div v-if="person.status === 'active' && person.id !== row.ownerId" class="entry">
@@ -318,6 +337,9 @@ function openTransfer(row: DirectoryRow) {
             </template>
           </template>
         </template>
+        <p v-else class="field-help">
+          Sem titular vinculado. Reativação e transferência indisponíveis.
+        </p>
       </template>
     </article>
     <nav v-if="result && result.total > 20" class="pagination" aria-label="Páginas do diretório">
@@ -354,6 +376,9 @@ label {
   padding: 0;
   margin: 0;
 }
+[tabindex="-1"] {
+  scroll-margin-top: 6rem;
+}
 legend {
   font-size: 1rem;
   font-weight: 650;
@@ -372,6 +397,15 @@ legend {
 }
 .filters label {
   flex: 1 1 15rem;
+}
+.filters label,
+.filters input,
+.filters select,
+.filters button {
+  margin: 0;
+}
+.filters label {
+  gap: 0.5rem;
 }
 .summary {
   justify-content: space-between;

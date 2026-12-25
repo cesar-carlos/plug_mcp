@@ -70,7 +70,7 @@ const emit = defineEmits<{ submit: [] }>();
         <p>
           {{
             profile === "management"
-              ? "Entre com a conta User. Não é necessário Client ou persona."
+              ? "Entre com sua conta User do Hub. A administração global exige o papel de administrador no Hub."
               : "Entre com sua conta Client"
           }}
         </p>
