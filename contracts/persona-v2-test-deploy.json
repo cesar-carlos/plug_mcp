@@ -11,12 +11,15 @@
     "Documentation (windows-latest)",
     "verify",
     "windows",
+    "tests-linux",
+    "tests-windows",
     "native-musl (amd64)",
     "native-musl (arm64)",
     "persona-v2-candidate",
     "persona-v2-test-server",
     "persistence",
     "browser",
-    "browser-v2"
+    "browser-v2",
+    "browser-oauth"
   ]
 }

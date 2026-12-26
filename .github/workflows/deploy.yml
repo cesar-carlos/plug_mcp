@@ -67,10 +67,10 @@ jobs:
         run: |
           set -euo pipefail
           export PERSONA_V2_IMAGE_REVISION="${{ steps.accepted-image.outputs.image_revision }}"
-          node scripts/tested-image.mjs verify "$RUNNER_TEMP/tested-image"
+          # The test-server verifier checks the archive hash and size before docker load.
+          node scripts/check-persona-test-deploy.mjs verify "$RUNNER_TEMP/tested-image" "$SHA"
           docker load --input "$RUNNER_TEMP/tested-image/image.tar"
           node scripts/tested-image.mjs verify-loaded "$RUNNER_TEMP/tested-image" se7e-test-server
-          node scripts/check-persona-test-deploy.mjs verify "$RUNNER_TEMP/tested-image" "$SHA"
 
       - id: connect
         name: Authenticate SSH without starting the deployment

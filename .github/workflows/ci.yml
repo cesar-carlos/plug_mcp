@@ -36,7 +36,7 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    services:
+    services: &test_services
       postgres:
         image: pgvector/pgvector:pg16
         env:
@@ -45,13 +45,13 @@ jobs:
           POSTGRES_DB: se7e_mcp_ci
         ports:
           - 5432:5432
-        options: --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 25
       redis:
         image: redis:7-alpine
         ports:
           - 6379:6379
-        options: --health-cmd "redis-cli ping" --health-interval 10s --health-timeout 5s --health-retries 5
-    env:
+        options: --health-cmd "redis-cli ping" --health-interval 2s --health-timeout 5s --health-retries 25
+    env: &test_env
       REDIS_URL: redis://localhost:6379
       DATABASE_URL: postgres://postgres:postgres@localhost:5432/se7e_mcp_ci
       MCP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
@@ -60,14 +60,16 @@ jobs:
       PLUG_SERVER_ROOT: ${{ github.workspace }}/plug_server_contract
     steps:
       - uses: actions/checkout@v7
-      - name: Checkout plug_server contract
+      - &linux_hub
+        name: Checkout plug_server contract
         uses: actions/checkout@v7
         with:
           repository: cesar-carlos/plug_server
           path: plug_server_contract
           ref: 5229675a25cc617c493d533e8d43a87e73dee715
           fetch-depth: 0
-      - uses: actions/setup-node@v7
+      - &setup_node
+        uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -79,20 +81,21 @@ jobs:
       - run: npm audit --include=dev --audit-level=moderate
       - run: npm audit --prefix web --include=dev --audit-level=moderate
       - run: npm run db:migrate:legacy
-      - name: Release gate
-        run: npm run release:check
+      - run: npm run release:preflight
+      - run: npm run release:build
       - run: npm run runtime:check
         env:
           CI: "true"
   windows:
     runs-on: windows-latest
     timeout-minutes: 20
-    env:
+    env: &windows_env
       CI: "false"
       PLUG_SERVER_ROOT: ${{ github.workspace }}/plug_server_contract
     steps:
       - uses: actions/checkout@v7
-      - name: Checkout plug_server contract
+      - &windows_hub
+        name: Checkout plug_server contract
         uses: actions/checkout@v7
         env:
           GIT_CONFIG_COUNT: "1"
@@ -103,21 +106,42 @@ jobs:
           path: plug_server_contract
           ref: 5229675a25cc617c493d533e8d43a87e73dee715
           fetch-depth: 0
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: |-
-            package-lock.json
-            web/package-lock.json
+      - *setup_node
       - run: npm ci
       - run: npm ci --prefix web --include=dev
-      - run: npm run release:check
+      - run: npm run release:preflight
+      - run: npm run release:build
       - run: npx playwright install --only-shell chromium
       - name: Console browser regressions
         run: npx playwright test --config tests/config/playwright.console.config.ts
       - run: npm audit --include=dev --audit-level=moderate
       - run: npm audit --prefix web --include=dev --audit-level=moderate
+  tests-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services: *test_services
+    env: *test_env
+    steps:
+      - uses: actions/checkout@v7
+      - *linux_hub
+      - *setup_node
+      - run: npm ci
+      - run: npm ci --prefix web --include=dev
+      - run: npm run compiler:check
+      - run: npm run db:migrate:legacy
+      - run: npm test
+  tests-windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env: *windows_env
+    steps:
+      - uses: actions/checkout@v7
+      - *windows_hub
+      - *setup_node
+      - run: npm ci
+      - run: npm ci --prefix web --include=dev
+      - run: npm run compiler:check
+      - run: npm test
   native-musl:
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     timeout-minutes: 30
@@ -137,7 +161,7 @@ jobs:
           POSTGRES_DB: se7e_native_ci
         ports:
           - 5432:5432
-        options: --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 25
     steps:
       - uses: actions/checkout@v7
       - name: Confirm native architecture
@@ -262,6 +286,8 @@ jobs:
       - documentation
       - verify
       - windows
+      - tests-linux
+      - tests-windows
       - native-musl
       - persona-v2-candidate
       - persona-v2-test-server
@@ -334,46 +360,14 @@ jobs:
   persistence:
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    services:
-      postgres:
-        image: pgvector/pgvector:pg16
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: se7e_mcp_ci
-        ports:
-          - 5432:5432
-        options: --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
-      redis:
-        image: redis:7-alpine
-        ports:
-          - 6379:6379
-        options: --health-cmd "redis-cli ping" --health-interval 10s --health-timeout 5s --health-retries 5
-    env:
-      REDIS_URL: redis://localhost:6379
-      DATABASE_URL: postgres://postgres:postgres@localhost:5432/se7e_mcp_ci
-      MCP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
-      PLUG_SERVER_BASE_URL: http://plug-server.test
-      GIT_SHA: ${{ github.sha }}
-      PLUG_SERVER_ROOT: ${{ github.workspace }}/plug_server_contract
+    services: *test_services
+    env: *test_env
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - name: Checkout plug_server contract
-        uses: actions/checkout@v7
-        with:
-          repository: cesar-carlos/plug_server
-          path: plug_server_contract
-          ref: 5229675a25cc617c493d533e8d43a87e73dee715
-          fetch-depth: 0
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: |-
-            package-lock.json
-            web/package-lock.json
+      - *linux_hub
+      - *setup_node
       - run: npm ci
       - run: npm ci --prefix web --include=dev
       - run: npm run compiler:check
@@ -430,48 +424,18 @@ jobs:
       matrix:
         include:
           - suite: browser
-            shard: 1/2
+            shard: 1/3
           - suite: browser-v2
-            shard: 2/2
+            shard: 2/3
+          - suite: browser-oauth
+            shard: 3/3
     timeout-minutes: 25
-    services:
-      postgres:
-        image: pgvector/pgvector:pg16
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: se7e_mcp_ci
-        ports:
-          - 5432:5432
-        options: --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
-      redis:
-        image: redis:7-alpine
-        ports:
-          - 6379:6379
-        options: --health-cmd "redis-cli ping" --health-interval 10s --health-timeout 5s --health-retries 5
-    env:
-      REDIS_URL: redis://localhost:6379
-      DATABASE_URL: postgres://postgres:postgres@localhost:5432/se7e_mcp_ci
-      MCP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
-      PLUG_SERVER_BASE_URL: http://plug-server.test
-      GIT_SHA: ${{ github.sha }}
-      PLUG_SERVER_ROOT: ${{ github.workspace }}/plug_server_contract
+    services: *test_services
+    env: *test_env
     steps:
       - uses: actions/checkout@v7
-      - name: Checkout plug_server contract
-        uses: actions/checkout@v7
-        with:
-          repository: cesar-carlos/plug_server
-          path: plug_server_contract
-          ref: 5229675a25cc617c493d533e8d43a87e73dee715
-          fetch-depth: 0
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: |-
-            package-lock.json
-            web/package-lock.json
+      - *linux_hub
+      - *setup_node
       - run: npm ci
       - run: npm ci --prefix web --include=dev
       - run: npm run compiler:check
@@ -493,7 +457,7 @@ jobs:
           NODE_ENV: test
           PERSONA_V2_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/se7e_persona_v2_test
       - name: OAuth HTTPS browser and ephemeral PostgreSQL
-        if: matrix.suite == 'browser-v2'
+        if: matrix.suite == 'browser-oauth'
         run: npm run test:chatgpt:browser
         env:
           NODE_ENV: test

@@ -4552,6 +4552,8 @@ test("nome do rascunho não substitui nome publicado e token pode ser revogado",
   await issue.getByLabel("Nome do consumidor", { exact: true }).fill("Consumidor revogável");
   await issue.getByLabel("Pedidos a · revisão 1", { exact: true }).check();
   await issue.getByRole("button", { name: "Emitir token restrito" }).click();
+  // A emissão concluída seleciona a aba de cópia antes da volta à lista.
+  await expect(page.getByRole("tabpanel", { name: "Copiar e usar token" })).toBeVisible();
   await page.getByRole("tab", { name: "Tokens cadastrados", exact: true }).click();
   await expect(page.getByRole("button", { name: "Editar Consumidor revogável" })).toBeVisible();
   await page.getByRole("button", { name: "Editar Consumidor revogável" }).click();

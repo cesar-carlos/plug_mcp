@@ -233,21 +233,29 @@ podem impedir o trap; resíduos nesses casos exigem inspeção explícita, sem v
 automática de diretórios de outras tentativas. Para ativar essa proteção, atualizar
 a cópia instalada do receptor pelo procedimento acima; push não a substitui.
 
-O CI exige `verify` (release e runtime), `persistence` (contrato do hub,
-migrations, isolamento PostgreSQL e cache Redis) e dois jobs de navegador.
-`browser` executa o console e a primeira metade da integração v2. `browser-v2`
-executa a UI, a segunda metade e OAuth. Cada job tem build e serviços descartáveis
-próprios. O Playwright distribui os casos do mesmo arquivo com `--fully-parallel`
-e `--shard`, mantendo `--workers=1` em cada fixture. O deploy exige as duas
-partes. Windows e documentação continuam obrigatórios. O cache npm da documentação
+O CI distribui `release:check` entre jobs obrigatórios em cada sistema.
+`verify` e `windows` executam `release:preflight` e `release:build`, incluindo os
+testes web, seguidos pelo smoke de runtime no Linux ou console no Windows.
+`tests-linux` e `tests-windows` executam `npm test` integralmente em paralelo,
+com o mesmo Hub fixado e dependências por sistema. Os dois jobs Linux que
+precisam do legado migram suas próprias bases descartáveis. `persistence`
+mantém contrato do Hub, migrações, isolamento PostgreSQL e cache Redis.
+
+O Playwright distribui a integração v2 em três partes com `--fully-parallel`
+e `--shard`, mantendo `--workers=1` por fixture, build e serviços próprios.
+`browser` também executa o console, `browser-v2` a UI e `browser-oauth` o OAuth.
+O deploy exige todas as partes e a documentação. O cache npm da documentação
 usa apenas o lockfile da raiz, preservando o cache dos jobs que instalam o console.
 
 Cada arquitetura usa um runner Linux nativo, conferido antes do build.
 Uma atualização de PR cancela a rodada anterior daquele PR. Pushes da main
 mantêm execuções independentes. O deploy continua serializado. A leitura do
-histórico consulta até cinco execuções simultaneamente por lote e percorre
-todas as páginas, inclusive reexecuções antigas. Falha de leitura ou lista
-incompleta de jobs interrompe a decisão de publicação.
+histórico percorre todas as páginas e consulta os jobs em lotes de até cinco.
+Após confirmar um envio, dispensa os detalhes de primeiras tentativas concluídas
+com datas coerentes e última atualização mais de cinco minutos antes desse envio.
+Reexecuções, datas incertas e possíveis empates exigem consulta. Somente a etapa
+de envio comprova a publicação. Falha de leitura ou lista incompleta de jobs
+interrompe a decisão. O log registra o total de consultas em `historyReads`.
 
 Builds Docker não aguardam documentação, mas o envio aguarda todos os gates.
 Buildx reutiliza camadas por alvo/arquitetura; somente push da main grava cache.
@@ -278,7 +286,10 @@ não detecta mudanças manuais no host; a conferência remota permanece obrigat�
 Após commit/push explicitamente solicitados, o CI executa os jobs exigidos.
 O workflow de deploy verifica origem do mesmo repositório, push/main, revisão,
 rodada concluída com sucesso e cada job obrigatório; artefato ausente, duplicado,
-expirado ou inconsistente recusa o envio. O arquivo original é transmitido pela
+expirado ou inconsistente recusa o envio. Antes do `docker load`, o verificador
+do test-server confere o contrato e chama `tested-image.mjs verify` para validar
+hash e tamanho. Após a carga, `verify-loaded` reconfere o arquivo e a identidade
+da imagem antes do SSH. O arquivo original é transmitido pela
 chave autorizada com revisão, ID da imagem e hash. O receptor confere o hash e
 identidade do runtime antes de qualquer parada/migração.
 

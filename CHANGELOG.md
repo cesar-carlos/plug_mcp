@@ -11,6 +11,11 @@ Itens novos entram em **Unreleased**. Só promove para uma versão quando houver
 
 ## [Unreleased]
 
+### Tempo de CI e deploy
+
+- A suíte principal roda em paralelo às verificações e aos builds no Linux e no Windows. O Playwright divide a integração em três grupos isolados. Todos são obrigatórios para publicar.
+- O deploy reduz consultas a execuções antigas e evita uma leitura redundante da imagem. Mantém a verificação antes e depois da carga, o envio único e a troca de tráfego por prontidão.
+
 ### Conexão do deploy
 
 - O GitHub Actions recupera falhas transitórias da porta 22 no mesmo executor antes de solicitar outro. Registra o motivo e o tempo de conexão, preservando a autenticação e o envio único da imagem.

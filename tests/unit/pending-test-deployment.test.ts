@@ -125,6 +125,58 @@ it("limita a cinco leituras e aguarda a publicação mais recente mesmo fora de 
   expect(peak).toBe(5);
   expect(active).toBe(0);
 });
+it("poupa leituras antigas sem perder reexecuções, empates ou datas incertas em outras páginas", async () => {
+  const lookups: number[] = [];
+  const first = {
+    ...run,
+    run_attempt: 1,
+    created_at: "2026-10-01T00:00:00Z",
+    updated_at: "2026-10-01T00:02:00Z",
+  };
+  const newer = "d".repeat(40);
+  const result = await findPublishedRevision(
+    (path) => {
+      if (path.endsWith("&page=1"))
+        return {
+          workflow_runs: Array.from({ length: 100 }, (_, i) => ({
+            ...first,
+            id: i + 1,
+            ...(i === 0 ? { updated_at: "2026-10-28T12:01:00Z" } : {}),
+          })),
+        };
+      if (path.endsWith("&page=2"))
+        return {
+          workflow_runs: [
+            { ...first, id: 101, run_attempt: 2 },
+            { ...first, id: 102, updated_at: "2026-10-28T12:00:00Z" },
+            { ...first, id: 103, updated_at: "invalid" },
+            { ...first, id: 104, updated_at: "2026-10-29T15:01:00Z" },
+            { ...first, id: 105, updated_at: "2026-09-29T12:00:00Z" },
+          ],
+        };
+      const id = Number(path.split("/runs/")[1]!.split("/")[0]);
+      lookups.push(id);
+      if (id === 101)
+        return {
+          total_count: 1,
+          jobs: [
+            {
+              ...job,
+              name: `publish retry / ${newer}`,
+              steps: [{ ...job.steps[0], completed_at: "2026-10-29T12:00:00Z" }],
+            },
+          ],
+        };
+      return id === 1
+        ? { total_count: 1, jobs: [job] }
+        : { total_count: 1, jobs: [{ ...job, steps: [] }] };
+    },
+    repo,
+    999,
+  );
+  expect(result).toBe(newer);
+  expect(lookups).toEqual([1, 2, 3, 4, 5, 101, 102, 103, 104, 105]);
+});
 it("falha de API ou resposta incompleta não equivale a ausência de alterações", async () => {
   await expect(
     findPublishedRevision(

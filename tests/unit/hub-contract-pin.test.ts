@@ -52,8 +52,10 @@ describe("contrato coordenado do hub", () => {
     }
   });
   it.each([
-    ["verify", "npm run release:check"],
-    ["windows", "npm run release:check"],
+    ["verify", "npm run release:preflight"],
+    ["windows", "npm run release:preflight"],
+    ["tests-linux", "npm test"],
+    ["tests-windows", "npm test"],
     ["persistence", "npm run training:check"],
     ["browser", "npm ci"],
   ] as const)("fornece o checkout upstream exato antes do gate no job %s", (jobName, command) => {

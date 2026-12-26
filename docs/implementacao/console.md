@@ -65,7 +65,7 @@ salvo vale apenas na sessão que o escolheu, sem classificação persistida.
   servidor estático local sem banco. `test:persona-v2:browser` executa essa suíte
   e a integrada sobre um único build. A integrada mantém um worker porque
   compartilha a fixture PostgreSQL; não substituir gates por checks sintéticos.
-  No CI, exigir as duas partes da integração (`browser` e `browser-v2`),
+  No CI, exigir as três partes da integração (`browser`, `browser-v2` e `browser-oauth`),
   com serviços independentes e um worker por parte. Preservar as verificações
   nativas em amd64 e arm64 e a validação da imagem exata antes do envio.
 

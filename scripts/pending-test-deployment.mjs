@@ -48,6 +48,17 @@ export function publishedRevision(run, jobs, repository) {
   return publication(run, jobs, repository)?.revision ?? null;
 }
 
+// Only a completed first attempt can be ruled out by its last update. Always
+// inspect reruns, uncertain metadata and times near the receipt (clock skew).
+function predatesReceipt(run, latest) {
+  if (!latest || run.run_attempt !== 1 || run.status !== "completed") return false;
+  const utc = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/;
+  if (!utc.test(run.created_at) || !utc.test(run.updated_at)) return false;
+  const created = Date.parse(run.created_at);
+  const updated = Date.parse(run.updated_at);
+  return created <= updated && updated + 5 * 60_000 < latest.completed;
+}
+
 export async function findPublishedRevision(api, repository, currentRunId) {
   // A rerun of an older workflow can finish last: compare actual publication times.
   let latest = null;
@@ -60,12 +71,14 @@ export async function findPublishedRevision(api, repository, currentRunId) {
     const runs = result.workflow_runs.filter((run) => String(run.id) !== String(currentRunId));
     const batchSize = 5;
     for (let offset = 0; offset < runs.length; offset += batchSize) {
-      const batch = runs.slice(offset, offset + batchSize);
+      const batch = runs.slice(offset, offset + batchSize).filter((run) => {
+        if (!Number.isSafeInteger(run.id) || run.id <= 0) throw new Error("Invalid run ID.");
+        return !predatesReceipt(run, latest);
+      });
       const responses = await Promise.all(
-        batch.map(async (run) => {
-          if (!Number.isSafeInteger(run.id) || run.id <= 0) throw new Error("Invalid run ID.");
-          return api(`repos/${repository}/actions/runs/${run.id}/jobs?filter=latest&per_page=100`);
-        }),
+        batch.map((run) =>
+          api(`repos/${repository}/actions/runs/${run.id}/jobs?filter=latest&per_page=100`),
+        ),
       );
       for (const [index, response] of responses.entries()) {
         if (!Array.isArray(response.jobs) || response.total_count !== response.jobs.length)
@@ -118,8 +131,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         ...options,
       });
     const gh = promisify(execFile);
+    let historyReads = 0;
     const baseline = await findPublishedRevision(
       async (path) => {
+        historyReads++;
         const { stdout } = await gh("gh", ["api", path], {
           encoding: "utf8",
           timeout: 60000,
@@ -148,7 +163,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       process.env.GITHUB_OUTPUT,
       `publish=${publish}\nbaseline=${baseline ?? "none"}\n`,
     );
-    console.log(JSON.stringify({ revision, baseline, publish }));
+    console.log(JSON.stringify({ revision, baseline, publish, historyReads }));
   } catch (error) {
     console.error(`Pending deployment check failed: ${error.message}`);
     process.exitCode = 1;

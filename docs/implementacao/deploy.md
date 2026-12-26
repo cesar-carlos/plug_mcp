@@ -33,12 +33,21 @@ ambas as validações continuam obrigatórias antes de autorizar/enviar SQL.
 
 ## Build e dependências da CI
 
-CI separa release, persistência/cache e navegador/OAuth em jobs obrigatórios com
-serviços isolados. Builds Docker podem começar em paralelo à documentação, mas
-publicação exige todos os gates. Browser reutiliza um build do mesmo checkout;
+No Linux e no Windows, `tests-linux` e `tests-windows` executam `npm test`
+em paralelo a `verify` e `windows`, que executam `release:preflight` e
+`release:build`. O comando local `release:check` continua com as três etapas.
+Cada job Linux com banco usa serviços próprios e aguarda a prontidão.
+As três partes do navegador, persistência/cache e os builds Docker também
+são obrigatórios. Ao mudar a matriz, sincronizar `publish-image.needs` e
+`contracts/persona-v2-test-deploy.json`. Browser reutiliza um build do mesmo checkout;
 não reconstruir assets durante a suíte nem paralelizar a fixture compartilhada.
 Cache Docker é segregado por alvo/arquitetura, gravado apenas por push/main;
 cache não substitui smoke tests, SHA, origem ou comprovante da imagem.
+
+No deploy, `historyReads` conta chamadas ao histórico. Percorrer todas as páginas.
+Só dispensar os detalhes de primeiras tentativas comprovadamente anteriores
+ao último envio. Conferir arquivo e contrato antes de carregar a imagem, depois
+validar a identidade carregada antes de autenticar o SSH.
 
 DNS dos mirrors Ubuntu no CI é conferido como usuário `_apt`. Recuperação por
 resolvedor alternativo só pode ocorrer no runner Linux descartável hospedado

@@ -4,12 +4,14 @@ import { expect, it } from "vitest";
 
 interface Step {
   "working-directory"?: string;
+  "continue-on-error"?: boolean;
   run?: string;
   uses?: string;
   if?: string;
   with?: Record<string, unknown>;
 }
 interface Job {
+  env?: Record<string, string>;
   name?: string;
   "runs-on"?: string;
   strategy?: { matrix: { include?: unknown[]; arch?: string[] } };
@@ -37,7 +39,7 @@ it("keeps independent Linux suites mandatory for publication with isolated servi
   }
   expect(runs("verify")).toEqual(
     expect.arrayContaining([
-      "npm run release:check",
+      "npm run release:preflight",
       "npm run db:migrate:legacy",
       "npm run runtime:check",
     ]),
@@ -57,7 +59,7 @@ it("keeps independent Linux suites mandatory for publication with isolated servi
     ]),
   );
   expect(runs("verify").indexOf("npm run db:migrate:legacy")).toBeLessThan(
-    runs("verify").indexOf("npm run release:check"),
+    runs("verify").indexOf("npm run release:preflight"),
   );
 });
 
@@ -100,18 +102,66 @@ it("audits the isolated Hub install before checking the unchanged contract", () 
   );
 });
 
-it("requires both isolated shards and schedules each auxiliary browser suite exactly once", () => {
+it.each([
+  ["verify", "tests-linux"],
+  ["windows", "tests-windows"],
+] as const)("preserves the full release gate across %s and %s", (build, tests) => {
+  const original = workflow.jobs[build]!;
+  const parallel = workflow.jobs[tests]!;
+  expect(parallel.needs).toBeUndefined();
+  expect(parallel.if).toBeUndefined();
+  expect(parallel["runs-on"]).toBe(original["runs-on"]);
+  expect(parallel.services).toEqual(original.services);
+  expect(parallel.env).toEqual(original.env);
+  expect(parallel.steps.slice(0, 5)).toEqual(original.steps.slice(0, 5));
+  expect(workflow.jobs["publish-image"]!.needs).toContain(tests);
+  expect(contract.requiredJobs).toContain(tests);
+  const scripts = JSON.parse(readFileSync("package.json", "utf8")).scripts;
+  expect(scripts["release:check"]).toBe(
+    "npm run release:preflight && npm test && npm run release:build",
+  );
+  expect(scripts["release:preflight"]).toBe(
+    "npm run node:check && npm run compiler:check && npm run docs:check && npm run training:check && npm run management:check && npm run lint && npm run format:check && npm run typecheck",
+  );
+  expect(scripts["release:build"]).toBe("npm run build && npm run web:check");
+  expect(runs(tests)).toEqual([
+    "npm ci",
+    "npm ci --prefix web --include=dev",
+    "npm run compiler:check",
+    ...(tests === "tests-linux" ? ["npm run db:migrate:legacy"] : []),
+    "npm test",
+  ]);
+  expect(runs(build)).not.toContain("npm test");
+  const commands = runs(build);
+  const compile = commands.indexOf("npm run release:build");
+  expect(compile).toBeGreaterThan(commands.indexOf("npm run release:preflight"));
+  expect(
+    commands.indexOf(
+      build === "windows"
+        ? "npx playwright test --config tests/config/playwright.console.config.ts"
+        : "npm run runtime:check",
+    ),
+  ).toBeGreaterThan(compile);
+  for (const job of [original, parallel])
+    for (const step of job.steps) {
+      expect(step.if).toBeUndefined();
+      expect(step["continue-on-error"]).not.toBe(true);
+    }
+});
+it("requires three isolated shards and schedules each auxiliary browser suite exactly once", () => {
   const browser = workflow.jobs.browser!;
   expect(browser.name).toBe("${{ matrix.suite }}");
   expect(browser.strategy?.matrix.include).toEqual([
-    { suite: "browser", shard: "1/2" },
-    { suite: "browser-v2", shard: "2/2" },
+    { suite: "browser", shard: "1/3" },
+    { suite: "browser-v2", shard: "2/3" },
+    { suite: "browser-oauth", shard: "3/3" },
   ]);
   expect(contract.requiredJobs).toContain("browser-v2");
+  expect(contract.requiredJobs).toContain("browser-oauth");
   for (const [command, suite] of [
     ["tests/config/playwright.console.config.ts", "browser"],
     ["tests/config/playwright.persona-ui.config.ts", "browser-v2"],
-    ["test:chatgpt:browser", "browser-v2"],
+    ["test:chatgpt:browser", "browser-oauth"],
     ["tests/config/playwright.persona-v2.config.ts", undefined],
   ] as const) {
     const matches = browser.steps.filter((step) => step.run?.includes(command));
@@ -151,7 +201,7 @@ it("runs browser suites against one build per job without parallelizing the shar
     expect(commands.indexOf(command)).toBeGreaterThan(build);
   expect(commands).toContain("npx tsx scripts/prepare-ci-browser-dns.ts");
   expect(commands).toContain("npx playwright install --with-deps --only-shell chromium");
-  expect(runs("windows")).toContain("npm run release:check");
+  expect(runs("windows")).toContain("npm run release:preflight");
   expect(runs("windows")).toContain(
     "npx playwright test --config tests/config/playwright.console.config.ts",
   );

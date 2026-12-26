@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   existsSync,
   mkdtempSync,
@@ -196,6 +197,49 @@ it("uma queda durante o envio não reconecta nem repete o comando", () => {
   expect(result.calls.split("\n")).toHaveLength(1);
   expect(result.calls).toContain("ProxyCommand=false");
   expect(result.calls).toContain("deploy-test revision mock-id mock-hash");
+});
+it("confere o arquivo antes do Docker e a imagem carregada antes do SSH", () => {
+  const connect = publish.steps.findIndex((s) => s.id === "connect");
+  const verification = publish.steps[connect - 1]!.run!;
+  expect(
+    verification
+      .split("\n")
+      .filter((line) => /^(node|docker) /.test(line.trim()))
+      .map((line) => line.trim()),
+  ).toEqual([
+    'node scripts/check-persona-test-deploy.mjs verify "$RUNNER_TEMP/tested-image" "$SHA"',
+    'docker load --input "$RUNNER_TEMP/tested-image/image.tar"',
+    'node scripts/tested-image.mjs verify-loaded "$RUNNER_TEMP/tested-image" se7e-test-server',
+  ]);
+  const dir = mkdtempSync(join(tmpdir(), "mcp-archive-"));
+  const revision = "a".repeat(40);
+  const archive = join(dir, "image.tar");
+  const check = () =>
+    spawnSync(
+      process.execPath,
+      ["scripts/check-persona-test-deploy.mjs", "verify", dir, revision],
+      { env: { ...process.env, GITHUB_OUTPUT: join(dir, "output") } },
+    ).status;
+  try {
+    writeFileSync(archive, "good");
+    writeFileSync(
+      join(dir, "image-proof.json"),
+      JSON.stringify({
+        schemaVersion: 1,
+        revision,
+        runtime: "persona-v2-test-server",
+        platform: "linux/amd64",
+        imageId: "sha256:" + "b".repeat(64),
+        archiveBytes: 4,
+        archiveSha256: createHash("sha256").update("good").digest("hex"),
+      }),
+    );
+    expect(check()).toBe(0);
+    writeFileSync(archive, "evil");
+    expect(check()).toBe(1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 it("encadeia apenas falhas anteriores ao envio e revalida a origem em cada runner", () => {
   expect(retry.needs).toBe("publish");
