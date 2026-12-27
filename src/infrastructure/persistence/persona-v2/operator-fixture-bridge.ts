@@ -34,6 +34,11 @@ const resultSchema = z.object({
     .array(
       z.object({
         name: z.string(),
+        ordinal: z.int().positive().optional(),
+        nativeType: z.string().min(1).optional(),
+        size: z.int().nonnegative().optional(),
+        precision: z.int().nonnegative().optional(),
+        scale: z.int().nonnegative().optional(),
         typeSystem: z.string().optional(),
         odbcType: z.number().optional(),
         type: z.string().optional(),

@@ -11,6 +11,11 @@ Itens novos entram em **Unreleased**. Só promove para uma versão quando houver
 
 ## [Unreleased]
 
+### Consultas pelo Hub
+
+- O adaptador reconhece as extensões independentes de descrição sem execução e leitura protegida. Ambas dependem de negociação explícita e ficam desativadas nas ferramentas atuais.
+- Os metadados de coluna preservam ordinal, tipo nativo, tamanho, precisão e escala quando fornecidos. Indicações binárias no tipo nativo também protegem a entrega de dados.
+
 ### Tempo de CI e deploy
 
 - A suíte principal roda em paralelo às verificações e aos builds no Linux e no Windows. O Playwright divide a integração em três grupos isolados. Todos são obrigatórios para publicar.

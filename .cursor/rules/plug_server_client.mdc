@@ -105,6 +105,13 @@ conexão direta ao ERP. Contrato: docs/persona-v2/attachments.md.
 `sql.describeSource` exige descoberta v1 negociada e prova nativa compatível.
 Não usar cache/policy/gerenciador de usuário legado.
 
+`sql.describeQuery` e `sql.execute.options.read_only` são internos e optativos.
+Exigir respectivamente `sqlDescribeQuery:1` e `sqlReadOnly:1`, banco explícito,
+client_token, RPC individual correlacionada e provas da fonte. Sem downgrade,
+lote ou replay. Não substituir `validar_consulta`. Preservar metadados opcionais
+sem inferência e conferir também native_type na proteção de binários.
+Ver [extensões internas](../../docs/persona-v2/source-queries.md#extensões-internas-de-consulta).
+
 `sql.describeSchema` exige `sourceSchema` v1 e identidade esperada. Inspeção
 usa somente metadados fixos; cobertura insuficiente e status desconhecido de
 constraints não habilitam dependências. SELECT com `expectedStructure` confere

@@ -1392,3 +1392,54 @@ it.each([0, 29, 30, 31, 60, 61])(
     expect(new Set(f.execute.mock.calls.map((c) => c[0])).size).toBe(1);
   },
 );
+it("não permite que o consumidor ative extensões internas de consulta", async () => {
+  const { sourceQuerySchema } = await import("../../../src/application/persona-v2/source-query.js");
+  for (const options of [{ readOnly: true }, { read_only: true }, { describeQuery: true }])
+    expect(sourceQuerySchema.safeParse({ params: {}, options }).success).toBe(false);
+});
+it("descrição interna preserva credencial, identidade e autorização na entrega", async () => {
+  const f = hubFixture();
+  const lease = await f.gateway.authorize(trainingSource, [{ name: "orders", type: "table" }]);
+  const describe = vi
+    .fn<NonNullable<PlugServerGatewayPort["describeQuery"]>>()
+    .mockResolvedValue({ contractVersion: 1, columnsMetadata: [{ name: "id", ordinal: 1 }] });
+  f.hub.describeQuery = describe;
+  const sql = "SELECT id FROM orders";
+  await expect(lease.describeQuery!(sql)).rejects.toMatchObject({ code: "CAPABILITY_UNAVAILABLE" });
+  expect(describe).not.toHaveBeenCalled();
+  const access = await f.hub.getAgentAccessStatus("jwt-b", trainingSource.agentId);
+  vi.mocked(f.hub.getAgentAccessStatus).mockResolvedValue({ ...access, sqlDescribeQuery: 1 });
+  await expect(lease.describeQuery!(sql)).resolves.toMatchObject({
+    columnsMetadata: [{ name: "id", ordinal: 1 }],
+  });
+  expect(describe).toHaveBeenCalledWith(
+    expect.objectContaining({
+      agentId: trainingSource.agentId,
+      database: trainingSource.database,
+      clientToken: "source-secret",
+      sql,
+      expectedSource: {
+        version: 1,
+        dialect: trainingSource.dialect,
+        identityHash: trainingSource.identityHash,
+      },
+    }),
+  );
+  describe.mockImplementationOnce(async () => {
+    f.rotate();
+    return { contractVersion: 1, columnsMetadata: [{ name: "id", ordinal: 1 }] };
+  });
+  await expect(lease.describeQuery!(sql)).rejects.toMatchObject({ code: "STALE_AUTHORIZATION" });
+  expect(f.hub.executeSql).not.toHaveBeenCalled();
+});
+it("não entrega leitura protegida se a extensão for perdida durante a execução", async () => {
+  const f = hubFixture();
+  const lease = await f.gateway.authorize(trainingSource, [{ name: "orders", type: "table" }]);
+  const execute = () => lease.execute("SELECT id FROM orders", {}, { readOnly: true });
+  await expect(execute()).rejects.toMatchObject({ code: "CAPABILITY_UNAVAILABLE" });
+  expect(f.hub.executeSql).not.toHaveBeenCalled();
+  const access = await f.hub.getAgentAccessStatus("jwt-b", trainingSource.agentId);
+  vi.mocked(f.hub.getAgentAccessStatus).mockResolvedValueOnce({ ...access, sqlReadOnly: 1 });
+  await expect(execute()).rejects.toMatchObject({ code: "CAPABILITY_UNAVAILABLE" });
+  expect(f.hub.executeSql).toHaveBeenCalledOnce();
+});

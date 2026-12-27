@@ -16,6 +16,8 @@ import { sourceSchemaResultSchema } from "../../domain/persona-v2/source-schema.
 import { sourceIdentityMatches } from "../../domain/persona-v2/source-discovery.js";
 import { policyAllowsRead } from "./full-policy.js";
 
+type QueryExtension = "sqlReadOnly" | "sqlDescribeQuery";
+
 const identityMismatch = (error: unknown): boolean =>
   error instanceof DomainError &&
   !!error.details &&
@@ -54,7 +56,7 @@ export class PersonaSourceQuery implements SourceQueryGatewayPort {
     }
     const clientToken = this.crypto.decrypt(credential.clientTokenEnc);
     const accessToken = await this.sessions.getAccessToken(source);
-    const checkAuthority = async (): Promise<string> => {
+    const checkAuthority = async (extension?: QueryExtension): Promise<string> => {
       const current = await this.credentials.find(source.personaId, source.credentialId);
       if (current?.version !== credential.version) {
         throw new PersonaV2Error("STALE_AUTHORIZATION", "Credencial da fonte alterada.");
@@ -70,6 +72,11 @@ export class PersonaSourceQuery implements SourceQueryGatewayPort {
         throw new PersonaV2Error(
           "CAPABILITY_UNAVAILABLE",
           "Agente sem confirmação da identidade na conexão executora.",
+        );
+      if (extension && (access[extension] !== 1 || access.isHubConnected !== true))
+        throw new PersonaV2Error(
+          "CAPABILITY_UNAVAILABLE",
+          "Extensão SQL indisponível nesta fonte.",
         );
       if (fences?.requireSchema && access.sourceSchema !== 1)
         throw new PersonaV2Error("CAPABILITY_UNAVAILABLE", "Agente sem sourceSchema v1 vigente.");
@@ -93,7 +100,7 @@ export class PersonaSourceQuery implements SourceQueryGatewayPort {
       if (
         full.revoked ||
         (full.database !== null && full.database !== source.database) ||
-        (fences?.requireDatabase && full.database !== source.database)
+        ((fences?.requireDatabase || extension) && full.database !== source.database)
       ) {
         throw new PersonaV2Error("AUTHORIZATION_DENIED", "Policy revogada ou banco incompatível.", {
           source: "client_token_rpc",
@@ -117,10 +124,11 @@ export class PersonaSourceQuery implements SourceQueryGatewayPort {
       await verifySourceIdentity(this.hub, this.credentials, source, { accessToken, clientToken });
       return this.crypto.sha256Hex(canonicalJson(policy));
     };
-    const check = () => this.sessions.observe(accessToken, checkAuthority);
+    const check = (extension?: QueryExtension) =>
+      this.sessions.observe(accessToken, () => checkAuthority(extension));
     const fingerprint = await check();
-    const revalidate = async (): Promise<void> => {
-      if ((await check()) !== fingerprint) {
+    const revalidate = async (extension?: QueryExtension): Promise<void> => {
+      if ((await check(extension)) !== fingerprint) {
         throw new PersonaV2Error("STALE_AUTHORIZATION", "Policy mudou durante a consulta.", {
           source: "client_token_rpc",
           hint: "Renove o contexto após revisão da autorização; resultado anterior não pode ser entregue.",
@@ -159,7 +167,36 @@ export class PersonaSourceQuery implements SourceQueryGatewayPort {
           throw error;
         }
       },
-      revalidate,
+      revalidate: () => revalidate(),
+      describeQuery: async (sql, params, expectedStructure) => {
+        const describe = this.hub.describeQuery?.bind(this.hub);
+        if (!describe)
+          throw new PersonaV2Error("CAPABILITY_UNAVAILABLE", "Descrição de consulta indisponível.");
+        await revalidate("sqlDescribeQuery");
+        try {
+          const result = await this.sessions.observe(accessToken, () =>
+            describe({
+              accessToken,
+              clientToken,
+              agentId: source.agentId,
+              database: source.database,
+              expectedSource: expectedSourceFor(source),
+              expectedStructure,
+              sql,
+              params,
+            }),
+          );
+          await revalidate("sqlDescribeQuery");
+          return result;
+        } catch (error) {
+          if (!identityMismatch(error)) throw error;
+          await this.credentials.invalidateIdentity?.(source);
+          throw new PersonaV2Error(
+            "STALE_AUTHORIZATION",
+            "Identidade divergente durante a descrição da consulta.",
+          );
+        }
+      },
       inspectSchema: async (inspection) => {
         if (!this.hub.describeSchema)
           throw new PersonaV2Error(
@@ -200,7 +237,9 @@ export class PersonaSourceQuery implements SourceQueryGatewayPort {
         return result;
       },
       execute: async (sql, params, options, expectedStructure, bindCancellation) => {
-        await revalidate();
+        options = { ...options };
+        const extension = options.readOnly ? "sqlReadOnly" : undefined;
+        await revalidate(extension);
         const requestId = randomUUID();
         const release = bindCancellation?.(async (check) => {
           if (!this.hub.cancelSql)
@@ -223,7 +262,7 @@ export class PersonaSourceQuery implements SourceQueryGatewayPort {
           });
         });
         try {
-          return await this.sessions.observe(accessToken, () =>
+          const result = await this.sessions.observe(accessToken, () =>
             this.hub.executeSql({
               ...(bindCancellation ? { queryRequestId: requestId } : {}),
               accessToken,
@@ -238,6 +277,8 @@ export class PersonaSourceQuery implements SourceQueryGatewayPort {
               options,
             }),
           );
+          if (extension) await revalidate(extension);
+          return result;
         } catch (error) {
           if (identityMismatch(error)) {
             await this.credentials.invalidateIdentity?.(source);

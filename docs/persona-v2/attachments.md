@@ -101,6 +101,9 @@ Filtros e recortes são validados normalmente; adapte apenas dentro do pacote.
 
 O wire existente do agente normaliza bytes como base64. O adapter preserva
 `odbc_type` inteiro como `odbcType` e `type_system` como `typeSystem`.
+Preserva também `native_type` como `nativeType` quando informado. Uma indicação
+binária nesse campo bloqueia a entrega comum mesmo se o tipo legado divergir.
+Para criação do anexo, os tipos declarados e o código devem ser compatíveis.
 O agente identifica seus discriminantes com `type_system:"odbc_fast"`: somente
 o valor 7 comprova bytes nesse namespace. Ele não é o código ODBC nativo 7,
 que representa número real. Namespace ausente ou `"odbc"` admite SQL_BINARY

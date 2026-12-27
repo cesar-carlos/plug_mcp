@@ -12,6 +12,8 @@
 - Campos pessoais ou sensíveis exigem `uses` e `usePurpose` publicados, capacidade e concessão por campo e finalidade no token e no consentimento. Se faltar uma concessão, bloqueie a publicação inteira, inclusive contexto, busca e grafo.
 - Campos livres sem `uses` preservam consultas anteriores, sem autorizar exportação. DML só admite campos livres. Recuse campos secretos, inferidos ou sem linhagem comprovada. Alias e combinações não ampliam usos.
 
+Para mexer no transporte de [descrição e leitura protegida](../persona-v2/source-queries.md#extensões-internas-de-consulta), consulte [autorização da fonte](../../src/infrastructure/plug-server/persona-source-query.ts), [schemas](../../src/infrastructure/plug-server/query-extensions.ts), [adaptador](../../src/infrastructure/plug-server/plug-server-rest.adapter.ts) e [regressões](../../tests/unit/plug-server-query-extensions.test.ts). As extensões são internas e opcionais. Preserve o envelope vazio de `validar_consulta`.
+
 Em `consultar_dados`, informe em `skillIds` somente as skills necessárias ao SELECT. Se uma skill publicada cobre a pergunta, use apenas seu ID. A combinação compara todas as colunas compartilhadas dos pacotes. Usos equivalentes em ordens diferentes são compatíveis; divergência real de classificação, usos ou finalidade exige revisão antes de combinar.
 
 Conflito entre políticas de coluna usa a mesma comparação na prévia administrativa e na execução. Correlacionar o supportId somente a IDs de publicação, revisões, índice da coluna e categorias de divergência.

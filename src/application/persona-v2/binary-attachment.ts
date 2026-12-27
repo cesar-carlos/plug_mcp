@@ -3,9 +3,9 @@ import type { SqlAstSelect } from "../use-cases/shared/sql-ast.js";
 import type { BinaryAttachmentContract } from "../../domain/persona-v2/attachments.js";
 import { PersonaV2Error } from "../../domain/persona-v2/model.js";
 
-const nativeBinary = (metadata: SqlColumnMetadata): boolean =>
+const nativeBinary = (type: string | undefined): boolean =>
   /^(?:bytea|image|blob|binary|varbinary|long\s+binary)(?:\s*\(\s*(?:max|\d+)\s*\))?$/i.test(
-    metadata.type?.trim() ?? "",
+    type?.trim() ?? "",
   );
 
 const binaryTypeCode = (metadata: SqlColumnMetadata): boolean =>
@@ -17,15 +17,16 @@ const binaryTypeCode = (metadata: SqlColumnMetadata): boolean =>
 
 /** Contradictory hints cannot authorize common delivery or prove a binary attachment. */
 export const hasBinaryIndication = (metadata: SqlColumnMetadata): boolean =>
-  nativeBinary(metadata) || binaryTypeCode(metadata);
+  nativeBinary(metadata.type) || nativeBinary(metadata.nativeType) || binaryTypeCode(metadata);
 
 /** ODBC SQL_BINARY/VARBINARY/LONGVARBINARY; never infer a file from string contents. */
 export function isBinaryColumn(metadata: SqlColumnMetadata): boolean {
-  const native = nativeBinary(metadata);
+  const types = [metadata.type, metadata.nativeType].filter((v) => v !== undefined);
+  if (!types.every(nativeBinary)) return false;
   if (metadata.odbcType !== undefined) {
-    return binaryTypeCode(metadata) && (metadata.type === undefined || native);
+    return binaryTypeCode(metadata);
   }
-  return (metadata.typeSystem === undefined || metadata.typeSystem === "odbc") && native;
+  return (metadata.typeSystem === undefined || metadata.typeSystem === "odbc") && types.length > 0;
 }
 export function assertBinaryProjection(
   ast: SqlAstSelect,

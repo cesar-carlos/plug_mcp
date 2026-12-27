@@ -9,6 +9,7 @@ export const PLUG_SERVER_STAGES = [
   "updateClientToken",
   "getPolicy",
   "sql.execute",
+  "sql.describeQuery",
   "sql.describeSchema",
   "sql.describeSource",
   "sql.bulkInsert",

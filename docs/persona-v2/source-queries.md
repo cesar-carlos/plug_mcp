@@ -353,6 +353,39 @@ entre as extremidades conceituais. Adoção compartilhada verifica FKs na tabela
 filha mesmo em navegação reversa `1:N`; prova insuficiente impede a publicação.
 [Direção, unicidade e limites](shared-knowledge.md#relacionamentos-reversos-e-caminhos-executáveis).
 
+### Extensões internas de consulta
+
+O adaptador suporta duas extensões independentes do contrato REST v2 2.5.0 do Hub.
+As duas permanecem desligadas nos fluxos atuais. As ferramentas MCP mantêm as
+entradas existentes, inclusive a validação por envelope vazio. Nenhum modo
+aceita SQL livre do consumidor ou substitui a validação da AST e das concessões.
+
+| Capacidade v1 no detalhe autorizado do agente | Pedido interno individual                                                                | Garantia exigida                                                                          |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `sqlDescribeQuery`                            | `describeQuery` envia `sql.describeQuery` com `contractVersion: 1` e sem `options`       | Descrever sem executar o SELECT. Na v1 do agente, SQL Server sem parâmetros.              |
+| `sqlReadOnly`                                 | `execute` com `options.readOnly: true` envia `sql.execute` com `options.read_only: true` | Transação de leitura verificada pelo agente no PostgreSQL. Resultado único materializado. |
+
+Cada pedido leva ID correlacionado, banco explícito, `client_token` e SQL com
+parâmetros nomeados separados quando fornecidos. A descrição admite parâmetros
+no transporte para evolução do protocolo. Uma recusa do driver encerra o pedido.
+Não interpolar parâmetros, tentar executar para descrever ou reenviar sem a proteção.
+Não combinar com lote, notificação, chave de idempotência, múltiplos resultados
+ou preferência de streaming do banco.
+
+A autorização da fonte confere credencial, vínculo, policy do banco, identidade
+e extensão antes do envio e antes da entrega. Envia `expectedSource` e preserva
+`expectedStructure` quando exigida. O adaptador consulta o detalhe vigente e o
+Hub reconfere a capacidade no despacho. HTTP 409 com `CAPABILITY_UNAVAILABLE`
+indica recusa antes do despacho. Falha de transporte não comprova esse estado.
+
+O resultado de descrição admite somente `contractVersion: 1` e `column_metadata`
+com 1 a 1024 colunas, nomes de 1 a 256 caracteres e ordinais consecutivos
+a partir de 1. `odbc_type` e `type_system` chegam juntos ou ambos ausentes.
+O tipo nativo tem até 256 caracteres. Nulabilidade, tamanho, precisão e escala
+ficam ausentes quando desconhecidos. O adaptador preserva zero e falso.
+Em `sql.execute`, os atributos adicionais são opcionais e os aliases legados
+continuam aceitos quando coerentes. Aplicam-se as [regras de anexos](attachments.md#coluna-binária-publicada).
+
 ## Campos e finalidades
 
 `columns[].uses` no treinamento de consulta delimita cada campo:

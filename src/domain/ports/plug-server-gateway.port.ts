@@ -32,6 +32,8 @@ export interface RequestAgentAccessResult {
 }
 
 export interface AgentAccessStatus {
+  readonly sqlReadOnly?: 1 | null;
+  readonly sqlDescribeQuery?: 1 | null;
   readonly sourceIdentity?: 1 | null;
   readonly sourceSchema?: 1 | null;
   readonly sourceConstraints?: 1 | null;
@@ -50,6 +52,8 @@ export interface AgentAccessStatus {
 }
 
 export interface SqlExecuteOptions {
+  /** Explicit transport requirement. Never inferred from SELECT or exposed as a tool option. */
+  readonly readOnly?: true;
   readonly maxRows?: number;
   readonly timeoutMs?: number;
   readonly page?: number;
@@ -65,12 +69,22 @@ export interface SqlExecutePagination {
 }
 
 export interface SqlColumnMetadata {
+  readonly ordinal?: number;
+  readonly nativeType?: string;
+  readonly size?: number;
+  readonly precision?: number;
+  readonly scale?: number;
   /** Absent means native ODBC codes; odbc_fast uses its own discriminants. */
   readonly typeSystem?: string;
   readonly name: string;
   readonly odbcType?: number;
   readonly type?: string;
   readonly nullable?: boolean;
+}
+
+export interface SqlQueryDescription {
+  readonly contractVersion: 1;
+  readonly columnsMetadata: readonly (SqlColumnMetadata & { readonly ordinal: number })[];
 }
 
 export interface SqlExecuteResult {
@@ -107,6 +121,16 @@ export interface ClientTokenPolicy {
 }
 
 export interface PlugServerGatewayPort {
+  describeQuery?(input: {
+    accessToken: string;
+    agentId: string;
+    clientToken: string;
+    database: string;
+    sql: string;
+    params?: Record<string, unknown>;
+    expectedSource?: ExpectedSource;
+    expectedStructure?: ExpectedStructure;
+  }): Promise<SqlQueryDescription>;
   describeSchema?(input: {
     accessToken: string;
     agentId: string;

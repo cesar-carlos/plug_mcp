@@ -8,6 +8,7 @@ import type {
   PublishedReadCommand,
   SqlExecuteOptions,
   SqlExecuteResult,
+  SqlQueryDescription,
 } from "./plug-server-gateway.port.js";
 
 export type CancellationDispatch = (beforeSend: () => Promise<void>) => Promise<boolean>;
@@ -17,6 +18,12 @@ export interface SourceQueryLease {
   /** Exact live policy, never a cached authorization decision. */
   readonly policyFingerprint?: string;
   inspectSchema?(inspection: SchemaInspection): Promise<SourceSchemaEvidence>;
+  /** Only for internally authorized queries. Never a fallback for validation. */
+  describeQuery?(
+    sql: string,
+    params?: Record<string, unknown>,
+    expectedStructure?: ExpectedStructure,
+  ): Promise<SqlQueryDescription>;
   executePublishedReads?(
     reads: readonly PublishedReadCommand[],
     timeoutMs: number,

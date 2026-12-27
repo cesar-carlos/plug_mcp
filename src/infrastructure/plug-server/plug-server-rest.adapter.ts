@@ -1,6 +1,12 @@
 import { queryTransportContext } from "../../application/persona-v2/query-transport-context.js";
-import type { ExpectedSource } from "../../domain/persona-v2/source-discovery.js";
-import type { ExpectedStructure } from "../../domain/persona-v2/source-schema.js";
+import { PersonaV2Error } from "../../domain/persona-v2/model.js";
+import {
+  describeInput,
+  readOnlyInput,
+  extraColumnFields,
+  normalizedFields,
+  parseDescription,
+} from "./query-extensions.js";
 import { PublishedReadStructureMismatch } from "../../domain/ports/plug-server-gateway.port.js";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
@@ -18,6 +24,7 @@ import type {
   PublishedReadEnvelope,
   RequestAgentAccessResult,
   SqlExecuteResult,
+  SqlQueryDescription,
   SqlColumnMetadata,
 } from "../../domain/ports/plug-server-gateway.port.js";
 import {
@@ -164,9 +171,12 @@ export class PlugServerRestAdapter implements PlugServerGatewayPort, SqlOperatio
         throw invalidHubResponse("getAgentAccessStatus");
       }
       const caps = asRecord(rec.sqlOperations);
+      const local = rec.capabilityScope === undefined || rec.capabilityScope === "local";
       return {
         agentId,
         state: "approved",
+        sqlReadOnly: local && rec.sqlReadOnly === 1 ? 1 : null,
+        sqlDescribeQuery: local && rec.sqlDescribeQuery === 1 ? 1 : null,
         sourceIdentity: rec.sourceIdentity === 1 ? 1 : null,
         sourceSchema: rec.sourceSchema === 1 ? 1 : null,
         sourceConstraints: rec.sourceConstraints === 1 ? 1 : null,
@@ -403,29 +413,74 @@ export class PlugServerRestAdapter implements PlugServerGatewayPort, SqlOperatio
     return response?.cancelled === true && response.request_id === input.requestId;
   }
 
-  async executeSql(input: {
-    queryRequestId?: string;
-    accessToken: string;
-    agentId: string;
-    clientToken: string;
-    sql: string;
-    database?: string;
-    expectedSource?: ExpectedSource;
-    expectedStructure?: ExpectedStructure;
-    params?: Record<string, unknown>;
-    options?: {
-      maxRows?: number;
-      timeoutMs?: number;
-      page?: number;
-      pageSize?: number;
-      requestServerTimings?: boolean;
-    };
-  }): Promise<SqlExecuteResult> {
+  private async requireQueryExtension(
+    input: Parameters<PlugServerGatewayPort["executeSql"]>[0],
+    capability: "sqlDescribeQuery" | "sqlReadOnly",
+  ): Promise<void> {
+    const access = await this.getAgentAccessStatus(input.accessToken, input.agentId);
+    if (
+      access.state !== "approved" ||
+      access.isHubConnected !== true ||
+      access[capability] !== 1 ||
+      (input.expectedSource && access.sourceIdentity !== 1) ||
+      (input.expectedStructure && access.sourceSchema !== 1) ||
+      (input.expectedStructure?.resources.some((entry) => entry.constraints) &&
+        access.sourceConstraints !== 1)
+    )
+      throw new PersonaV2Error(
+        "CAPABILITY_UNAVAILABLE",
+        "Extensão SQL ou prova exigida indisponível para esta fonte.",
+      );
+  }
+
+  async describeQuery(
+    input: Parameters<NonNullable<PlugServerGatewayPort["describeQuery"]>>[0],
+  ): Promise<SqlQueryDescription> {
+    const parsed = describeInput.safeParse(input);
+    if (!parsed.success)
+      throw new PersonaV2Error("INCOMPLETE_INPUT", "Pedido de descrição inválido.");
+    const { accessToken, agentId, clientToken, ...query } = parsed.data;
+    await this.requireQueryExtension(parsed.data, "sqlDescribeQuery");
+    const body = await this.request(
+      accessToken,
+      "POST",
+      "/api/v1/agents/commands",
+      {
+        agentId,
+        timeoutMs: 35000,
+        command: {
+          jsonrpc: "2.0",
+          id: randomUUID(),
+          method: "sql.describeQuery",
+          params: { contractVersion: 1, ...query, client_token: clientToken },
+        },
+      },
+      40000,
+      "sql",
+    );
+    const result = parseDescription(unwrapRpcResult(body));
+    if (!result) throw invalidHubResponse("sql.describeQuery");
+    return result;
+  }
+
+  async executeSql(
+    input: Parameters<PlugServerGatewayPort["executeSql"]>[0],
+  ): Promise<SqlExecuteResult> {
+    if ("readOnly" in input || "read_only" in input)
+      throw new PersonaV2Error("INCOMPLETE_INPUT", "Opção de leitura fora do contrato.");
+    if (input.options && ("readOnly" in input.options || "read_only" in input.options)) {
+      const parsed = readOnlyInput.safeParse(input);
+      if (!parsed.success)
+        throw new PersonaV2Error("INCOMPLETE_INPUT", "Pedido de leitura protegida inválido.");
+      input = parsed.data;
+      await this.requireQueryExtension(input, "sqlReadOnly");
+    }
     const paginar = Boolean(input.options?.page && input.options.pageSize);
     const agentTimeoutMs = clampAgentTimeoutMs(input.options?.timeoutMs);
     const bridgeWaitMs = hubBridgeWaitMs(agentTimeoutMs);
     const options: Record<string, unknown> = {
       max_rows: input.options?.maxRows,
+      ...(input.options?.readOnly === true ? { read_only: true } : {}),
     };
     if (!paginar) {
       options.execution_mode = "preserve";
@@ -464,6 +519,11 @@ export class PlugServerRestAdapter implements PlugServerGatewayPort, SqlOperatio
       "sql",
     );
     const result = unwrapRpcResult(json);
+    if (
+      input.options?.readOnly &&
+      (result.multi_result === true || "result_sets" in result || "items" in result)
+    )
+      throw invalidHubResponse("sql.execute");
     if (!Array.isArray(result.rows) && !Array.isArray(result.data)) {
       throw invalidHubResponse("sql.execute");
     }
@@ -474,9 +534,13 @@ export class PlugServerRestAdapter implements PlugServerGatewayPort, SqlOperatio
     const { agentId, database, clientToken, expectedSource, timeoutMs, reads } = input;
     if (
       !expectedSource ||
+      "options" in input ||
+      "readOnly" in input ||
+      "read_only" in input ||
       !database ||
       reads.length < 2 ||
       reads.length > 4 ||
+      reads.some((read) => "options" in read || "readOnly" in read || "read_only" in read) ||
       timeoutMs < 1 ||
       timeoutMs > 60000
     )
@@ -612,11 +676,17 @@ export class PlugServerRestAdapter implements PlugServerGatewayPort, SqlOperatio
     abortMs = this.httpTimeoutMs,
     pool: HubHttpPool = "auth",
   ): Promise<unknown> {
-    const commandMethod = asRecord(asRecord(body)?.command)?.method;
+    const command = asRecord(asRecord(body)?.command);
+    const commandMethod = command?.method;
+    const protectedQuery =
+      commandMethod === "sql.describeQuery" ||
+      (commandMethod === "sql.execute" &&
+        asRecord(asRecord(command?.params)?.options)?.read_only === true);
     const stage =
       commandMethod === "client_token.getPolicy"
         ? "getPolicy"
         : commandMethod === "sql.execute" ||
+            commandMethod === "sql.describeQuery" ||
             commandMethod === "sql.describeSchema" ||
             commandMethod === "sql.describeSource" ||
             commandMethod === "sql.bulkInsert" ||
@@ -679,6 +749,15 @@ export class PlugServerRestAdapter implements PlugServerGatewayPort, SqlOperatio
       response.headers.get("ratelimit-reset"),
     );
     if (!response.ok) {
+      if (
+        protectedQuery &&
+        response.status === 409 &&
+        asRecord(json)?.code === "CAPABILITY_UNAVAILABLE"
+      )
+        throw new PersonaV2Error(
+          "CAPABILITY_UNAVAILABLE",
+          "O Hub recusou a extensão SQL solicitada antes do envio.",
+        );
       this.logger.warn("plug-server http error", { method, path, status: response.status });
       throw mapPlugServerFailure(
         { status: response.status, body: json, retryAfterMs },
@@ -690,10 +769,10 @@ export class PlugServerRestAdapter implements PlugServerGatewayPort, SqlOperatio
     const envelope = asRecord(root?.response) ?? asRecord(root?.data) ?? root;
     const item = asRecord(envelope?.item) ?? envelope;
     const rpc = item?.error;
-    const command = asRecord(asRecord(body)?.command);
     if (command) {
       // Older result-only envelopes remain readable; explicit correlation cannot be ignored.
       if (
+        (protectedQuery && (item?.id !== command.id || (!rpc && !asRecord(item?.result)))) ||
         (item && Object.hasOwn(item, "id") && item.id !== command.id) ||
         (item?.jsonrpc !== undefined && item.jsonrpc !== "2.0") ||
         (item && Object.hasOwn(item, "result") && Object.hasOwn(item, "error")) ||
@@ -732,7 +811,14 @@ export class PlugServerRestAdapter implements PlugServerGatewayPort, SqlOperatio
         details: { failureCode: "SOURCE_STRUCTURE_MISMATCH" },
       });
     if (rpc) {
-      throw mapPlugServerFailure({ status: 200, body: json, retryAfterMs }, this.logger, stage);
+      const failure = mapPlugServerFailure(
+        { status: 200, body: json, retryAfterMs },
+        this.logger,
+        stage,
+      );
+      if (protectedQuery && failure.retryable && asRecord(asRecord(rpc)?.data)?.retryable === false)
+        throw new DomainError({ ...failure, message: failure.message, retryable: false });
+      throw failure;
     }
     return json;
   }
@@ -815,6 +901,12 @@ const readColumnsMetadata = (result: Record<string, unknown>): SqlColumnMetadata
           ? rec.column_name
           : "";
     if (!name || names.has(name.toLowerCase())) throw invalidHubResponse("sql.execute");
+    const extra = extraColumnFields.safeParse(rec);
+    if (
+      !extra.success ||
+      (extra.data.ordinal !== undefined && extra.data.ordinal !== out.length + 1)
+    )
+      throw invalidHubResponse("sql.execute");
     names.add(name.toLowerCase());
     const type =
       typeof rec.type === "string"
@@ -839,6 +931,7 @@ const readColumnsMetadata = (result: Record<string, unknown>): SqlColumnMetadata
       throw invalidHubResponse("sql.execute");
     out.push({
       name,
+      ...normalizedFields(extra.data),
       ...(type ? { type } : {}),
       ...(nullable !== undefined ? { nullable } : {}),
       ...(typeof odbcType === "number" && Number.isSafeInteger(odbcType) ? { odbcType } : {}),
@@ -891,6 +984,11 @@ export const normalizeSqlResult = (body: unknown): SqlExecuteResult => {
     return record;
   });
   const metadata = readColumnsMetadata(result);
+  if (
+    Array.isArray(result.columns) &&
+    metadata.some((item) => item.ordinal !== undefined && columns[item.ordinal - 1] !== item.name)
+  )
+    throw invalidHubResponse("sql.execute");
   const inferred =
     columns.length > 0
       ? columns
