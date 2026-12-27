@@ -263,7 +263,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     });
     console.log(JSON.stringify(result));
     try {
-      retainDeployments(revision, loaded.Id, run);
+      retainDeployments(revision, loaded.Id, run, hash);
     } catch {
       console.warn(
         "::warning::MCP retention failed. Inspect private release history before rollback.",

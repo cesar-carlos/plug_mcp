@@ -1,10 +1,13 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  closeSync,
   existsSync,
   lstatSync,
   mkdirSync,
+  openSync,
   readFileSync,
+  readSync,
   readdirSync,
   renameSync,
   rmdirSync,
@@ -21,13 +24,15 @@ function requireSafe(condition) {
   if (!condition) throw new Error("Unsafe deployment retention state.");
 }
 
-function validate({ workspace, imageId, revision }) {
+function validate({ workspace, imageId, revision, archiveSha256 }) {
   requireSafe(
     typeof workspace === "string" &&
       typeof imageId === "string" &&
       typeof revision === "string" &&
       /^\/var\/tmp\/se7e-persona-test\.[A-Za-z0-9]{8}$/.test(workspace) &&
       /^sha256:[a-f0-9]{64}$/.test(imageId) &&
+      (archiveSha256 === undefined ||
+        (typeof archiveSha256 === "string" && /^[a-f0-9]{64}$/.test(archiveSha256))) &&
       /^[a-f0-9]{40}$/.test(revision),
   );
 }
@@ -48,9 +53,26 @@ function privateDirectory(path) {
   requireSafe(info.isDirectory() && info.uid === process.getuid() && !(info.mode & 0o077));
 }
 
+// A killed SSH receiver may leave a large archive. Never load it all into RAM.
+function checkArchive(file, digest) {
+  const stat = lstatSync(file);
+  requireSafe(
+    digest && stat.isFile() && stat.nlink === 1 && stat.size > 0 && stat.size <= 16 * 1024 ** 3,
+  );
+  const hash = createHash("sha256");
+  const buffer = Buffer.alloc(1024 * 1024);
+  const fd = openSync(file, "r");
+  try {
+    for (let count; (count = readSync(fd, buffer)) > 0;) hash.update(buffer.subarray(0, count));
+    requireSafe(hash.digest("hex") === digest);
+  } finally {
+    closeSync(fd);
+  }
+}
+
 // Only unlink a complete, unchanged Git tree. Never traverse symlinks or
 // recursively delete a directory which might have acquired private files.
-export function checkedTree(path, tree) {
+export function checkedTree(path, tree, archiveSha256) {
   const expected = new Map(
     tree
       .split("\0")
@@ -64,12 +86,17 @@ export function checkedTree(path, tree) {
   );
   const files = [],
     directories = [];
+  requireSafe(expected.size > 0);
   function visit(dir, prefix) {
     for (const item of readdirSync(dir, { withFileTypes: true })) {
       const file = join(dir, item.name);
       const name = prefix + item.name;
       if (item.isDirectory()) {
         visit(file, name + "/");
+      } else if (name === "image.tar" && !expected.has(name)) {
+        requireSafe(item.isFile());
+        checkArchive(file, archiveSha256);
+        files.push(file);
       } else {
         requireSafe(item.isFile() && expected.has(name));
         const data = readFileSync(file);
@@ -103,9 +130,7 @@ function inspectImage(run, record) {
   return image;
 }
 
-export function retire(record, keep, run, checkTree) {
-  validate(record);
-  requireSafe(!keep.some((item) => item.workspace === record.workspace));
+function containerReferences(run) {
   const ids = run(["ps", "-aq", "--no-trunc"]).trim().split(/\s+/);
   requireSafe(ids.every((id) => /^[a-f0-9]{64}$/.test(id)));
   const refs = run([
@@ -114,7 +139,76 @@ export function retire(record, keep, run, checkTree) {
     "{{.Image}} {{json .Mounts}} {{json .Config.Labels}}",
     ...ids,
   ]);
-  requireSafe(refs.trim().split("\n").length === ids.length && !refs.includes(record.workspace));
+  requireSafe(refs.trim().split("\n").length === ids.length && refs.trim().length > 0);
+  return refs;
+}
+
+function predatesRollback(revision, target, previous) {
+  const git = (...args) =>
+    execFileSync("git", ["-C", "/root/plug_mcp", ...args], {
+      encoding: "utf8",
+      timeout: 15000,
+      stdio: "pipe",
+    }).trim();
+  const next = git("rev-parse", "--verify", target + "^{commit}");
+  requireSafe(next.startsWith(target) && next !== revision);
+  git("merge-base", "--is-ancestor", revision, next);
+  git("merge-base", "--is-ancestor", next, previous);
+  return true;
+}
+
+// Manual MCP image backups use <old SHA>-<replacement SHA>. No other tags
+// are ours to remove, even if the image carries the same runtime label.
+export function retireBackups(keep, run, older = predatesRollback) {
+  const result = { removed: 0, deferred: 0 };
+  if (!keep[1]) return result;
+  const backups = run([
+    "image",
+    "ls",
+    "--no-trunc",
+    "--filter",
+    "reference=plug-mcp-local-backup:*",
+    "--format",
+    "{{.Repository}}:{{.Tag}} {{.ID}}",
+  ]);
+  for (const line of backups.trim().split("\n")) {
+    const match =
+      /^(plug-mcp-local-backup:([a-f0-9]{7,40})-([a-f0-9]{7,40})) (sha256:[a-f0-9]{64})$/.exec(
+        line,
+      );
+    if (!match) continue;
+    const [, tag, prefix, target, imageId] = match;
+    if (keep.some((item) => item.imageId === imageId || item.revision.startsWith(prefix))) continue;
+    try {
+      const [image] = JSON.parse(run(["image", "inspect", tag]));
+      const revisions = image.Config.Env.filter((value) => value.startsWith("GIT_SHA="));
+      const revision = revisions[0]?.slice(8);
+      requireSafe(
+        image.Id === imageId &&
+          image.RepoTags?.length === 1 &&
+          image.RepoTags[0] === tag &&
+          image.Config.Labels?.["io.se7e.runtime"] === "persona-v2-test-server" &&
+          revisions.length === 1 &&
+          /^[a-f0-9]{40}$/.test(revision) &&
+          revision.startsWith(prefix) &&
+          older(revision, target, keep[1].revision),
+      );
+      requireSafe(!containerReferences(run).includes(imageId));
+      // Address only the inspected object, even if a tag moves after inspection.
+      run(["image", "rm", "--no-prune", imageId]);
+      result.removed++;
+    } catch {
+      result.deferred++;
+    }
+  }
+  return result;
+}
+
+export function retire(record, keep, run, checkTree) {
+  validate(record);
+  requireSafe(!keep.some((item) => item.workspace === record.workspace));
+  const refs = containerReferences(run);
+  requireSafe(!refs.includes(record.workspace));
   const removeTree = checkTree(record);
   if (!keep.some((item) => item.imageId === record.imageId) && !refs.includes(record.imageId)) {
     const all = run(["image", "ls", "-aq", "--no-trunc"]).split(/\s+/);
@@ -133,8 +227,8 @@ function save(records) {
 }
 
 // Called only after verifyPersonaDeployment succeeds, under the SSH receiver lock.
-export function retainDeployments(revision, imageId, run) {
-  const current = { revision, imageId, workspace: process.cwd() };
+export function retainDeployments(revision, imageId, run, archiveSha256) {
+  const current = { revision, imageId, workspace: process.cwd(), archiveSha256 };
   mkdirSync(state, { recursive: true, mode: 0o700 });
   privateDirectory(state);
   const records = existsSync(history) ? JSON.parse(readFileSync(history, "utf8")) : [];
@@ -148,27 +242,29 @@ export function retainDeployments(revision, imageId, run) {
   const pending = [];
   for (const record of stale) {
     try {
-      retire(record, keep, run, ({ workspace, revision }) => {
+      retire(record, keep, run, ({ workspace, revision, archiveSha256 }) => {
         privateDirectory(workspace);
         const tree = execFileSync("git", ["-C", "/root/plug_mcp", "ls-tree", "-rz", revision], {
           encoding: "utf8",
           timeout: 15000,
           stdio: "pipe",
         });
-        return checkedTree(workspace, tree);
+        return checkedTree(workspace, tree, archiveSha256);
       });
     } catch {
       pending.push(record);
     }
   }
   save([...keep, ...pending]);
+  const backups = retireBackups(keep, run);
   console.log(
     JSON.stringify({
       rollbackRevision: keep[1]?.revision,
       retired: stale.length - pending.length,
       pending: pending.length,
+      backups,
     }),
   );
-  if (pending.length)
+  if (pending.length || backups.deferred)
     console.warn("::warning::MCP retention deferred for protected or unverifiable resources.");
 }

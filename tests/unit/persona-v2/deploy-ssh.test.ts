@@ -39,6 +39,33 @@ const workflow = parse(readFileSync(".github/workflows/deploy.yml", "utf8")) as 
 const { publish, publish_retry: retry, publish_last: last } = workflow.jobs;
 const send = publish.steps.find((step) => step.id === "deploy")!;
 
+it("descarta apenas os dois arquivos de transporte do runner mesmo em falha", () => {
+  const clean = publish.steps.find((step) => step.id === "clean-transport")!;
+  expect(clean?.if).toBe("always() && steps.gate.outputs.publish == 'true'");
+  expect(publish.steps.indexOf(clean)).toBeGreaterThan(publish.steps.indexOf(send));
+  const root = mkdtempSync(join(tmpdir(), "runner-transport-"));
+  try {
+    const dir = join(root, "tested-image");
+    mkdirSync(dir);
+    for (const name of ["image.tar", "image-proof.json", "private"])
+      writeFileSync(join(dir, name), "test");
+    writeFileSync(join(root, "image.tar"), "keep");
+    const run = () =>
+      spawnSync(bash, ["-c", clean.run!], {
+        env: { ...process.env, RUNNER_TEMP: root.replaceAll("\\", "/") },
+      }).status;
+    expect(run()).toBe(0);
+    expect(readdirSync(dir)).toEqual(["private"]);
+    expect(readFileSync(join(root, "image.tar"), "utf8")).toBe("keep");
+    rmSync(join(dir, "private"));
+    expect(run()).toBe(0);
+    expect(existsSync(dir)).toBe(false);
+    expect(run()).toBe(0);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 // Run the actual shell steps with a local SSH double. Never use a real key or network.
 function attempt(job: string, failure: string | string[], upload = false) {
   const dir = mkdtempSync(join(tmpdir(), "mcp-ssh-"));

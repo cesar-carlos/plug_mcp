@@ -104,6 +104,17 @@ jobs:
         if: always() && steps.connect.outputs.ready == 'true'
         run: ssh -F /dev/null -S "$RUNNER_TEMP/mcp.sock" -O exit localhost || true
 
+      - id: clean-transport
+        name: Remove runner transport files
+        if: always() && steps.gate.outputs.publish == 'true'
+        run: |
+          set -euo pipefail
+          dir="${RUNNER_TEMP:?}/tested-image"
+          if [[ -d "$dir" && ! -L "$dir" ]]; then
+            rm -f -- "$dir/image.tar" "$dir/image-proof.json" || echo "::warning::Runner transport cleanup incomplete."
+            rmdir -- "$dir" 2>/dev/null || echo "::warning::Runner directory retained."
+          fi
+
       - name: Report test-server status
         if: always() && steps.connect.outputs.retry != 'true'
         env:

@@ -11,6 +11,10 @@ Itens novos entram em **Unreleased**. Só promove para uma versão quando houver
 
 ## [Unreleased]
 
+### Retenção após o deploy
+
+- A limpeza mantém a versão atual e a anterior para rollback. Após validar o serviço, remove backups antigos de imagem com origem comprovada e confere o hash de arquivos de transporte residuais. O executor limpa os arquivos baixados mesmo em falha.
+
 ### Consultas pelo Hub
 
 - O adaptador reconhece as extensões independentes de descrição sem execução e leitura protegida. Ambas dependem de negociação explícita e ficam desativadas nas ferramentas atuais.

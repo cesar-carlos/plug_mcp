@@ -214,12 +214,22 @@ migrations e efeitos antes de qualquer recuperação manual. Não há reversão
 automática de banco ou serviços.
 
 Só entram na limpeza diretórios antigos registrados, privados, sem referências
-de containers e com arquivos conferidos contra o Git. A remoção de imagem exige
+de containers e com arquivos conferidos contra o Git. A remoção da imagem de uma release exige
 ID, revisão e runtime exatos, sem tag, container ou uso pelas versões mantidas.
 Não há prune global. Uma falha de retenção gera aviso no Actions, sem repetir
 o deploy. Confira o histórico e os itens pendentes antes de intervir. Em host
 novo o histórico começa vazio. Pastas anteriores à ativação e tentativas sem
 verificação exigem inspeção separada.
+
+Após confirmar as duas revisões, a retenção também verifica imagens antigas
+com a tag única `plug-mcp-local-backup:<origem>-<substituta>`. Os dois campos
+são prefixos hexadecimais de 7 a 40 caracteres. O SHA da imagem MCP precisa
+corresponder à origem e ser ancestral estrito da substituta, que deve estar
+no histórico do rollback. A revisão atual, a anterior e imagens usadas por
+containers, inclusive parados, ficam protegidas. A remoção usa o ID conferido,
+sem forçar nem apagar imagens pai. O resumo registra `backups.removed` e
+`backups.deferred`. Dumps, volumes, chaves e backups de configuração ficam
+fora dessa política.
 
 Ao sair, o receptor SSH remove somente `image.tar` da tentativa atual ao terminar, inclusive
 em falha de upload, validação ou deploy e nos sinais HUP/INT/TERM. A limpeza não
@@ -228,10 +238,13 @@ a tentativa retorna erro. Não há exclusão recursiva, Docker prune ou remoçã
 backups, configuração privada, bancos e volumes. O diretório e os arquivos Compose
 da tentativa ficam disponíveis para recuperação conforme a retenção acima.
 O arquivo de transporte não é backup: a imagem carregada e o artefato do CI mantêm
-seus ciclos de retenção próprios. SIGKILL, queda de energia ou falha do filesystem
-podem impedir o trap; resíduos nesses casos exigem inspeção explícita, sem varredura
-automática de diretórios de outras tentativas. Para ativar essa proteção, atualizar
-a cópia instalada do receptor pelo procedimento acima; push não a substitui.
+seus ciclos de retenção próprios. O histórico grava `archiveSha256` do arquivo
+validado. Se o trap for interrompido, o descarte de uma release vencida admite
+o arquivo regular `image.tar` na raiz apenas com esse hash e um único link.
+Sem comprovante ou com divergência, a pasta permanece pendente de inspeção.
+O executor do Actions descarta o arquivo e `image-proof.json` após cada tentativa,
+mesmo em falha, e só remove a pasta vazia. O receptor instalado precisa do trap
+descrito acima. A retenção adicional vem no código de cada release.
 
 O CI distribui `release:check` entre jobs obrigatórios em cada sistema.
 `verify` e `windows` executam `release:preflight` e `release:build`, incluindo os

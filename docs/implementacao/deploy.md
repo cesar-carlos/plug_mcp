@@ -59,10 +59,14 @@ dependências nativas, testes de navegador ou tolerar falhas para liberar deploy
 Após a verificação de saúde, testar retenção das duas revisões distintas mais
 recentes, repetição de SHA e proteção de arquivos alterados, imagens com tag
 e referências de containers. Só limpar releases verificadas do histórico privado.
+Em [retenção](../../scripts/retain-deployments.mjs), aceitar transporte residual
+apenas com hash registrado. A única exceção para imagens com tag é um backup
+`plug-mcp-local-backup` comprovadamente anterior ao rollback, sem outra tag
+nem referência de container. Testar com [fixtures de retenção](../../tests/unit/persona-v2/deployment-retention.test.ts).
 A limpeza ao sair do receptor SSH remove apenas o arquivo de transporte da própria
 tentativa. Regressões executam Bash com dependências isoladas e cobrem sucesso,
 upload parcial, falha, sinal e falha da limpeza, preservando status, Compose,
-backups, configuração, bancos e volumes. Não adicionar prune ou remoção recursiva
+backups de dados, configuração, bancos e volumes. Não adicionar prune ou remoção recursiva
 dos workspaces referenciados pelos containers.
 
 - Pós-deploy observa imagem/SHA, saúde, reinícios e ciclos do worker com orçamento
