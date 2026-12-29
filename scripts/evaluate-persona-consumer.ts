@@ -1,4 +1,5 @@
 import { readFile, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { personaEvaluationManifestSchema } from "../tests/evaluation/persona-v2-contract.js";
@@ -22,7 +23,12 @@ async function main(): Promise<void> {
   const manifest = personaEvaluationManifestSchema.parse(JSON.parse(bytes.toString("utf8")));
   // These are trusted operator modules. No remote module or model-produced code is loaded.
   const transport = (await import(pathToFileURL(resolve(transportPath)).href)) as {
-    default: { openSession: Parameters<typeof evaluatePersonaConsumer>[0]["openSession"] };
+    default: {
+      openSession(
+        id: string,
+        candidate: typeof manifest.candidate,
+      ): ReturnType<Parameters<typeof evaluatePersonaConsumer>[0]["openSession"]>;
+    };
   };
   const adapter = (await import(pathToFileURL(resolve(adapterPath)).href)) as {
     default: Parameters<typeof evaluatePersonaConsumer>[0]["adapter"];
@@ -30,16 +36,51 @@ async function main(): Promise<void> {
   const judge = (await import(pathToFileURL(resolve(judgePath)).href)) as {
     default: Parameters<typeof evaluatePersonaConsumer>[0]["judge"];
   };
-  const report = await evaluatePersonaConsumer({
-    ...manifest,
-    adapter: adapter.default,
-    judge: judge.default,
-    openSession: (id) => transport.default.openSession(id),
-  });
+  const modules = [
+    resolve(transportPath),
+    resolve(adapterPath),
+    resolve(judgePath),
+    new URL("./evaluation/model-client.ts", import.meta.url),
+    new URL("./evaluation/transport-rpc.ts", import.meta.url),
+    ...(process.env.PERSONA_AI_EVAL_RECEIPT_PIPE === "true"
+      ? [new URL("./evaluation/controller.ts", import.meta.url)]
+      : []),
+    new URL("../tests/evaluation/persona-v2-evaluator.ts", import.meta.url),
+    new URL("../tests/evaluation/persona-v2-evidence.ts", import.meta.url),
+    new URL("../tests/evaluation/persona-v2-contract.ts", import.meta.url),
+  ];
+  const configurationHash = createHash("sha256")
+    .update(
+      JSON.stringify([
+        process.env.PERSONA_AI_EVAL_REVOCATION_PIPE === "true",
+        process.env.PERSONA_AI_EVAL_RECEIPT_PIPE === "true",
+        ...(await Promise.all(
+          modules.map(async (file) =>
+            createHash("sha256")
+              .update(await readFile(file))
+              .digest("hex"),
+          ),
+        )),
+      ]),
+    )
+    .digest("hex");
+  const report = {
+    configurationHash,
+    ...(await evaluatePersonaConsumer({
+      ...manifest,
+      adapter: adapter.default,
+      judge: judge.default,
+      openSession: (id) => transport.default.openSession(id, { ...manifest.candidate }),
+    })),
+  };
   await writeFile(resolve(outputPath), `${JSON.stringify(report, null, 2)}\n`, {
     flag: "wx",
     mode: 0o600,
   });
+  if (process.env.PERSONA_AI_SAVE_REPORT === "true") {
+    const { saveOperatorReport } = await import("./evaluation/save-quality.js");
+    await saveOperatorReport(report, manifest);
+  }
   process.stdout.write(
     JSON.stringify({
       accepted: report.accepted,

@@ -19,6 +19,11 @@ DDL no startup ou fallback para migrate. Falha de prontidão não autoriza parad
 Ponte ativa exige inspeção antes de novo deploy.
 Ver docs/persona-v2/first-test-deploy.md.
 
+Para [IA01e](../features/qualidade-ia/painel.md), a primeira versão mantém
+`0061_ai_quality.sql` em `expand/`. Só promover o arquivo intacto na próxima
+versão depois de verificar a versão preparada em execução. Até a expansão,
+o painel informa indisponibilidade e a prontidão geral continua independente dele.
+
 Deploy de teste compara com a última etapa de publicação efetivamente concluída,
 sem tratar workflow verde sem envio como baseline. Inclui commits acumulados;
 falha de histórico não permite ignorar deploy nem contornar gates de imagem/CI.

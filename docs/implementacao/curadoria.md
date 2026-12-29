@@ -65,6 +65,13 @@ continuam obrigatórios. Contrato: docs/persona-v2/catalog.md.
 
 ## Busca e comparação de versões
 
+Para `buscar_contexto`, conferir [termos](../../src/application/persona-v2/knowledge-search.ts),
+[ordenação](../../src/application/persona-v2/knowledge-ranking.ts) e [integração](../../src/application/persona-v2/consumer-catalog.ts).
+O [contrato](../persona-v2/shared-knowledge.md#busca-lexical-e-grafo-concedidos)
+separa contagem e relevância. Repetir o [corpus sintético](../features/qualidade-ia/busca.md)
+e os [testes persistentes](../../tests/persona-v2/knowledge-context.postgres.test.ts)
+quando mudar termos, pesos, índices ou cortes.
+
 Histórico MCP limita-se a vínculos de versões do mesmo padrão adotadas por
 skills de consulta ativas e integralmente concedidas. Autorizar âncora e cada
 vínculo antes de listar; locks de catálogos em ordem estável e autorização na

@@ -57,7 +57,7 @@ const call = async (token: string, tool: string, args: object) => {
   const result = payload.result as { isError?: boolean; content: { text: string }[] };
   return { denied: result.isError === true, value: JSON.parse(result.content[0]!.text) };
 };
-const fixture = async (slug = "visible") => {
+const fixture = async (slug = "visible", rules = ["Calendário mercantil certificado"]) => {
   const source = await post(`/api/admin/personas/${personaId}/fontes`, {
     name: slug,
     purpose: "Fixture privada",
@@ -80,7 +80,7 @@ const fixture = async (slug = "visible") => {
         classification: "segredo",
       },
     ],
-    rules: ["Calendário mercantil certificado"],
+    rules,
     examples: [
       {
         id: "approved",
@@ -277,9 +277,14 @@ it.each(["knowledge_context", "interaction_error"])(
 );
 it("feedback exige item e publicação concedidos e não modifica treinamento ou auditoria editorial", async () => {
   const f = await fixture();
+  const listed = await call(f.token, "listar_skills", {});
+  expect(listed.value).toContainEqual(expect.objectContaining({ id: f.skillId, slug: "visible" }));
   const search = await call(f.token, "buscar_contexto", { pergunta: "mercantil" });
   expect(search.value.guidance).toContain("itemsComplete");
   const match = search.value.matches[0];
+  expect(match).toMatchObject({ skillId: f.skillId, publicationId: f.publicationId });
+  const skill = await call(f.token, "obter_skill", { slug: match.slug });
+  expect(skill.value.publicationId).toBe(match.publicationId);
   const itemId = match.items[0].id as string;
   const input = {
     skillId: match.skillId,
@@ -294,11 +299,31 @@ it("feedback exige item e publicação concedidos e não modifica treinamento ou
   const created = await call(f.token, "registrar_feedback_conhecimento", input);
   expect(created.denied, JSON.stringify(created.value)).toBe(false);
   expect(created.value).toMatchObject({
+    feedbackId: expect.any(String),
+    hash: expect.any(String),
     state: "aberto",
     trainingChanged: false,
     semanticApproval: false,
   });
+  expect(created.value).not.toHaveProperty("reportId");
+  const receipt = await call(f.token, "obter_feedback_conhecimento", {
+    skillId: f.skillId,
+    publicationId: f.publicationId,
+    feedbackId: created.value.feedbackId,
+  });
+  expect(receipt.value).toEqual({
+    feedbackId: created.value.feedbackId,
+    hash: created.value.hash,
+    state: "aberto",
+    version: 1,
+    trainingChanged: false,
+  });
+  const reports = await db.query("SELECT id FROM interaction_error_report_v2 WHERE token_id=$1", [
+    f.tokenId,
+  ]);
+  expect(reports.rowCount).toBe(0);
   for (const patch of [
+    { requestId: randomUUID() },
     { itemId: "column:orders.hidden" },
     { publicationId: randomUUID() },
     { content: "Bearer abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnop" },
@@ -441,6 +466,137 @@ it("calendário exige prazo explícito, CAS e autoria, sem inventar datas ou alt
   expect((await call(f.token, "obter_skill", { slug: "visible" })).value.publicationId).toBe(
     f.publicationId,
   );
+});
+it("ordena antes do corte sem revelar NF de outro token ou persona", async () => {
+  const visible = await fixture("inflacao", [
+    ...Array.from({ length: 22 }, (_, i) => "Inventário regional " + i),
+    "Inventário por UF",
+  ]);
+  const question = { pergunta: "inventário por U.F." };
+  const original = await call(visible.token, "buscar_contexto", question);
+  expect(original.value.matches).toHaveLength(1);
+  const hit = original.value.matches[0];
+  expect(hit).toMatchObject({
+    skillId: visible.skillId,
+    score: 2,
+    matchedTerms: ["inventario", "uf"],
+    itemsComplete: false,
+  });
+  expect(hit.relevance).toBeGreaterThan(0);
+  expect(hit.items).toHaveLength(20);
+  expect(hit.items[0]).toMatchObject({
+    label: "Inventário por UF",
+    matchedTerms: ["inventario", "uf"],
+  });
+  expect(hit.items[0]).not.toHaveProperty("text");
+  const another = await fixture("notas", ["Inventário por UF", "NF emitida"]);
+  const notes = { pergunta: "n.f." };
+  expect((await call(another.token, "buscar_contexto", notes)).value.matches[0].skillId).toBe(
+    another.skillId,
+  );
+  expect((await call(visible.token, "buscar_contexto", notes)).value.matches).toEqual([]);
+  const previous = personaId;
+  try {
+    personaId = (
+      await post("/api/admin/personas", {
+        name: "Outra",
+        specialty: "Teste",
+        instructions: "",
+      }).expect(201)
+    ).body.persona.id;
+    const foreign = await fixture("notas", ["Inventário por UF", "NF recebida"]);
+    expect((await call(foreign.token, "buscar_contexto", notes)).value.matches[0].skillId).toBe(
+      foreign.skillId,
+    );
+    expect((await call(visible.token, "buscar_contexto", question)).value).toEqual(original.value);
+    expect((await call(visible.token, "buscar_contexto", notes)).value.matches).toEqual([]);
+  } finally {
+    personaId = previous;
+  }
+});
+it("revalida versão, fonte e persona na leitura dos indicadores sem herdar aprovação", async () => {
+  const f = await fixture("origem");
+  const other = await fixture("outra");
+  const path = `${f.root}/indicadores`;
+  const response = await post(path, { expectedRevision: 1 }).expect(200);
+  expect(response.body).toMatchObject({ revision: 1, sourceId: f.sourceId, dialect: "postgres" });
+  expect(response.body.publications).toHaveLength(2);
+  expect(JSON.stringify(response.body)).not.toMatch(
+    /sqlModel|Cobalto|training|approval|credential/i,
+  );
+  const expectedPublication = (skillId: string) => {
+    const versions = response.body.publications as { skillId: string; id: string; hash: string }[];
+    const { id, hash } = versions.find((p) => p.skillId === skillId)!;
+    return { skillId, id, hash };
+  };
+  const input = { expectedRevision: 1, expectedPublication: expectedPublication(f.skillId) };
+  expect((await post(path, input).expect(200)).body.publications).toMatchObject([
+    { id: f.publicationId, metrics: [] },
+  ]);
+  await post(path.replace(personaId, randomUUID()), input).expect(403);
+  await post(path, { ...input, expectedRevision: 2 }).expect(409);
+  await post(path, { ...input, expectedPublication: expectedPublication(other.skillId) }).expect(
+    409,
+  );
+  await post(path, {
+    ...input,
+    expectedPublication: { ...input.expectedPublication, hash: "0".repeat(64) },
+  }).expect(409);
+  await post(`${f.root}/suspender`, {}).expect(204);
+  await post(path, input).expect(409);
+  expect((await post(path, { expectedRevision: 1 }).expect(200)).body.publications).toMatchObject([
+    { id: other.publicationId },
+  ]);
+});
+it("compara somente a revisão salva com a publicação atual, sem indexar ou consultar", async () => {
+  const f = await fixture();
+  const path = `${f.root}/comparar-descoberta`;
+  const input = {
+    expectedRevision: 1,
+    expectedPublicationId: f.publicationId,
+    question: "Nebulosa mercantil sintetica927",
+  };
+  await post(`${f.root}/rascunho`, {
+    expectedRevision: 1,
+    name: "Vendas por UF",
+    training: { ...f.training, rules: ["Nebulosa estadual"] },
+  }).expect(200);
+  await post(path, input).expect(409);
+  input.expectedRevision = 2;
+  await post(path, { ...input, expectedPublicationId: randomUUID() }).expect(409);
+  await post(path, { ...input, tokenId: f.tokenId }).expect(400);
+  await post(path.replace(personaId, randomUUID()), input).expect(403);
+  const response = await post(path, input).expect(200);
+  expect(response.headers["cache-control"]).toContain("no-store");
+  expect(response.body).toMatchObject({
+    draft: { revision: 2, matchedTerms: ["nebulosa"], items: [{ origin: "rascunho" }] },
+    published: { revision: 1, matchedTerms: ["mercantil"], items: [{ origin: "privado" }] },
+    executionAuthorized: false,
+    semanticApproval: false,
+  });
+  expect(JSON.stringify(response.body)).not.toMatch(
+    /sintetica927|Cobalto|sqlModel|confirmationHash|Meteorito/,
+  );
+  expect(
+    (
+      await db.query("SELECT 1 FROM publication_knowledge_index_v2 WHERE persona_id=$1", [
+        personaId,
+      ])
+    ).rows,
+  ).toEqual([]);
+  expect(
+    (
+      await db.query(
+        "SELECT 1 FROM audit_v2 WHERE persona_id=$1 AND audit_v2::text LIKE '%sintetica927%'",
+        [personaId],
+      )
+    ).rows,
+  ).toEqual([]);
+  expect((await call(f.token, "buscar_contexto", { pergunta: "Nebulosa" })).value.matches).toEqual(
+    [],
+  );
+  await post(`${f.root}/suspender`, {}).expect(204);
+  expect([403, 409]).toContain((await post(path, input)).status);
 });
 it("busca significado, regra e exemplo aprovado sem usar rascunho ou expor campo recusado", async () => {
   const f = await fixture();

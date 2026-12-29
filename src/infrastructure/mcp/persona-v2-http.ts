@@ -1218,7 +1218,7 @@ export const createPersonaV2McpHandler = (
             "buscar_contexto",
             {
               description:
-                "Busca lexical no conteúdo publicado concedido: significados, relacionamentos, regras e exemplos aprovados, com referências e proveniência. Não pesquisa rascunhos/candidatos nem aprova cobertura ou executa SQL.",
+                "Busca lexical em significados, relações, regras e exemplos publicados e concedidos. Prioriza termos inteiros, frases e conceitos revisados, reconhece NF e UF e informa a origem. Confira obter_skill e esclareça ambiguidades. Não aprova cobertura nem executa SQL.",
               inputSchema: z.strictObject({ pergunta: z.string().trim().min(1).max(2000) }),
               annotations,
             },

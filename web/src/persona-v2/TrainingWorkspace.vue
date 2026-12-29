@@ -4,6 +4,8 @@ import ListSearch from "./ListSearch.vue";
 import TrainingShortcuts from "./TrainingShortcuts.vue";
 import PublicationReview from "./PublicationReview.vue";
 import QueryTrainingForm from "./QueryTrainingForm.vue";
+import DraftDiscoveryPanel from "./DraftDiscoveryPanel.vue";
+import IndicatorDictionary from "./IndicatorDictionary.vue";
 import { queryDraftStatus } from "./console-status";
 import { lazyPanel } from "./lazy-panel";
 import type { Draft, Preview, Publication, Source, Training } from "./model";
@@ -149,6 +151,24 @@ const editors = [
         @training="training = $event"
         @dirty="emit('trainingKnowledgeDirty', $event)"
         @lock="emit('lock', $event)"
+      />
+      <IndicatorDictionary
+        v-if="draftId"
+        :key="`indicators:${personaId}:${draftId}:${revision}`"
+        v-model:training="training"
+        :root="`${base}/skills/${draftId}`"
+        :revision="revision"
+        :api="api"
+        :disabled="busy || dirty || queryCaseDirty || trainingKnowledgeDirty"
+      />
+      <DraftDiscoveryPanel
+        v-if="draftId"
+        :key="`${personaId}:${draftId}:${revision}`"
+        :root="`${base}/skills/${draftId}`"
+        :revision="revision"
+        :publication-id="publications[draftId]?.id ?? null"
+        :api="api"
+        :disabled="busy || dirty || queryCaseDirty || trainingKnowledgeDirty"
       />
       <QueryTestsPanel
         v-if="draftId"

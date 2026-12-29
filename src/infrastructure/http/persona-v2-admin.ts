@@ -1041,6 +1041,38 @@ export const createPersonaAdministrationApp = (input: {
   });
   if (input.catalog) {
     const catalog = input.catalog;
+    const quality = "/api/admin/personas/:personaId/qualidade-ia";
+    app.get(quality, async (req, res) => {
+      const id = z.uuid().parse(req.params.personaId);
+      z.strictObject({}).parse(req.query);
+      res
+        .set("Cache-Control", "no-store")
+        .json(await catalog.qualityView(session(req.get("cookie")), id));
+    });
+    app.get(quality + "/casos", async (req, res) => {
+      const personaId = z.uuid().parse(req.params.personaId);
+      const { revision } = z
+        .strictObject({
+          revision: z
+            .string()
+            .regex(/^[1-9]\d{0,8}$/)
+            .transform(Number)
+            .optional(),
+        })
+        .parse(req.query);
+      const version = await catalog.qualityCases(session(req.get("cookie")), personaId, revision);
+      res.set("Cache-Control", "no-store").json({ personaId, version });
+    });
+    app.post(quality + "/casos", async (req, res) => {
+      const personaId = z.uuid().parse(req.params.personaId);
+      z.strictObject({}).parse(req.query);
+      const version = await catalog.saveQualityCases(
+        session(req.get("cookie")),
+        personaId,
+        req.body,
+      );
+      res.set("Cache-Control", "no-store").status(201).json({ personaId, version });
+    });
     const path = "/api/admin/personas/:personaId/skills";
     app.post(`${path}/template`, async (req, res) => {
       res.status(201).json({
@@ -1195,6 +1227,20 @@ export const createPersonaAdministrationApp = (input: {
       res.status(201).json({
         case: await catalog.addCase(session(req.get("cookie")), personaId, skillId, req.body),
       });
+    });
+    app.post(`${path}/:skillId/indicadores`, async (req, res) => {
+      const { personaId, skillId } = ids(req);
+      res
+        .set("Cache-Control", "no-store")
+        .json(await catalog.indicators(session(req.get("cookie")), personaId, skillId, req.body));
+    });
+    app.post(`${path}/:skillId/comparar-descoberta`, async (req, res) => {
+      const { personaId, skillId } = ids(req);
+      res
+        .set("Cache-Control", "no-store")
+        .json(
+          await catalog.compareDiscovery(session(req.get("cookie")), personaId, skillId, req.body),
+        );
     });
     app.post(`${path}/:skillId/preview`, async (req, res) => {
       const { personaId, skillId } = ids(req);

@@ -414,7 +414,7 @@ Busca/grafo adquirem os locks de leitura dos catálogos das dependências em ord
 estável, dentro da transação autorizada, antes de calcular correspondências.
 
 `buscar_contexto({pergunta})` mantém busca lexical, até 64 termos distintos e
-vinte skills, ordenadas por correspondência e slug. Inclui significado de tabelas/
+vinte skills, ordenadas por relevância e slug. Inclui significado de tabelas/
 campos, relacionamentos, regras, parâmetros e finalidade/explicação de exemplos
 aprovados. Candidatos/inativos/substituídos e campos fora do recorte concedido não
 entram no índice. Rascunho posterior não muda nomes ou conteúdo pesquisados.
@@ -424,6 +424,19 @@ semântica publicada. Cada resultado inclui `items`, referências e proveniênci
 privada/padrão/perfil, `itemsComplete`; `complete` informa corte das vinte skills.
 Texto SQL não é pesquisado nem devolvido pela busca. Termo sem correspondência
 não prova ausência de dados ou capacidade; leia a skill antes de consultar.
+
+A busca reconhece NF e UF como palavras inteiras, inclusive N.F. e U.F.
+Remove acentos, normaliza caixa e ignora “por”, “qual”, “quais” e as flexões
+de “quanto”. Outras palavras de até dois caracteres ficam fora da consulta.
+A ordem considera termos inteiros distintos, sequência dos termos no mesmo
+item, ocorrências inteiras em nome, finalidade, sinônimos ou métricas revisadas
+e, por último, fragmentos. Repetir um termo não aumenta o peso. Os itens
+também são ordenados antes do corte, com desempate pelo ID.
+
+`score` preserva a contagem de `matchedTerms`. O inteiro adicional `relevance`
+serve apenas para comparar candidatas da mesma pergunta. Não é probabilidade,
+indicador de cobertura ou critério para resolver ambiguidade de negócio.
+O índice persistido e as publicações continuam compatíveis.
 
 `obter_grafo_conhecimento` recebe `skillId`, `pageSize` (padrão 50, teto 100),
 `cursor` opcional e `tables [{ fonteId, table }]` opcional. Nome físico inclui

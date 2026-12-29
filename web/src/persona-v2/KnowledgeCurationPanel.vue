@@ -59,8 +59,8 @@ const {
   >
     <h3>Propostas de conhecimento</h3>
     <p>
-      Envio explícito, proveniência e revisão por curador. Incorporar altera apenas o rascunho; não
-      publica nem confirma fatos técnicos.
+      Proponha uma regra ou um exemplo sintético verificável. Preserve a privacidade da conversa e
+      dos dados de origem. Incorporar altera apenas o rascunho.
     </p>
     <p v-if="physical">
       Propostas vinculadas ao perfil publicado desta base. Incorporação altera somente seu rascunho;
@@ -68,7 +68,8 @@ const {
     </p>
     <p v-if="error" ref="errorSummary" class="error" role="alert" tabindex="-1">{{ error }}</p>
     <p v-if="message" role="status">{{ message }}</p>
-    <fieldset :disabled="disabled || busy">
+    <p v-if="role === 'reader'">Seu acesso de leitura não inclui envio ou revisão de propostas.</p>
+    <fieldset v-else :disabled="disabled || busy">
       <CurationProposalList
         :proposals="proposals"
         :next-cursor="nextCursor"
@@ -88,6 +89,7 @@ const {
         @update:reason="reason = $event"
         @update:confirmed="confirmed = $event"
         @review="review"
+        @cancel="select()"
         @decide="decide"
       />
       <CurationProposalForm

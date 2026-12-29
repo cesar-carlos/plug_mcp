@@ -1,4 +1,4 @@
-import { computed, nextTick, onBeforeUnmount, ref, type ComputedRef, type Ref } from "vue";
+import { computed, nextTick, onScopeDispose, ref, watch, type ComputedRef, type Ref } from "vue";
 import { structureContentSchema } from "../../../src/domain/persona-v2/structure-content-schema";
 import type { Content } from "./knowledge-model";
 import type { ProfilePublication } from "./knowledge-model";
@@ -19,6 +19,7 @@ export function useCurationReview(input: {
   run: (action: () => Promise<void>) => Promise<void>;
   isLive: () => boolean;
   draftDirty: () => boolean;
+  mayReview: () => boolean;
   confirmDiscard: () => Promise<boolean>;
   root: () => string;
   refresh: () => Promise<void>;
@@ -31,7 +32,8 @@ export function useCurationReview(input: {
   confirmed: Ref<boolean>;
   preview: Ref<CurationPreview | undefined>;
   dirty: ComputedRef<boolean>;
-  select: (proposal: CurationProposal) => Promise<void>;
+  select: (proposal?: CurationProposal) => Promise<void>;
+  invalidate: () => void;
   review: () => Promise<void>;
   decide: (action: "incorporar" | "rejeitar") => Promise<void>;
 } {
@@ -40,84 +42,138 @@ export function useCurationReview(input: {
   const reason = ref("");
   const preview = ref<CurationPreview>();
   const dirty = computed(() => !!reason.value || confirmed.value);
-  const timer = window.setInterval(() => {
-    if (preview.value && Date.parse(preview.value.expiresAt) <= Date.now()) {
-      preview.value = undefined;
-      confirmed.value = false;
-      input.message.value = "Revisão expirada. Revise novamente.";
-    }
-  }, 1000);
-  onBeforeUnmount(() => {
-    window.clearInterval(timer);
-  });
-  async function select(proposal: CurationProposal): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let generation = 0;
+  function invalidatePreview() {
+    generation++;
+    clearTimeout(timer);
+    preview.value = undefined;
+    confirmed.value = false;
+  }
+  function invalidate() {
+    invalidatePreview();
+    reason.value = "";
+    selected.value = undefined;
+  }
+  watch(input.mayReview, invalidate, { flush: "sync" });
+  watch(input.draftDirty, invalidatePreview, { flush: "sync" });
+  onScopeDispose(invalidatePreview);
+  async function select(proposal?: CurationProposal): Promise<void> {
+    const version = generation;
     if ((reason.value || confirmed.value) && !(await input.confirmDiscard())) {
       return;
     }
+    if (!input.isLive() || version !== generation) return;
+    invalidate();
     selected.value = proposal;
-    reason.value = "";
-    confirmed.value = false;
-    preview.value = undefined;
     input.error.value = "";
     input.message.value = "";
   }
   async function review(): Promise<void> {
-    if (!selected.value || input.draftDirty()) {
+    if (selected.value?.state !== "pending" || input.draftDirty() || !input.mayReview()) {
       return;
     }
-    const id = selected.value.id;
+    const current = selected.value;
     await input.run(async () => {
+      invalidatePreview();
+      const version = generation;
       const data = await input.api<{
         confirmationHash: string;
         expiresAt: string;
         content: unknown;
+        proposalVersion?: number;
         patternRevision?: number;
         profileRevision?: number;
         changes: { kind: string; path: string }[];
-      }>(`${input.root()}/${id}/preview`, {});
-      if (input.isLive()) {
-        preview.value = { ...data, content: structureContentSchema.parse(data.content) };
-        confirmed.value = false;
+      }>(`${input.root()}/${current.id}/preview`, {});
+      if (!input.isLive() || version !== generation) return;
+      const revision = input.physical ? data.profileRevision : data.patternRevision;
+      const ttl = Date.parse(data.expiresAt) - Date.now();
+      if (
+        !Number.isFinite(ttl) ||
+        ttl <= 0 ||
+        !Number.isInteger(revision) ||
+        (!input.physical && data.proposalVersion !== current.version) ||
+        !/^[a-f0-9]{64}$/.test(data.confirmationHash)
+      ) {
+        throw new Error("Prévia vencida ou divergente. Atualize as propostas e revise novamente.");
       }
+      preview.value = { ...data, content: structureContentSchema.parse(data.content) };
+      timer = setTimeout(() => {
+        invalidatePreview();
+        input.message.value = "Revisão expirada. Revise novamente.";
+      }, ttl);
     });
   }
   async function decide(action: "incorporar" | "rejeitar"): Promise<void> {
-    if (!selected.value || !confirmed.value || !reason.value.trim() || input.draftDirty()) {
+    if (
+      selected.value?.state !== "pending" ||
+      !input.mayReview() ||
+      !confirmed.value ||
+      !reason.value.trim() ||
+      input.draftDirty()
+    ) {
       return;
     }
     const current = selected.value;
     const currentPreview = preview.value;
     let changed = "";
     await input.run(async () => {
-      if (action === "incorporar" && !currentPreview) {
+      if (
+        action === "incorporar" &&
+        (!currentPreview || Date.parse(currentPreview.expiresAt) <= Date.now())
+      ) {
+        invalidatePreview();
         throw new Error("Revise o conteúdo exato antes de incorporar.");
       }
-      await input.api(
+      const reasonText = reason.value.trim();
+      const resourceId = "profileId" in current ? current.profileId : current.patternId;
+      // Never reuse a confirmation after dispatch, even if the reply is lost.
+      invalidate();
+      const ticket = generation;
+      const result = await input.api<{
+        state: string;
+        proposalId?: string;
+        patternId?: string;
+        profileId?: string;
+        revision?: number;
+        published?: boolean;
+        semanticApproval?: boolean;
+      }>(
         `${input.root()}/${current.id}/${action}`,
         action === "incorporar"
-          ? { confirmationHash: currentPreview!.confirmationHash, reason: reason.value }
-          : { expectedVersion: current.version, reason: reason.value },
+          ? { confirmationHash: currentPreview!.confirmationHash, reason: reasonText }
+          : { expectedVersion: current.version, reason: reasonText },
       );
-      if (!input.isLive()) {
-        return;
-      }
-      selected.value = undefined;
-      reason.value = "";
-      confirmed.value = false;
-      preview.value = undefined;
-      await input.refresh();
+      if (!input.isLive() || ticket !== generation) return;
+      const revision = input.physical
+        ? currentPreview?.profileRevision
+        : currentPreview?.patternRevision;
+      const valid =
+        action === "incorporar"
+          ? result.state === "incorporated" &&
+            result.proposalId === current.id &&
+            (input.physical ? result.profileId : result.patternId) === resourceId &&
+            result.revision === revision! + 1 &&
+            result.published === false &&
+            result.semanticApproval === false
+          : result.state === "rejected" &&
+            (!input.physical || (result.proposalId === current.id && result.published === false));
+      if (!valid)
+        throw new Error("Decisão sem confirmação. Confira a listagem antes de continuar.");
       input.message.value =
         action === "incorporar"
-          ? `Proposta incorporada somente ao rascunho. Revise exemplos e publique ${input.physical ? "o perfil" : "o padrão"} separadamente; skills e tokens permanecem sem atualização automática.`
-          : "Proposta rejeitada; conteúdo e publicações preservados.";
+          ? `Proposta incorporada somente ao rascunho na revisão ${result.revision}. Teste o caso e confirme a prévia dessa revisão antes de publicar ${input.physical ? "o perfil" : "o padrão"}.`
+          : "Proposta rejeitada. Conteúdo e publicações preservados.";
       if (action === "incorporar") {
-        changed = "profileId" in current ? current.profileId : current.patternId;
+        changed = resourceId;
       }
+      await input.refresh();
     });
     await nextTick();
     if (input.isLive() && changed) {
       input.emitUpdated(changed);
     }
   }
-  return { selected, reason, confirmed, preview, dirty, select, review, decide };
+  return { selected, reason, confirmed, preview, dirty, select, review, decide, invalidate };
 }

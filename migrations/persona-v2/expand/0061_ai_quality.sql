@@ -1,0 +1,1 @@
+CREATE TABLE persona_ai_quality_v2 (id uuid PRIMARY KEY, persona_id uuid NOT NULL, owner_id uuid NOT NULL, kind text NOT NULL, revision integer NOT NULL, payload jsonb NOT NULL, recorded_at timestamptz NOT NULL);

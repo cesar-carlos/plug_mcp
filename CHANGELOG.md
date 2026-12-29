@@ -11,6 +11,16 @@ Itens novos entram em **Unreleased**. Só promove para uma versão quando houver
 
 ## [Unreleased]
 
+### Avaliação da IA
+
+- O responsável pode selecionar e versionar casos sintéticos em Treinamentos e consultar os resumos por persona após a expansão 0061, preparada para a versão seguinte. O operador dispõe de comparação por tentativa, duração e evidências de escolha de skill, fonte e cálculo. Simulações permanecem separadas das medições reais.
+
+- O console explica a ordem da busca concedida e permite simular a descoberta de uma consulta salva em relação à publicação vigente, sem gravar a pergunta ou executar SQL.
+- O dicionário compara indicadores homônimos e permite copiar uma definição para edição após conferir a publicação, a base, o dialeto e o mapeamento de campos. O console também permite consultar pedidos de treinamento e descarta prévias de curadoria que perderam a validade.
+
+- O avaliador de operador ganhou casos comerciais com referências independentes e módulos separados de transporte, consumidor e julgador. A verificação diferencia recusa, indisponibilidade e resposta parcial e exige prova da leitura recusada nos casos de revogação configurados.
+- `buscar_contexto` reconhece NF e UF, evita resultados causados apenas por termos genéricos e prioriza palavras inteiras, frases e definições comerciais antes de cortar a lista. O campo adicional `relevance` ordena candidatas da mesma pergunta e `score` mantém a contagem de termos.
+
 ### Retenção após o deploy
 
 - A limpeza mantém a versão atual e a anterior para rollback. Após validar o serviço, remove backups antigos de imagem com origem comprovada e confere o hash de arquivos de transporte residuais. O executor limpa os arquivos baixados mesmo em falha.

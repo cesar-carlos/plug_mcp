@@ -2,6 +2,7 @@ import { computed, onBeforeUnmount, ref, watch, type ComputedRef, type Ref } fro
 import type { ProfilePublication } from "./knowledge-model";
 import type { Content } from "./knowledge-model";
 import { useErrorSummary } from "./useErrorSummary";
+import { ConsoleRequestError } from "./model";
 import type { CurationExample, CurationProposal, CurationProposalKind } from "./curation-proposal";
 import { useCurationProposal } from "./use-curation-proposal";
 import { useCurationReview, type CurationPreview } from "./use-curation-review";
@@ -52,7 +53,7 @@ export interface CurationPanelState {
   refresh: (append?: boolean) => Promise<void>;
   propose: () => Promise<void>;
   loadStructure: () => Promise<void>;
-  select: (proposal: CurationProposal) => Promise<void>;
+  select: (proposal?: CurationProposal) => Promise<void>;
   review: () => Promise<void>;
   decide: (action: "incorporar" | "rejeitar") => Promise<void>;
 }
@@ -102,6 +103,12 @@ export function useCurationPanel(
       await action();
     } catch (cause) {
       if (live) {
+        if (cause instanceof ConsoleRequestError && [0, 401, 403, 409].includes(cause.status)) {
+          reviewState.invalidate();
+          proposals.value = [];
+          nextCursor.value = null;
+          physicalMayReview.value = false;
+        }
         error.value =
           cause instanceof Error ? cause.message : "Não foi possível concluir a curadoria.";
       }
@@ -113,6 +120,8 @@ export function useCurationPanel(
     }
   }
   async function refresh(append = false): Promise<void> {
+    if (props.role === "reader") return;
+    const role = props.role;
     const data = await props.api<{
       proposals: CurationProposal[];
       nextCursor: string | null;
@@ -120,12 +129,26 @@ export function useCurationPanel(
     }>(
       `${root()}${append && nextCursor.value ? `?beforeId=${encodeURIComponent(nextCursor.value)}` : ""}`,
     );
-    if (!live) {
+    if (!live || role !== props.role) {
       return;
     }
     proposals.value = append ? [...proposals.value, ...data.proposals] : data.proposals;
     nextCursor.value = data.nextCursor;
     physicalMayReview.value = data.mayReview === true;
+    const current = reviewState.selected.value;
+    if (
+      current &&
+      !proposals.value.some(
+        (p) =>
+          p.id === current.id &&
+          p.version === current.version &&
+          p.state === current.state &&
+          p.hash === current.hash,
+      )
+    ) {
+      reviewState.invalidate();
+      message.value = "A proposta mudou ou saiu desta página. Confira a listagem atualizada.";
+    }
   }
   const proposal = useCurationProposal({
     catalogId: props.catalogId,
@@ -146,6 +169,7 @@ export function useCurationPanel(
     run,
     isLive,
     draftDirty: () => props.draftDirty,
+    mayReview: () => mayReview.value,
     confirmDiscard: () => props.confirmDiscard(),
     root,
     refresh,
@@ -154,6 +178,16 @@ export function useCurationPanel(
     emitUpdated: (resourceId) => emit("updated", resourceId),
   });
   const dirty = computed(() => proposal.dirty.value || reviewState.dirty.value);
+  watch(
+    () => props.role,
+    () => {
+      reviewState.invalidate();
+      proposals.value = [];
+      nextCursor.value = null;
+      message.value = "";
+    },
+    { flush: "sync" },
+  );
   watch(dirty, (value) => emit("dirty", value), { immediate: true });
   onBeforeUnmount(() => {
     live = false;

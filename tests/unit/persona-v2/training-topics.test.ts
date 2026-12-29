@@ -16,6 +16,13 @@ import {
 } from "../../../scripts/persona-training-budgets.js";
 
 describe("public persona training topics", () => {
+  it("orienta a distinguir relevância de autorização e a esclarecer ambiguidades", () => {
+    const knowledge = JSON.stringify(trainingTopic("knowledge"));
+    expect(knowledge).toContain("palavras inteiras (NF, UF)");
+    expect(knowledge).toContain("Confira origem e finalidade em obter_skill");
+    expect(knowledge).toContain("Esclareça ambiguidades");
+    expect(knowledge).toContain("O índice não autoriza uso");
+  });
   it.each([undefined, "sql", "knowledge"] as const)(
     "guia %s resolve lojas sem inventar identidade nem bloquear derivação autorizada",
     (topic) => {

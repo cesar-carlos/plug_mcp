@@ -3781,6 +3781,40 @@ test("dataset de origem carrega sementes revisáveis sem salvar caso e preserva 
   await expect(finalOrigin).toContainText("as sementes correspondiam ao dataset de origem");
 });
 
+test("simulação editorial compara as versões sem gravar a pergunta nem alterar o treinamento", async ({
+  page,
+}) => {
+  await login(page);
+  await createPersona(page, `Descoberta ${randomUUID()}`);
+  await addSource(page, "a");
+  await train(page, "a");
+  await page.setViewportSize({ width: 390, height: 844 });
+  const paths: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() !== "GET") paths.push(new URL(request.url()).pathname.split("/").at(-1)!);
+  });
+  const summary = page.getByText("Simular descoberta da consulta", { exact: true });
+  await summary.press("Enter");
+  const question = page.getByLabel("Pergunta de exemplo", { exact: true });
+  await question.fill("Pedidos em reais");
+  await question.press("Enter");
+  const panel = page.locator("details").filter({ has: summary });
+  await expect(panel.getByText("Comparação concluída.")).toBeVisible();
+  await expect(panel.getByText("Termos encontrados", { exact: false })).toHaveCount(2);
+  await expect(panel.getByText(/Valor em reais/)).toHaveCount(2);
+  expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await question.fill("Semcorrespondenciaxyz");
+  await expect(panel.getByText(/Valor em reais/)).toHaveCount(0);
+  await question.press("Enter");
+  await expect(panel.getByText("Nenhum termo encontrado nesta versão.")).toHaveCount(2);
+  await summary.press("Enter");
+  await expect(question).toHaveValue("");
+  await expect(page.getByLabel("Objetivo da consulta", { exact: true })).toHaveValue(
+    "Consultar pedidos da empresa a",
+  );
+  expect(paths).toEqual(["comparar-descoberta", "comparar-descoberta"]);
+});
+
 test("editor visual de caso de consulta preserva conflito e permite remoção explícita", async ({
   page,
 }) => {

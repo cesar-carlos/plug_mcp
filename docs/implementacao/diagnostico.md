@@ -82,6 +82,10 @@ ou expressões de ordenação. Rankings parciais não comprovam classificação 
 
 ## Relatos, feedback e triagem
 
+O [fluxo de revisão](../features/qualidade-ia/ia05.md#ia05b--revisão-pelo-curador)
+separa o [pedido temporário](../../web/src/persona-v2/use-training-requests.ts)
+do feedback de uma publicação e da decisão do curador.
+
 - `reportar_erro_interacao` é explícita e depende de descoberta. Conserve pergunta, categoria, erro e ferramentas executadas no MCP, sem SQL, parâmetros, linhas ou segredos. Não completar o primeiro envio com `supportId` depois. A listagem administrativa fica restrita à persona autorizada. Relatar não treina, amplia concessões ou autoriza repetição.
 - Consulte `error.data` no JSON-RPC. Preserve o ID e o desafio da própria requisição. O relato aceita `protocol`, `authentication`, `request`, `validar_escopo`, `sql.execute` e `rpc`. Falha no relato encerra a tentativa com o seu próprio ID. Diferencie finalidade sem permissão de origem de campo não comprovada, sem registrar nomes de campos.
 - Na busca administrativa, combine `reportId` do comprovante e `supportId` da falha original. O cursor pertence ao mesmo conjunto filtrado. O filtro `kind` separa `training_request` e `interaction_error`. A expiração textual não remove a possibilidade de filtrar o comprovante.

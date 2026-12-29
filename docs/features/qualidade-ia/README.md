@@ -2,30 +2,40 @@
 
 [Prioridades do produto](../../persona-v2/remaining-plan.md#qualidade-das-respostas-da-ia) · [Regras globais](../../../AGENTS.md) · [Índice de implementação](../../implementacao/README.md)
 
-**Estado inicial · Planejado.** Para assumir uma subtarefa, leia as regras globais,
+**Duas rodadas implementadas localmente.** Para assumir uma subtarefa, leia as regras globais,
 esta página e somente a ficha do ID escolhido. As letras identificam entregas
 independentes quando os pré-requisitos permitem. A numeração indica a frente,
 sem exigir oito etapas em série.
 
 ## Primeira rodada em paralelo
 
-| Agente | Subtarefa pronta para iniciar                                     | Entrega para os demais                                                                           |
+| Agente | Subtarefa                                                         | Entrega para os demais                                                                           |
 | ------ | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | A      | [IA01a · Casos de negócio](ia01.md#ia01a--casos-de-negócio)       | Perguntas sintéticas, referências privadas por turno e divisão entre ajuste e avaliação.         |
 | B      | [IA01b · Transporte isolado](ia01.md#ia01b--transporte-isolado)   | Sessão de leitura restrita, evidências da cadeia e teste de recusa.                              |
 | C      | [IA01c · Modelo e julgador](ia01.md#ia01c--modelo-e-julgador)     | Adaptadores separados, versões identificadas e testes de isolamento das referências.             |
 | D      | [IA02a · Referência da busca](ia02.md#ia02a--referência-da-busca) | Casos com siglas, termos ambíguos e negativos. Resultado da busca atual antes de mudar o código. |
 
-B e C podem usar as [interfaces do avaliador](../../../tests/evaluation/persona-v2-evaluator.ts)
-com dados simulados. A rodada real depende da disponibilidade da cadeia isolada, do
-modelo e do julgador. Se algum faltar, registrar a pendência e seguir com o trabalho
-offline, sem atribuir acertos à IA.
+O [conjunto de negócio](casos.md) e a [referência da busca](busca.md) estão
+disponíveis para comparação. O [transporte](transporte.md) passou por testes
+HTTP e PostgreSQL com o Hub simulado. Os [adaptadores de inferência](modelo.md)
+foram exercitados com respostas sintéticas. IA01d já tem preparação de dados e
+controle de tentativas. O responsável adiou a medição com a cadeia nativa e
+serviços de inferência identificados.
+Esses testes não medem a qualidade de um modelo real.
 
 ## Próximas rodadas
 
-Assim que D concluir IA02a, distribuir IA02b e IA02c entre agentes livres.
-Com IA01a e IA02a prontas, IA04a e IA05a também podem começar em paralelo.
-Se houver disputa por agentes, concluir primeiro as duas frentes P0.
+**Próximo passo P0** — IA02b e IA02c foram integradas em IA02d. A
+[comparação lexical](busca.md#resultado-da-busca-integrada) está disponível.
+Ao retomar a medição, verificar a cadeia e a inferência de IA01d antes de comparar as respostas em IA02e. A
+[validação do incremento](../../persona-v2/validation/2026-12-29-qualidade-ia.md)
+separa a evidência local da medição ainda pendente.
+
+- IA03 usa a classificação de IA02d na busca da conexão e na simulação do rascunho.
+- IA04a e IA04c têm [casos de cálculo](indicadores.md). IA04b reutiliza definições na edição da consulta.
+- IA05a verifica relatos e feedback. IA05b trata a revisão no console. IA05c depende de uma publicação reavaliada por IA01d.
+- IA01e já tem [painel e casos versionados](painel.md) em ambiente local. O [comparador de IA02e](comparacao.md) aguarda duas medições reais. IA06 e IA07 só avançam após IA02e comprovar uma necessidade.
 
 | Frente                             | Como dividir o trabalho                                                                 | Ponto de integração                                                               |
 | ---------------------------------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |

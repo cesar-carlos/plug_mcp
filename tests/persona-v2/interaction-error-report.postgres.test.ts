@@ -151,6 +151,37 @@ afterAll(async () => {
   }
 });
 
+const expireText = async (id: string) => {
+  const retention = await db.query(
+    `SELECT t.expires_at = r.created_at + interval '24 hours' AS correct
+     FROM interaction_error_report_v2 r JOIN interaction_error_text_v2 t USING(id) WHERE r.id=$1`,
+    [id],
+  );
+  expect(retention.rows).toEqual([{ correct: true }]);
+  // Age the immutable payload in this isolated fixture, leaving the report intact.
+  await db.query(
+    `WITH removed AS (DELETE FROM interaction_error_text_v2 WHERE id=$1 RETURNING *)
+    INSERT INTO interaction_error_text_v2 SELECT id,question,category_detail,error_message,execution,
+    clock_timestamp()-interval '1 second' FROM removed`,
+    [id],
+  );
+};
+
+const purgeExpiredText = async (id: string) => {
+  const worker = new PostgresPersonaEphemeralWorker(db);
+  const now = new Date();
+  const owner = randomUUID();
+  expect(await worker.claim(owner, now, new Date(now.getTime() + 10000))).toBe(true);
+  try {
+    expect((await worker.process(owner, now)).interactionTexts).toBe(1);
+  } finally {
+    await worker.release(owner);
+  }
+  expect(
+    (await db.query("SELECT id FROM interaction_error_text_v2 WHERE id=$1", [id])).rowCount,
+  ).toBe(0);
+};
+
 it("grava o relato completo, não o atualiza e limita a persona dona", async () => {
   const issued = await post(`/api/admin/personas/${personaId}/tokens`, {
     name: "Consumidor",
@@ -232,14 +263,8 @@ it("grava o relato completo, não o atualiza e limita a persona dona", async () 
   expect(items[1]).toMatchObject({ skillId: grantedSkill, category: "consulta" });
   const other = await get(`/api/admin/personas/${otherPersonaId}/erros-interacao`).expect(200);
   expect(other.body.items).toEqual([]);
-  // Seed an already expired payload in the isolated fixture.
   const id = reportIdOf(created.value);
-  await db.query(
-    `WITH removed AS (DELETE FROM interaction_error_text_v2 WHERE id=$1 RETURNING *)
-    INSERT INTO interaction_error_text_v2 SELECT id,question,category_detail,error_message,execution,
-    clock_timestamp()-interval '1 second' FROM removed`,
-    [id],
-  );
+  await expireText(id);
   const page = (await get(`/api/admin/personas/${personaId}/erros-interacao`).expect(200)).body as {
     items: { id: string; error: object }[];
   };
@@ -271,18 +296,7 @@ it("grava o relato completo, não o atualiza e limita a persona dona", async () 
   expect(expired).not.toHaveProperty("question");
   expect(expired).not.toHaveProperty("execution");
   expect(expired?.error).not.toHaveProperty("message");
-  const worker = new PostgresPersonaEphemeralWorker(db);
-  const now = new Date();
-  const owner = randomUUID();
-  expect(await worker.claim(owner, now, new Date(now.getTime() + 10000))).toBe(true);
-  try {
-    expect((await worker.process(owner, now)).interactionTexts).toBe(1);
-  } finally {
-    await worker.release(owner);
-  }
-  expect(
-    (await db.query("SELECT id FROM interaction_error_text_v2 WHERE id=$1", [id])).rowCount,
-  ).toBe(0);
+  await purgeExpiredText(id);
   expect((await call(token, report(supportId))).value).toMatchObject({ reportId: id });
   clientId = "interaction-owner-b";
   const outsider = await request(runtime.app)
@@ -325,7 +339,7 @@ it("grava o relato completo, não o atualiza e limita a persona dona", async () 
   expect(invalid.status).toBe(401);
 }, 60_000);
 
-it("recusa o relato novo acima de vinte por hora e preserva o supportId já gravado", async () => {
+it("compartilha cota de relatos e lacunas e recupera a confirmação perdida na cota cheia", async () => {
   const issued = await post(`/api/admin/personas/${personaId}/tokens`, {
     name: "Cota",
     expiresAt: null,
@@ -336,13 +350,55 @@ it("recusa o relato novo acima de vinte por hora e preserva o supportId já grav
   const first = randomUUID();
   const created = await call(token, { ...report(first), skillId: undefined });
   expect(created.denied, JSON.stringify(created.value)).toBe(false);
-  for (let index = 1; index < INTERACTION_ERROR_REPORTS_PER_HOUR; index += 1) {
+  for (let index = 1; index < INTERACTION_ERROR_REPORTS_PER_HOUR - 1; index += 1) {
     const next = await call(token, { ...report(randomUUID()), skillId: undefined });
     expect(next.denied, JSON.stringify(next.value)).toBe(false);
   }
-  const blocked = await call(token, { ...report(randomUUID()), skillId: undefined });
-  expect(blocked.denied).toBe(true);
-  expect(blocked.value).toMatchObject({ error: { code: "BUDGET_EXCEEDED" } });
+  const tool = "solicitar_melhoria_treinamento";
+  const gap = {
+    requestId: randomUUID(),
+    intent: "Calcular margem por loja",
+    gap: "metrica",
+    missing: "A métrica de margem por loja não está disponível.",
+    acceptance: "Com venda de dez e custo de seis, a margem é quatro.",
+  };
+  expect((await call(token, {}, "listar_skills")).value).toEqual([]);
+  expect((await call(token, { pergunta: "margem" }, "buscar_contexto")).value).toMatchObject({
+    matches: [],
+  });
+  // Discard the original receipt to simulate lost confirmation after commit.
+  await call(token, gap, tool);
+  const stored = await db.query<{ id: string }>(
+    "SELECT id FROM interaction_error_report_v2 WHERE token_id=$1 AND training_request_id=$2",
+    [issued.body.tokenId, gap.requestId],
+  );
+  expect(stored.rowCount).toBe(1);
+  for (const blocked of [
+    await call(token, { ...report(randomUUID()), skillId: undefined }),
+    await call(token, { ...gap, requestId: randomUUID() }, tool),
+  ]) {
+    expect(blocked.denied).toBe(true);
+    expect(blocked.value).toMatchObject({ error: { code: "BUDGET_EXCEEDED" } });
+  }
+  // Explicit reconciliation with the original token and requestId.
+  const id = stored.rows[0]!.id;
+  const recovered = await call(token, gap, tool);
+  expect(recovered.value).toEqual({
+    reportId: id,
+    retryAuthorized: false,
+    trainingChanged: false,
+    authorityChanged: false,
+  });
+  const page = await get(
+    `/api/admin/personas/${personaId}/erros-interacao?kind=training_request&reportId=${id}`,
+  ).expect(200);
+  expect(page.body.items).toMatchObject([{ id, trainingRequest: { intent: gap.intent } }]);
+  expect(page.body.items[0]).not.toHaveProperty("sourceReportId");
+  expect(page.body.items[0].error).not.toHaveProperty("supportId");
+  const count = await db.query("SELECT id FROM interaction_error_report_v2 WHERE token_id=$1", [
+    issued.body.tokenId,
+  ]);
+  expect(count.rowCount).toBe(INTERACTION_ERROR_REPORTS_PER_HOUR);
   const replay = await call(token, { ...report(first, "não substitui"), skillId: undefined });
   expect(replay.denied, JSON.stringify(replay.value)).toBe(false);
   expect(replay.value).toMatchObject({ reportId: reportIdOf(created.value) });
@@ -404,20 +460,25 @@ it("encaminha lacuna sem skill, separa relatos e protege a triagem", async () =>
       ).expect(200)
     ).body.items,
   ).toEqual([]);
-  expect(
-    (
-      await db.query(
-        "SELECT evento FROM audit_v2 WHERE evento='training_request.created' AND persona_id=$1",
-        [personaId],
-      )
-    ).rowCount,
-  ).toBe(1);
-  await db.query("DELETE FROM interaction_error_text_v2 WHERE id=$1", [id]);
+  await expireText(id);
+  const expired = (await get(path).expect(200)).body.items[0];
+  expect(expired).toMatchObject({ id, sourceReportId, trainingGap: "regra", textExpired: true });
+  expect(expired).not.toHaveProperty("trainingRequest");
+  expect(expired).not.toHaveProperty("question");
+  expect(expired).not.toHaveProperty("execution");
+  expect(expired.error).not.toHaveProperty("message");
+  await purgeExpiredText(id);
   const replay = await call(token, { ...input, acceptance: "Outro critério." }, tool);
   expect(replay.value).toEqual(result.value);
   const afterCleanup = await get(path).expect(200);
-  expect(afterCleanup.body.items[0]).toMatchObject({ id, trainingGap: "regra", textExpired: true });
-  expect(afterCleanup.body.items[0]).not.toHaveProperty("trainingRequest");
+  expect(afterCleanup.body.items).toEqual([expired]);
+  const audit = await db.query("SELECT * FROM audit_v2 WHERE persona_id=$1 AND token_id=$2", [
+    personaId,
+    issued.body.tokenId,
+  ]);
+  expect(audit.rows.filter((row) => row.evento === "training_request.created")).toHaveLength(1);
+  for (const text of [input.intent, input.missing, input.acceptance, "Outro critério."])
+    expect(JSON.stringify(audit.rows)).not.toContain(text);
   const otherToken = await post(`/api/admin/personas/${personaId}/tokens`, {
     name: "Outra triagem",
     expiresAt: null,

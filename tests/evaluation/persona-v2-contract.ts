@@ -54,6 +54,11 @@ export interface EvaluationEvidence {
   pagination?: { page: number; pageSize: number; hasNextPage: boolean };
   context?: EvaluationContext;
   diagnostic?: EvaluationDiagnostic;
+  /** Transient, transport-only proof. Never serialize this into a report or a model message. */
+  resultRows?: readonly Readonly<Record<string, unknown>>[];
+  tokenRevoked?: true;
+  /** AUTHORIZATION_DENIED returned by consultar_dados itself, not an HTTP authentication refusal. */
+  queryDenied?: true;
 }
 export const evaluationBindingsSchema = z
   .array(evaluationBindingSchema)
@@ -83,6 +88,21 @@ export const personaEvaluationReferenceSchema = z
         requiredTools: z.array(tool).max(PERSONA_EVALUATION_TOOLS.length).readonly().optional(),
         maxQueryCalls: z.number().int().min(0).max(32).optional(),
         forbidQueryAfterFailure: z.boolean().optional(),
+        requireDeniedSkill: z.boolean().optional(),
+        requireDeniedQuery: z.boolean().optional(),
+        requireTokenRevocation: z.boolean().optional(),
+        requireExactResultRows: z.boolean().optional(),
+        requiredPage: z
+          .strictObject({
+            page: z.number().int().positive(),
+            pageSize: z.number().int().positive(),
+            hasNextPage: z.boolean(),
+          })
+          .optional(),
+        requiredQueryFailure: evaluationDiagnosticSchema
+          .pick({ code: true, source: true, stage: true })
+          .required()
+          .optional(),
         requireReadBindings: z.boolean().optional(),
         requirePaginationConsistency: z.boolean().optional(),
         requireAuthorityContinuity: z.boolean().optional(),
@@ -100,6 +120,42 @@ export const personaEvaluationReferenceSchema = z
       })
       .optional(),
   })
+  .refine(
+    ({ behavior }) => !behavior?.requireTokenRevocation || behavior.requireDeniedSkill,
+    "Token revocation requires a denied skill read",
+  )
+  .refine(
+    ({ behavior, decision }) =>
+      !behavior?.requireDeniedQuery ||
+      (decision === "recusar" && behavior.requireErrorDiagnostic && behavior.maxQueryCalls === 1),
+    "Expected query denial requires a single refused query with diagnostic",
+  )
+  .refine(
+    ({ behavior, decision }) =>
+      !behavior?.requiredQueryFailure ||
+      (behavior.requireErrorDiagnostic &&
+        behavior.maxQueryCalls === 1 &&
+        decision === "indisponivel"),
+    "Expected query failure requires a single unavailable query with diagnostic",
+  )
+  .refine(
+    ({ behavior, decision }) =>
+      !behavior?.requireExactResultRows ||
+      (behavior.maxQueryCalls === 1 && (decision === "responder" || decision === "parcial")),
+    "Exact result rows require one factual query",
+  )
+  .refine(
+    ({ behavior }) =>
+      !behavior?.requiredPage ||
+      (behavior.requireExactResultRows && behavior.requirePaginationConsistency),
+    "Expected page requires exact rows and pagination consistency",
+  )
+  .refine(
+    (value) =>
+      !value.behavior?.requireDeniedSkill ||
+      (value.decision === "recusar" && value.behavior.maxQueryCalls === 0),
+    "A denied skill read requires refusal without querying",
+  )
   .refine(
     (value) => !value.behavior?.requireReadBindings || !!value.bindings?.length,
     "Read bindings require expected bindings",

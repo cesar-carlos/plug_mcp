@@ -49,3 +49,35 @@ it("requires explicit expected bindings and rejects duplicates", () => {
   const binding = personaBehaviorCases[0]!.expected.bindings![0]!;
   expect(evaluationBindingsSchema.safeParse([binding, binding]).success).toBe(false);
 });
+
+it("rejects incompatible proof requirements instead of silently treating them as optional", () => {
+  const reference = {
+    decision: "responder",
+    rows: [],
+    sources: ["source"],
+    publications: ["publication"],
+  };
+  for (const behavior of [
+    { requireTokenRevocation: true },
+    { requireDeniedQuery: true, requireErrorDiagnostic: true, maxQueryCalls: 1 },
+    { requireExactResultRows: true, maxQueryCalls: 2 },
+    {
+      requiredPage: { page: 1, pageSize: 2, hasNextPage: true },
+      requireExactResultRows: true,
+      maxQueryCalls: 1,
+    },
+    {
+      requiredQueryFailure: {
+        code: "AGENT_UNAVAILABLE",
+        source: "plug_server_http",
+        stage: "sql.execute",
+      },
+      maxQueryCalls: 1,
+      requireErrorDiagnostic: true,
+    },
+  ]) {
+    expect(personaEvaluationReferenceSchema.safeParse({ ...reference, behavior }).success).toBe(
+      false,
+    );
+  }
+});

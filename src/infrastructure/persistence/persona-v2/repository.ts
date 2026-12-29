@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { PostgresQualityStore } from "./ai-quality.js";
 import type { PhysicalQueryFence } from "../../../domain/ports/persona-query-reuse.port.js";
 import type { CryptoPort } from "../../../domain/ports/crypto.port.js";
 import { PostgresPersonaSecurity } from "./security.js";
@@ -215,6 +216,7 @@ export class PostgresPersonaTransaction implements PersonaTransaction {
   readonly profiles: PostgresPhysicalProfiles;
   readonly catalog: PostgresPersonaCatalogTransaction;
   readonly knowledgeIndex: PostgresPublicationKnowledgeIndex;
+  readonly quality: PostgresQualityStore;
   constructor(
     private readonly client: pg.PoolClient,
     crypto?: CryptoPort,
@@ -233,6 +235,7 @@ export class PostgresPersonaTransaction implements PersonaTransaction {
     this.interactionErrors = new PostgresInteractionErrors(client);
     this.catalog = new PostgresPersonaCatalogTransaction(client);
     this.knowledgeIndex = new PostgresPublicationKnowledgeIndex(client);
+    this.quality = new PostgresQualityStore(client);
   }
 
   async setAdministrativeActor(ownerId: string): Promise<void> {

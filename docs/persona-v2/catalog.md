@@ -26,6 +26,20 @@ perfil não exige republicar SQL. `listar_skills` conserva a lista resumida e
 Entrega de instruções não comprova adesão da IA; não há auditoria de conteúdo
 ou confirmação de leitura pelo modelo. Não registrar o texto do perfil nos logs.
 
+## Descoberta editorial e indicadores
+
+As duas leituras abaixo usam POST em `/api/admin/personas/:personaId/skills/:skillId`,
+sessão do responsável e CSRF. A resposta usa `Cache-Control: no-store`. A
+transação verifica a persona, a revisão salva, a fonte ativa e os vínculos do
+conhecimento compartilhado. Nenhuma leitura gera confirmação de publicação.
+
+- `/comparar-descoberta` recebe `question` de 1 a 2.000 caracteres, `expectedRevision` e `expectedPublicationId` (nulo sem publicação). Retorna `draft` e `published`, com nome, revisão, fonte, finalidade, termos encontrados e até vinte itens ordenados por versão. `complete` sinaliza corte. A projeção do rascunho existe apenas em memória. A pergunta não vai para o índice, a auditoria ou o histórico. A prévia não avalia concessões de outro token nem roda SQL. `executionAuthorized` e `semanticApproval` permanecem falsos.
+- `/indicadores` recebe `expectedRevision`. Projeta as métricas de consultas publicadas vigentes da persona com base, dialeto, nome, revisão, ID e hash. Uma lista de métricas vazia indica ausência de definição naquela versão. Nomes ou identificadores iguais não unificam definições. Antes da cópia, enviar também `expectedPublication` com `skillId`, `id` e `hash`. A releitura deve retornar a publicação exata na mesma fonte e no mesmo dialeto do destino. Mudança de revisão, origem indisponível ou versão obsoleta impede o reaproveitamento.
+
+Reutilizar uma definição requer mapear entradas e grão, conferir as regras e
+salvar explicitamente a edição. A cópia não acompanha mudanças posteriores da
+origem, não transfere casos, relatórios, permissões ou aprovação.
+
 ## Qualidade do treinamento e semântica comercial
 
 Novos previews/publicações de consulta com agregação, GROUP BY, JOIN (inclusive

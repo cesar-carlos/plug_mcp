@@ -26,7 +26,8 @@ import { authorizeOperationPublication } from "./operation-authority.js";
 import { sharedQueryKnowledgeCurrent } from "./shared-query-adoption.js";
 import { sharedOperationKnowledgeCurrent } from "./shared-operation-adoption.js";
 import { publicationKnowledgeDocuments, normalizeKnowledgeText } from "./knowledge-documents.js";
-import { knowledgeSearchTerms, matchingKnowledgeTerms } from "./knowledge-search.js";
+import { knowledgeSearchTerms } from "./knowledge-search.js";
+import { rankKnowledge } from "./knowledge-ranking.js";
 import {
   queryKnowledgeGraph,
   operationKnowledgeGraph,
@@ -390,16 +391,7 @@ export class PersonaConsumerCatalog {
         );
         // Visibility is checked before reading/building an index, even on an index hit.
         const documents = await this.indexedKnowledge(tx, publication);
-        const itemMatches = documents
-          .map(({ text: content, ...item }) => ({
-            ...item,
-            matchedTerms: matchingKnowledgeTerms(content, terms),
-          }))
-          .filter((item) => item.matchedTerms.length);
-        const matchedTerms = terms.filter(
-          (term) =>
-            text.includes(term) || itemMatches.some((item) => item.matchedTerms.includes(term)),
-        );
+        const { itemMatches, matchedTerms, relevance } = rankKnowledge(terms, text, documents);
         if (!matchedTerms.length) continue;
         matches.push({
           skillId: skill.id,
@@ -412,17 +404,18 @@ export class PersonaConsumerCatalog {
           hash: publication.hash,
           matchedTerms,
           score: matchedTerms.length,
+          relevance,
           items: itemMatches.slice(0, KNOWLEDGE_SEARCH_MAX_RESULTS),
           itemsComplete: itemMatches.length <= KNOWLEDGE_SEARCH_MAX_RESULTS,
         });
       }
-      matches.sort((a, b) => b.score - a.score || a.slug.localeCompare(b.slug));
+      matches.sort((a, b) => b.relevance - a.relevance || a.slug.localeCompare(b.slug));
       return {
         method: "lexical",
         semanticApproval: false,
         matches: matches.slice(0, KNOWLEDGE_SEARCH_MAX_RESULTS),
         complete: matches.length <= KNOWLEDGE_SEARCH_MAX_RESULTS,
-        guidance: `Leia obter_skill e confirme a finalidade e as fontes antes de consultar. Correspondência lexical não comprova cobertura. Se não houver candidato, confira listar_skills; não invente estrutura ou resposta. ${KNOWLEDGE_GAP_DISCOVERY}`,
+        guidance: `Leia obter_skill e confirme a finalidade e as fontes antes de consultar. A relevância lexical só ordena candidatos desta pergunta. Esclareça ambiguidades sem escolher pela posição. Se não houver candidato, confira listar_skills. Não invente estrutura ou resposta. ${KNOWLEDGE_GAP_DISCOVERY}`,
       };
     });
   }

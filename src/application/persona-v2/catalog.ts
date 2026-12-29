@@ -1,5 +1,18 @@
 import { DomainError, ERROR_SOURCE } from "../../domain/errors/domain-error.js";
 import { FieldContractIndex } from "./field-contract-index.js";
+import {
+  saveQualityCases,
+  type AIQualityView,
+  type CaseRevision,
+  type QualityStore,
+} from "../../domain/persona-v2/ai-quality.js";
+import {
+  discoveryInput,
+  editorialDiscovery,
+  editorialIndicators,
+  type EditorialIndicators,
+} from "./editorial-discovery.js";
+import type { DiscoveryComparison } from "../../domain/persona-v2/knowledge-context.js";
 import { assertQueryCaseCoverage } from "./query-test-policy.js";
 import { z } from "zod";
 import {
@@ -184,6 +197,44 @@ export class PersonaCatalog {
         }
         return Promise.resolve();
       },
+    );
+  }
+
+  private async quality<T>(
+    sessionId: string,
+    personaId: string,
+    read: (store: QualityStore, owner: string) => Promise<T>,
+  ): Promise<T> {
+    return this.owned(sessionId, personaId, (tx, ownerId, context) => {
+      if (context.state || typeof sessionId !== "string")
+        throw new PersonaV2Error("AUTHORIZATION_DENIED", "Acesso restrito ao responsável.");
+      if (!tx.quality)
+        throw new PersonaV2Error("CAPABILITY_UNAVAILABLE", "Qualidade da IA indisponível.");
+      return read(tx.quality, ownerId);
+    });
+  }
+
+  async qualityView(sessionId: string, personaId: string): Promise<AIQualityView> {
+    return this.quality(sessionId, personaId, (store, owner) => store.view(personaId, owner));
+  }
+
+  async qualityCases(
+    sessionId: string,
+    personaId: string,
+    revision?: number,
+  ): Promise<CaseRevision | null> {
+    return this.quality(sessionId, personaId, (store, owner) =>
+      store.cases(personaId, owner, revision),
+    );
+  }
+
+  async saveQualityCases(
+    sessionId: string,
+    personaId: string,
+    raw: unknown,
+  ): Promise<CaseRevision> {
+    return this.quality(sessionId, personaId, (store, owner) =>
+      store.saveCases(personaId, owner, saveQualityCases.parse(raw)),
     );
   }
 
@@ -1086,6 +1137,92 @@ export class PersonaCatalog {
       const next = { ...draft, training: nextTraining, revision: draft.revision + 1 };
       await tx.catalog.update(next, draft.revision);
       return next;
+    });
+  }
+
+  async indicators(
+    sessionId: string,
+    personaId: string,
+    skillId: string,
+    raw: unknown,
+  ): Promise<EditorialIndicators> {
+    return this.owned(sessionId, personaId, (tx, ownerId, context) => {
+      if (context.state)
+        throw new PersonaV2Error("AUTHORIZATION_DENIED", "Dicionário restrito ao responsável.");
+      return editorialIndicators(tx, this.services, ownerId, personaId, skillId, raw);
+    });
+  }
+
+  async compareDiscovery(
+    sessionId: string,
+    personaId: string,
+    skillId: string,
+    raw: unknown,
+  ): Promise<DiscoveryComparison> {
+    const input = discoveryInput.parse(raw);
+    return this.owned(sessionId, personaId, async (tx, ownerId, context) => {
+      const draft = await this.requireDraft(tx, personaId, skillId, context);
+      if (context.state || draft.kind !== "consulta")
+        throw new PersonaV2Error("AUTHORIZATION_DENIED", "Prévia restrita ao editor de consultas.");
+      if (
+        draft.revision !== input.expectedRevision ||
+        draft.activePublicationId !== input.expectedPublicationId
+      )
+        throw new PersonaV2Error("OPERATION_CONFLICT", "Recarregue a revisão antes de comparar.");
+      const current = draft.activePublicationId
+        ? await tx.catalog.publication(personaId, draft.activePublicationId)
+        : null;
+      if (draft.activePublicationId && (current?.skillId !== draft.id || current.suspendedAt))
+        throw new PersonaV2Error(
+          "AUTHORIZATION_DENIED",
+          "Publicação indisponível para comparação.",
+        );
+      const prepared = await this.compile(tx, personaId, skillId, context, false);
+      if (
+        prepared.package.format !== "persona-query-v2" ||
+        prepared.draft.revision !== draft.revision
+      )
+        throw new PersonaV2Error("OPERATION_CONFLICT", "Recarregue a revisão antes de comparar.");
+      const candidate = await editorialDiscovery(
+        tx,
+        this.services,
+        ownerId,
+        prepared.source,
+        draft.slug,
+        input.question,
+        {
+          id: "draft",
+          personaId,
+          skillId,
+          revision: draft.revision,
+          package: prepared.package,
+          hash: prepared.hash,
+          sourceVersion: prepared.source.authorizationVersion,
+          sourceFingerprint: prepared.sourceFingerprint,
+          suspendedAt: null,
+        },
+        true,
+      );
+      let published = null;
+      if (current) {
+        const pkg = current.package;
+        const source = (await tx.listSources(personaId)).find(
+          (s) => pkg.format === "persona-query-v2" && s.id === pkg.sourceId,
+        );
+        if (!source || pkg.format !== "persona-query-v2")
+          throw new PersonaV2Error("AUTHORIZATION_DENIED", "Fonte indisponível para comparação.");
+        published = await editorialDiscovery(
+          tx,
+          this.services,
+          ownerId,
+          source,
+          draft.slug,
+          input.question,
+          { ...current, package: pkg },
+          false,
+        );
+      }
+      return { draft: candidate, published, executionAuthorized: false, semanticApproval: false };
     });
   }
 

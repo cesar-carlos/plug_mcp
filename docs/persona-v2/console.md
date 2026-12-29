@@ -1,5 +1,9 @@
 # Console persona-v2 — desenvolvimento e servidor de teste
 
+Em Treinamentos, o [painel Qualidade da IA](../features/qualidade-ia/painel.md)
+mostra o resumo vinculado à persona e permite versionar casos sintéticos. Só o
+operador executa avaliações. Até a expansão 0061 a leitura fica indisponível.
+
 ## Navegação e organização visual
 
 A entrada do console permite mostrar e ocultar a senha. A senha começa oculta
@@ -564,6 +568,22 @@ carregados são descartados após a transição. Recuperar não reativa publica�
 fontes suspensas, tokens ou conexões revogados. [Ciclo de vida](onboarding.md#suspensão-e-recuperação-da-persona).
 
 ## Treinamento e consultas
+
+Em **Treinamentos**, abra **Simular descoberta da consulta** em um rascunho
+salvo. Uma pergunta de exemplo compara termos, itens e origens nas duas versões
+daquela consulta. Limpar ou fechar a simulação preserva o treinamento. A edição
+da pergunta descarta o resultado anterior. A descoberta real de uma conexão
+fica na busca de conhecimento concedido, que apresenta as candidatas na ordem
+do servidor e destaca empate, corte ou falta de cobertura.
+Consulte o [contrato editorial](catalog.md#descoberta-editorial-e-indicadores).
+
+Na mesma tela, use **Dicionário de indicadores** para comparar a origem, o
+grão e as regras de cada definição. A cópia para o editor exige uma nova
+conferência e mapeamento na mesma base. Revise a cópia e salve o rascunho.
+
+No painel de feedback, consulte [pedidos de treinamento](../features/qualidade-ia/ia05.md#ia05b--revisão-pelo-curador)
+pelo comprovante. A síntese expira em até 24 horas. O histórico da proposta
+permanece separado do texto temporário.
 
 O fluxo privado permite cadastrar várias bases com os cinco campos técnicos,
 treinar consultas e múltiplos exemplos, revisar o preview e publicar. Seletores

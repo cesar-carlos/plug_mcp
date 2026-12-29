@@ -9,6 +9,12 @@ O escopo atual exige PostgreSQL, SQL Server e SQL Anywhere. Menções a Firebird
 quatro motores nos registros antigos são históricas. Não somar totais sobrepostos
 nem reutilizar evidência de uma revisão para certificar outra.
 
+## Busca, avaliação e treinamento — 29 de dezembro de 2026
+
+O [relatório de IA01 a IA05](validation/2026-12-29-qualidade-ia.md) diferencia
+testes do avaliador, recuperação lexical, ensaios do console e medição ainda
+pendente com um modelo real.
+
 ## Reavaliação de produto — 22 de dezembro de 2026
 
 Na revisão `cd2e22ed`, o controle v2 do servidor de teste tinha 41 skills,

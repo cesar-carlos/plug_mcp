@@ -32,6 +32,7 @@ const emit = defineEmits<{
   "update:reason": [value: string];
   "update:confirmed": [value: boolean];
   review: [];
+  cancel: [];
   decide: [action: "incorporar" | "rejeitar"];
 }>();
 </script>
@@ -43,6 +44,20 @@ const emit = defineEmits<{
       {{ curationKindLabels[selected.change.kind] }} · {{ curationStateLabels[selected.state] }} ·
       versão {{ selected.version }}
     </p>
+    <p class="technical-value">ID da proposta {{ selected.id }}</p>
+    <p class="technical-value">
+      Publicação de origem
+      {{
+        "profilePublicationId" in selected
+          ? selected.profilePublicationId
+          : selected.basePublicationId
+      }}
+    </p>
+    <p v-if="selected.state === 'incorporated'">
+      A incorporação registra a edição do rascunho. Confira a publicação e teste a resposta antes de
+      considerar a lacuna corrigida.
+    </p>
+    <p v-else-if="selected.state === 'rejected'">Proposta descartada sem editar o rascunho.</p>
     <p>
       Origem: {{ curationOriginLabel(selected.origin) }} ·
       {{ new Date(selected.createdAt).toLocaleString() }}
@@ -100,7 +115,7 @@ const emit = defineEmits<{
       </button>
       <section v-if="preview" aria-label="Revisão da incorporação">
         <h4>
-          Conteúdo proposto para a revisão
+          Em revisão · conteúdo proposto para a revisão
           {{ (preview.profileRevision ?? preview.patternRevision ?? 0) + 1 }}
         </h4>
         <p>
@@ -148,6 +163,7 @@ const emit = defineEmits<{
       >
         Rejeitar proposta
       </button>
+      <button type="button" class="secondary" @click="emit('cancel')">Cancelar revisão</button>
     </template>
   </article>
 </template>

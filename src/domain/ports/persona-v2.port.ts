@@ -1,3 +1,4 @@
+import type { QualityStore } from "../persona-v2/ai-quality.js";
 import type { GestaoFonteCadastroStore } from "./gestao-fonte.port.js";
 import type { GestaoPersonaVinculoStore } from "./gestao-persona-vinculo.port.js";
 import type { GestaoUserStore } from "./gestao-user.port.js";
@@ -62,6 +63,7 @@ export interface AdministrativeSessionPort {
 }
 
 export interface PersonaTransaction {
+  readonly quality?: QualityStore;
   readonly oauthConnections?: PersonaOAuthConnectionTransaction;
   readonly notifications?: PersonaNotificationTransaction;
   readonly external?: PersonaExternalTransaction;

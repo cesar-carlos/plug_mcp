@@ -44,6 +44,8 @@ import PersonasWorkspace from "./PersonasWorkspace.vue";
 import QueriesWorkspace from "./QueriesWorkspace.vue";
 import SourcesWorkspace from "./SourcesWorkspace.vue";
 import TrainingWorkspace from "./TrainingWorkspace.vue";
+import AIQualityPanel from "./AIQualityPanel.vue";
+import QualityCasesEditor from "./QualityCasesEditor.vue";
 import ThemeSelect from "./ThemeSelect.vue";
 import { consoleFieldLabels } from "./console-errors";
 import type { UncertainIssuance } from "./token-permissions";
@@ -83,6 +85,7 @@ watch(
   { immediate: true },
 );
 const menuOpen = ref(false);
+const qualityDirty = ref(false);
 watch(
   area,
   () => {
@@ -695,7 +698,7 @@ bindDiscard({
   bearer,
   clearQuerySession,
   queryDirty,
-  trainingDirty: dirty,
+  trainingDirty: computed(() => dirty.value || qualityDirty.value),
   queryCaseDirty,
   trainingKnowledgeDirty,
   reviewDate,
@@ -1179,6 +1182,21 @@ onBeforeUnmount(() => {
             @panel-mounted="mountedTrainingPanels.add($event)"
             @revision-saved="onTrainingRevisionSaved"
           />
+          <section
+            v-if="area === 'training'"
+            :key="`quality:${persona.id}`"
+            aria-label="Avaliação de respostas"
+          >
+            <AIQualityPanel :persona-base="path()" :api="api" :disabled="busy" />
+            <QualityCasesEditor
+              :persona-base="path()"
+              :api="api"
+              :disabled="busy"
+              :confirm-discard="confirmDiscard"
+              @dirty="qualityDirty = $event"
+              @lock="busy = $event"
+            />
+          </section>
           <AccessWorkspace
             v-if="persona"
             v-show="area === 'tokens'"

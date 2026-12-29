@@ -10,6 +10,7 @@ import {
 } from "../../../src/domain/errors/plug-server-stages.js";
 import { PERSONA_V2_INSTRUCTIONS } from "../../../src/application/persona-v2/runtime-instructions.js";
 import { PERSONA_V2_TRAINING_BASE } from "../../../src/application/persona-v2/training-base.js";
+import { feedbackInputSchema } from "../../../src/domain/persona-v2/knowledge-maintenance.js";
 import {
   interactionErrorReportSchema,
   trainingRequestSchema,
@@ -108,5 +109,45 @@ describe("relato de erro da interação", () => {
     expect(PERSONA_V2_TRAINING_BASE.errorDiagnostics).toContain(INTERACTION_ERROR_GUIDANCE);
     expect(PERSONA_V2_TRAINING_BASE.errorDiagnostics).toContain("reportar_erro_interacao");
     expect(Buffer.byteLength(PERSONA_V2_INSTRUCTIONS, "utf8")).toBeLessThan(36000);
+  });
+
+  it("distingue recusa, indisponibilidade, vazio, corte e ambiguidade antes de encaminhar lacunas", () => {
+    const { trainingIntake } = trainingTopic("knowledge");
+    expect(trainingIntake).toContain(
+      "Falha temporária, recusa de acesso e resultado vazio por si só não justificam treinamento.",
+    );
+    expect(trainingIntake).toContain("intenção for ambígua, esclareça primeiro");
+    expect(trainingIntake).toContain("página parcial pede verificar a continuação autorizada");
+    expect(trainingIntake).toContain("conferir listar_skills e a publicação pertinente");
+    expect(trainingIntake).toContain("abra a skill por slug antes de concluir");
+  });
+
+  it("separa feedback sobre um item publicado, pedido sem cobertura e relato técnico", () => {
+    const { trainingIntake, trainingRequestExample } = trainingTopic("knowledge");
+    const feedback = {
+      skillId: "33333333-3333-4333-8333-333333333333",
+      publicationId: "44444444-4444-4444-8444-444444444444",
+      itemId: "rule:0",
+      type: "erro",
+      content: "A regra de margem confunde custo e preço. Comparar as duas bases de cálculo.",
+    };
+    const request = {
+      ...trainingRequestSchema.parse(trainingRequestExample),
+      requestId: "55555555-5555-4555-8555-555555555555",
+    };
+    expect(feedbackInputSchema.parse(feedback)).toEqual(feedback);
+    expect(trainingRequestSchema.parse(request)).toEqual(request);
+    expect(interactionErrorReportSchema.parse(report)).toEqual(report);
+    expect(
+      feedbackInputSchema.safeParse({ ...feedback, requestId: request.requestId }).success,
+    ).toBe(false);
+    expect(trainingRequestSchema.safeParse({ ...request, feedbackId: supportId }).success).toBe(
+      false,
+    );
+    expect(interactionErrorReportSchema.safeParse(request).success).toBe(false);
+    expect(trainingIntake).toContain("O comprovante é feedbackId");
+    expect(trainingIntake).toContain("não reenvie automaticamente nem abra outro pedido");
+    expect(trainingIntake).toContain("reutilize o mesmo requestId e token");
+    expect(trainingIntake).toContain("Nunca crie um erro para obter um protocolo");
   });
 });

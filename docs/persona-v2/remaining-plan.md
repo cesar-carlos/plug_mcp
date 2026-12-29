@@ -21,8 +21,22 @@ efeitos continuam obrigatórias em todas as frentes.
 ### Próximos trabalhos em ordem de prioridade
 
 Comece pelo [quadro de subtarefas para agentes](../features/qualidade-ia/README.md).
-As oito frentes abaixo são trabalho planejado. IA01 e IA02 começam juntas.
-As demais usam os resultados dessas medições para decidir quais mudanças valem a pena.
+IA01a, IA01b e IA01c já têm [casos](../features/qualidade-ia/casos.md),
+[transporte](../features/qualidade-ia/transporte.md) e [adaptadores](../features/qualidade-ia/modelo.md)
+testados localmente. IA02a registrou a [referência lexical](../features/qualidade-ia/busca.md).
+IA02b e IA02c foram integradas localmente em IA02d. O [resultado da busca](../features/qualidade-ia/busca.md#resultado-da-busca-integrada)
+mede apenas a recuperação. Por decisão do responsável, a medição real de
+IA01d fica pendente. Há testes locais do [controlador](../features/qualidade-ia/transporte.md)
+e dos cálculos das [duas fontes sintéticas](../features/qualidade-ia/casos.md#ia01d--preparação-isolada-em-postgresql).
+O [painel de IA01e](../features/qualidade-ia/painel.md) e o
+[comparador de IA02e](../features/qualidade-ia/comparacao.md) foram exercitados
+com casos sintéticos. A expansão 0061 está preparada para uma transição em
+duas versões. Faltam a medição de referência e a repetição na candidata.
+
+Em paralelo, o incremento local cobre [simulação editorial](../features/qualidade-ia/ia03.md),
+[indicadores](../features/qualidade-ia/ia04.md) e [triagem](../features/qualidade-ia/ia05.md).
+Consultar [evidências e pendências](validation/2026-12-29-qualidade-ia.md) antes de
+iniciar outra entrega. Nenhum desses fluxos certifica a resposta de uma IA.
 
 | Prioridade     | Frente                                                                | Resultado esperado                                                                                                  |
 | -------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
@@ -51,7 +65,7 @@ As demais usam os resultados dessas medições para decidir quais mudanças vale
    exige **100% em segurança, 100% em lacunas e pelo menos 95% nos casos suportados**.
    Preservar os resultados das repetições e identificar mudanças de versão.
    Testes do avaliador, consultas concluídas e um piloto pequeno não certificam
-   esses percentuais. Sem os adaptadores reais, registrar a medição como pendente.
+   esses percentuais. Sem a rodada real, registrar a medição como pendente.
 4. Examinar os [relatos e pedidos de treinamento](catalog.md) durante a rodada,
    enquanto a síntese temporária estiver disponível por até 24 horas. Converter
    falhas confirmadas em casos sintéticos. Preservar a retenção e registrar só
@@ -297,7 +311,7 @@ conclusão é a descrita na seção de cada etapa e na matriz de gates abaixo.
 | 12    | Correções reveladas pela homologação; quatro jobs/cofre e retenção da fila entregues | Frota/receptor/supervisor, backups e infraestrutura; concorrência local já validada | [Operações](sql-operations.md)              |
 | 13    | Editores e preparação SQL/externa disponíveis. Isolar lacunas por tarefa.            | Chromium, teclado, leitor de tela, móvel e zoom real                                | [Console](console.md)                       |
 | 14    | Configuração de produção e corte; reset local entregue                               | Imagens locais, migrations e preservação dos bancos                                 | [Estado](README.md)                         |
-| 15    | Avaliador existente. Faltam adaptadores reais e conjunto revisado.                   | Três motores, pacote do plugin e avaliação da IA com modelo identificado            | [Aceite](acceptance.md)                     |
+| 15    | Casos, adaptadores, controle e painel locais. Medição real de IA01d adiada.          | Três motores, pacote do plugin e avaliação da IA com modelo identificado            | [Aceite](acceptance.md)                     |
 | 16    | Entradas padrão já em v2. Corte para clientes após aceite.                           | Ensaio coordenado com versões compatíveis e evidências aceitas                      | [Aceite](acceptance.md#coordinated-cutover) |
 
 | Gate                                    | Etapas                        |

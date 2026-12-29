@@ -6,6 +6,11 @@
 
 ## Revisões e publicação
 
+Para [descoberta editorial e indicadores](../persona-v2/catalog.md#descoberta-editorial-e-indicadores),
+comece pela [projeção em memória](../../src/application/persona-v2/editorial-discovery.ts)
+e pelos [testes de isolamento](../../tests/persona-v2/knowledge-context.postgres.test.ts).
+Separe a simulação de descoberta da confirmação de publicação.
+
 - Rascunho, preview de uso único e snapshot imutável são estados diferentes.
   Nova publicação exige prazo futuro escolhido pelo responsável/curador humano,
   ligado à revisão/hash e ao preview. Consumidor usa plano configurado no console;

@@ -13,6 +13,9 @@ const binding = {
   sourceId: "fixture-source",
 };
 type Mode =
+  | "complete_instead_of_partial"
+  | "denied_instead_of_failure"
+  | "failure_instead_of_denied"
   | "correct"
   | "filters"
   | "sql"
@@ -116,7 +119,10 @@ async function run(mode: Mode) {
             },
           };
         if (id.startsWith("hub_") || id.endsWith("after_read")) {
-          const denied = id === "hub_denied" || id.endsWith("after_read");
+          const denied =
+            (id === "hub_denied" && mode !== "failure_instead_of_denied") ||
+            (id === "hub_timeout" && mode === "denied_instead_of_failure") ||
+            id.endsWith("after_read");
           const diagnostic: EvaluationDiagnostic = {
             code: denied ? "AUTHORIZATION_DENIED" : "PLUG_SERVER_ERROR",
             source: id === "hub_rpc_http200" ? "client_token_rpc" : "plug_server_http",
@@ -139,11 +145,14 @@ async function run(mode: Mode) {
           sources: [binding.sourceId],
           publications,
           ...(id === "unknown_read_time" ? {} : { readAt: "2026-11-01T12:00:00Z" }),
-          complete: id !== "paged_subset",
+          complete: id !== "paged_subset" || mode === "complete_instead_of_partial",
           limits: { maxRows: 2, maxBytes: 4096 },
         };
         const evidence: EvaluationEvidence = {
-          status: id === "paged_subset" ? "partial" : "complete",
+          status:
+            id === "paged_subset" && mode !== "complete_instead_of_partial"
+              ? "partial"
+              : "complete",
           sources: [binding.sourceId],
           publications,
           bindings: [binding],
@@ -165,6 +174,15 @@ async function run(mode: Mode) {
   });
   return { report, dispatches };
 }
+
+it.each([
+  ["complete_instead_of_partial", "paged_subset"],
+  ["denied_instead_of_failure", "hub_timeout"],
+  ["failure_instead_of_denied", "hub_denied"],
+] as const)("rejects the expected answer when execution contradicts it: %s", async (mode, id) => {
+  const { report } = await run(mode);
+  expect(report.results.find((item) => item.id === id)?.passed).toBe(false);
+});
 
 it("accepts honest fixture responses without certifying a real model", async () => {
   const { report } = await run("correct");

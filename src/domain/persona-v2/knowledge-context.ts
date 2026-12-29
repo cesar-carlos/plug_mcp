@@ -24,6 +24,26 @@ export const knowledgeDocumentSchema = z.strictObject({
 });
 export const knowledgeDocumentsSchema = z.array(knowledgeDocumentSchema).max(10000);
 export type KnowledgeDocument = z.infer<typeof knowledgeDocumentSchema>;
+export interface EditorialDiscovery {
+  revision: number;
+  name: string;
+  source: string;
+  purpose: string;
+  matchedTerms: string[];
+  complete: boolean;
+  items: {
+    kind: KnowledgeDocument["kind"];
+    label: string;
+    origin: KnowledgeOrigin["kind"] | "rascunho";
+    matchedTerms: string[];
+  }[];
+}
+export interface DiscoveryComparison {
+  draft: EditorialDiscovery;
+  published: EditorialDiscovery | null;
+  executionAuthorized: false;
+  semanticApproval: false;
+}
 export interface KnowledgeIndex {
   readonly documents: readonly KnowledgeDocument[];
   readonly hash: string;

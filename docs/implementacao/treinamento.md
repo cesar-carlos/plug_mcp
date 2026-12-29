@@ -108,6 +108,13 @@ No SQL Server, o primeiro argumento de DATEDIFF e DATEDIFF_BIG identifica a unid
 
 ## Validação offline e consumo real
 
+Para uma tarefa de avaliação, use [casos](../features/qualidade-ia/casos.md),
+[transporte](../features/qualidade-ia/transporte.md), [modelo e julgador](../features/qualidade-ia/modelo.md)
+[busca](../features/qualidade-ia/busca.md), [painel](../features/qualidade-ia/painel.md)
+ou [comparação entre revisões](../features/qualidade-ia/comparacao.md). Execute `npm run test:evaluation`.
+O [teste persistente do transporte](../../tests/persona-v2/evaluation-transport.postgres.test.ts)
+usa o ambiente descartável de `npm run test:persona-v2:postgres`.
+
 Avaliação persona-v2 usa núcleo/CLI próprios; referências não chegam ao modelo,
 e harness nunca gera aceite de IA. Transporte/julgador são módulos confiáveis do
 operador, separados. Ver docs/persona-v2/consumer-evaluation.md. Prova nativa de

@@ -1,4 +1,4 @@
-import { onBeforeUnmount, ref, watch, type Ref } from "vue";
+import { computed, onScopeDispose, ref, watch, type ComputedRef, type Ref } from "vue";
 import {
   knowledgeSearchStatus,
   type KnowledgeExplorerRun,
@@ -21,9 +21,18 @@ export interface KnowledgeSearchEmit {
   (event: "status", value: string): void;
 }
 
+interface PublishedMatch extends KnowledgeSearchMatch {
+  purpose: string;
+  sourceIds: string[];
+  matchedTerms: string[];
+  relevance?: number;
+}
+
 export interface KnowledgeSearchState {
   question: Ref<string>;
-  matches: Ref<KnowledgeSearchMatch[]>;
+  matches: Ref<PublishedMatch[]>;
+  tied: ComputedRef<boolean>;
+  loading: Ref<boolean>;
   search: () => Promise<void>;
 }
 
@@ -32,34 +41,57 @@ export function useKnowledgeSearch(
   emit: KnowledgeSearchEmit,
 ): KnowledgeSearchState {
   const question = ref("");
-  const matches = ref<KnowledgeSearchMatch[]>([]);
-  let live = true;
-  watch(question, () => {
-    props.invalidate();
-    matches.value = [];
+  const matches = ref<PublishedMatch[]>([]);
+  const tied = computed(() => {
+    const [first, second] = matches.value;
+    return typeof first?.relevance === "number" && first.relevance === second?.relevance;
   });
-  watch(
-    () => props.failEpoch,
-    () => {
-      matches.value = [];
-    },
-  );
-  onBeforeUnmount(() => {
-    live = false;
-  });
-  async function search(): Promise<void> {
+  const loading = ref(false);
+  let generation = 0;
+  function reset(): void {
+    generation++;
     matches.value = [];
-    await props.run(async (current) => {
-      const data = await props.call<{ matches: KnowledgeSearchMatch[]; complete: boolean }>(
-        "buscar_contexto",
-        { pergunta: question.value },
-      );
-      if (!live || !current()) {
-        return;
-      }
-      matches.value = data.matches;
-      emit("status", knowledgeSearchStatus(data.matches.length, data.complete));
-    });
+    loading.value = false;
   }
-  return { question, matches, search };
+  watch(
+    question,
+    () => {
+      props.invalidate();
+      reset();
+      emit("status", "");
+    },
+    { flush: "sync" },
+  );
+  watch(() => props.failEpoch, reset, { flush: "sync" });
+  onScopeDispose(reset);
+  async function search(): Promise<void> {
+    const pergunta = question.value.trim();
+    if (!pergunta || loading.value) {
+      return;
+    }
+    const version = ++generation;
+    matches.value = [];
+    loading.value = true;
+    try {
+      await props.run(async (current) => {
+        if (generation !== version || !current()) {
+          return;
+        }
+        const data = await props.call<{ matches: PublishedMatch[]; complete: boolean }>(
+          "buscar_contexto",
+          { pergunta },
+        );
+        if (generation !== version || !current()) {
+          return;
+        }
+        matches.value = data.matches;
+        emit("status", knowledgeSearchStatus(data.matches.length, data.complete));
+      });
+    } finally {
+      if (generation === version) {
+        loading.value = false;
+      }
+    }
+  }
+  return { question, matches, tied, loading, search };
 }

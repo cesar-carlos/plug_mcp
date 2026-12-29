@@ -6,6 +6,12 @@ Para uma alteração visual, comece no componente e na [suíte de interface](../
 
 ## Contexto, formulários e erros
 
+Para o [painel de qualidade da IA e os casos sintéticos](../features/qualidade-ia/painel.md), comece pela projeção do operador e pelos testes de troca de persona.
+
+[IA03](../features/qualidade-ia/ia03.md) distingue a busca da conexão pelo MCP
+da comparação de revisões no editor. Ambas descartam respostas atrasadas. As
+leituras editoriais usam o [contrato do catálogo](../persona-v2/catalog.md#descoberta-editorial-e-indicadores).
+
 No console, recolher orientações nunca oculta falhas nem seu código de atendimento.
 Cartões e seletor respeitam a confirmação de descarte. Roteiro e guia compartilham
 a leitura da persona ativa e descartam respostas antigas, inclusive falhas.
