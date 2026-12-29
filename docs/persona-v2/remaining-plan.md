@@ -30,8 +30,8 @@ IA01d fica pendente. Há testes locais do [controlador](../features/qualidade-ia
 e dos cálculos das [duas fontes sintéticas](../features/qualidade-ia/casos.md#ia01d--preparação-isolada-em-postgresql).
 O [painel de IA01e](../features/qualidade-ia/painel.md) e o
 [comparador de IA02e](../features/qualidade-ia/comparacao.md) foram exercitados
-com casos sintéticos. A expansão 0061 está preparada para uma transição em
-duas versões. Faltam a medição de referência e a repetição na candidata.
+com casos sintéticos. A expansão 0061 integra o pacote após a preparação na
+revisão `79ee6825`. Faltam a medição de referência e a repetição na candidata.
 
 Em paralelo, o incremento local cobre [simulação editorial](../features/qualidade-ia/ia03.md),
 [indicadores](../features/qualidade-ia/ia04.md) e [triagem](../features/qualidade-ia/ia05.md).

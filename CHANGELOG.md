@@ -13,7 +13,7 @@ Itens novos entram em **Unreleased**. Só promove para uma versão quando houver
 
 ### Avaliação da IA
 
-- O responsável pode selecionar e versionar casos sintéticos em Treinamentos e consultar os resumos por persona após a expansão 0061, preparada para a versão seguinte. O operador dispõe de comparação por tentativa, duração e evidências de escolha de skill, fonte e cálculo. Simulações permanecem separadas das medições reais.
+- O responsável pode selecionar e versionar casos sintéticos em Treinamentos e consultar os resumos por persona após a expansão 0061, promovida com os mesmos bytes da versão preparada. O operador dispõe de comparação por tentativa, duração e evidências de escolha de skill, fonte e cálculo. Simulações permanecem separadas das medições reais.
 
 - O console explica a ordem da busca concedida e permite simular a descoberta de uma consulta salva em relação à publicação vigente, sem gravar a pergunta ou executar SQL.
 - O dicionário compara indicadores homônimos e permite copiar uma definição para edição após conferir a publicação, a base, o dialeto e o mapeamento de campos. O console também permite consultar pedidos de treinamento e descarta prévias de curadoria que perderam a validade.

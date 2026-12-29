@@ -59,12 +59,13 @@ remota. Cabe ao operador verificar a equivalência antes de atribuir uma melhora
 
 ## Implantação e testes
 
-A [expansão 0061](../../../migrations/persona-v2/expand/0061_ai_quality.sql)
-está preparada. A versão ativa deve reconhecer o arquivo em `expand/` antes
-de uma versão seguinte promovê-lo sem alterar os bytes. Até sua aplicação,
-as rotas retornam 409 por indisponibilidade do recurso. Não há DDL no startup.
-O [teste PostgreSQL](../../../tests/persona-v2/ai-quality.postgres.test.ts)
-usa um pacote temporário para exercitar a expansão com o serviço ativo.
+A [expansão 0061](../../../migrations/persona-v2/0061_ai_quality.sql)
+integra o pacote de migrações. A revisão `79ee6825` preparou o mesmo arquivo
+em `expand/` e é a referência de retorno durante a transição de 0060 para 0061.
+Antes da expansão, a versão preparada responde 409 nas rotas do recurso.
+Não há DDL no startup. O [teste PostgreSQL](../../../tests/persona-v2/ai-quality.postgres.test.ts)
+confere o resumo criptográfico autorizado pela versão preparada, a gravação
+e a leitura pelo responsável.
 Consulte a [transição de versões](../../implementacao/deploy.md#transição-de-versões).
 
 Execute `npm run test:evaluation`, `npm run test:persona-v2:postgres`,

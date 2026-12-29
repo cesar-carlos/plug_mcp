@@ -9,7 +9,10 @@ import {
   applyPersonaMigrations,
   verifyPersonaMigrations,
 } from "../../src/infrastructure/persistence/persona-v2/migrate.js";
-import { readMigrations } from "../../src/infrastructure/persistence/persona-v2/migration-package.js";
+import {
+  readMigrations,
+  schemaDigest,
+} from "../../src/infrastructure/persistence/persona-v2/migration-package.js";
 import { evaluatePersonaConsumer } from "../evaluation/persona-v2-evaluator.js";
 import { personaEvaluationManifestSchema } from "../evaluation/persona-v2-contract.js";
 import { expandQualityFixture } from "../helpers/quality-expansion.js";
@@ -75,10 +78,17 @@ it("isolates owner revisions, expands online, imports only operator evidence and
       otherId = await make();
     const path = "/api/admin/personas/" + personaId + "/qualidade-ia",
       cases = path + "/casos";
-    if (!readMigrations().some((m) => m.filename === "0061_ai_quality.sql")) {
+    const files = readMigrations();
+    if (!files.some((m) => m.filename === "0061_ai_quality.sql")) {
       await get(path).expect(409);
       await request(app).get("/ready").expect(200);
       await expandQualityFixture(url);
+      await verifyPersonaMigrations(db, true);
+    } else {
+      // Exact permit issued by the prepared release 79ee6825.
+      expect(schemaDigest(files.slice(0, 61))).toBe(
+        "18f18a514acedb049d58b3d9aceb5965e807ea6a55899a72d5f90597e8b8f845",
+      );
       await verifyPersonaMigrations(db, true);
     }
     await request(app).get("/ready").expect(200);
