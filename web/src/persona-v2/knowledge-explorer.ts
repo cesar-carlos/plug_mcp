@@ -104,9 +104,10 @@ export function knowledgeSearchStatus(matchCount: number, complete: boolean): st
   if (!matchCount) {
     return "Nenhuma correspondência lexical. Isso não prova ausência de dados ou capacidade.";
   }
+  const total = matchCount === 1 ? "1 correspondência" : `${matchCount} correspondências`;
   return complete
-    ? "Correspondências no conhecimento publicado. Leia a skill antes de consultar."
-    : "Primeiras vinte correspondências. Refine os termos para encontrar outros itens.";
+    ? `${total} no conhecimento publicado. Confira a finalidade antes de consultar.`
+    : `Exibindo ${total}. Refine os termos para encontrar outros itens.`;
 }
 
 export function knowledgeExplorerErrorMessage(cause: unknown): string {

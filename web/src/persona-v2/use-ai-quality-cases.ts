@@ -28,6 +28,7 @@ function fields({ id, group, selected, question, criterion }: Item): Item {
 export function useAIQualityCases(
   props: EditorProps,
   emit: (event: "lock" | "dirty", value: boolean) => void,
+  invalidateSummary?: () => void,
 ) {
   const revision = ref<number>(),
     older = shallowRef<Pick<CaseRevision, "revision" | "cases">>(),
@@ -170,6 +171,7 @@ export function useAIQualityCases(
         : await props.api<Response>(history ? url + "?revision=" + target : url);
       if (ticket !== epoch) return;
       if (!personaId || props.personaBase !== "/api/admin/personas/" + personaId) {
+        invalidateSummary?.();
         reset();
         error.value = "Não foi possível confirmar a persona.";
         return;
@@ -198,6 +200,7 @@ export function useAIQualityCases(
       saved.value = saving;
     } catch (cause) {
       if (ticket !== epoch) return;
+      invalidateSummary?.();
       const status = cause instanceof ConsoleRequestError ? cause.status : 0;
       const unavailable = qualityUnavailable(cause);
       if (unavailable) {
@@ -225,6 +228,7 @@ export function useAIQualityCases(
           ? "Versão anterior indisponível."
           : "Não foi possível consultar os casos.";
       }
+      if (cause instanceof ConsoleRequestError) error.value += cause.supportReference;
     } finally {
       if (ticket === epoch) {
         pending.value = false;

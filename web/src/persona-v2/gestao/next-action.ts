@@ -171,7 +171,8 @@ export function actingContextLabel(input: {
       : "Gestão do servidor";
   }
   if (!input.actingName || input.actingIsOwner) {
-    return `Cliente · ${input.actorName}${input.ownerName ? ` · ${input.ownerName}` : ""}`;
+    const owner = input.ownerName !== input.actorName ? input.ownerName : null;
+    return `Cliente · ${input.actorName}${owner ? ` · ${owner}` : ""}`;
   }
   return `Cliente · agindo como ${input.actingName} · responsável ${input.ownerName ?? input.actorName}`;
 }

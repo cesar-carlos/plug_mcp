@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
-import { useRoute } from "vue-router";
+import { RouterLink, useRoute } from "vue-router";
 import AccessBearerSession from "./AccessBearerSession.vue";
 import AccessTokenTabs from "./AccessTokenTabs.vue";
 import GestaoPermissionsWorkspace from "./GestaoPermissionsWorkspace.vue";
@@ -271,6 +271,13 @@ async function selectTokenTab(
         @create="selectTokenTab('new')"
         @status="emit('status', $event)"
       />
+      <p v-if="bearer.trim() && !gestaoSecret && !gestaoSecretGenerated && !disabled">
+        <RouterLink :to="{ name: 'knowledge' }">Abrir busca inteligente</RouterLink>
+        <span class="field-help">
+          O token fica em memória entre Tokens e conexões, Consultas e Conhecimento. Ao abrir
+          Treinamentos, você precisará informá-lo novamente para buscar.
+        </span>
+      </p>
       <details class="permission-section">
         <summary>Testar conexão (opcional)</summary>
         <ConnectionPanel

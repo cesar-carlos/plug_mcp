@@ -11,6 +11,18 @@ Para o [painel de qualidade da IA e os casos sintéticos](../features/qualidade-
 [IA03](../features/qualidade-ia/ia03.md) distingue a busca da conexão pelo MCP
 da comparação de revisões no editor. Ambas descartam respostas atrasadas. As
 leituras editoriais usam o [contrato do catálogo](../persona-v2/catalog.md#descoberta-editorial-e-indicadores).
+O painel da persona precede os editores. O simulador e o dicionário aparecem
+logo após o seletor de rascunho salvo. Para validar essas jornadas, use
+`ui-ai-quality.spec.ts`, `ui-query-semantics.spec.ts`, `ui-knowledge-preview.spec.ts`
+e o cenário de simulação editorial de `persona.spec.ts`. Confirme que filtrar
+indicadores mantém o mapeamento e que os atalhos abrem a seção antes de focá-la.
+Teste também com uma persona sem bases, publicações ou tokens. O painel de
+qualidade continua acessível e a busca orienta o cadastro sem presumir concessões.
+Em Conhecimento, teste também o token informado na própria tela, a recusa de
+outra persona e o descarte local sem revogação. Confira a expansão de resultados
+longos em tela estreita sem repetir a busca.
+Uma leitura bem-sucedida do editor de casos mantém o resumo da mesma persona.
+Erro na leitura invalida o resumo e qualquer resposta em trânsito.
 
 No console, recolher orientações nunca oculta falhas nem seu código de atendimento.
 Cartões e seletor respeitam a confirmação de descarte. Roteiro e guia compartilham

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Training } from "./model";
+import { aggregationLabels } from "./use-indicator-dictionary";
 const training = defineModel<Training>({ required: true });
 function enable() {
   training.value.semantics ??= { version: 1, synonyms: [], metrics: [] };
@@ -62,21 +63,8 @@ function refs(event: Event) {
         </label>
         <label
           >Agregação<select v-model="metric.aggregation">
-            <option
-              v-for="value in [
-                'sum',
-                'count',
-                'count_distinct',
-                'min',
-                'max',
-                'average',
-                'ratio',
-                'classification',
-              ] as const"
-              :key="value"
-              :value="value"
-            >
-              {{ value }}
+            <option v-for="(label, value) in aggregationLabels" :key="value" :value="value">
+              {{ label }}
             </option>
           </select></label
         >

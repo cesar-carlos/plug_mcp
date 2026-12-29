@@ -8,6 +8,26 @@ import {
   matchingKnowledgeTerms,
 } from "../../../src/application/persona-v2/knowledge-search.js";
 
+it("não recupera uma venda só pelo 'dos' de outra pergunta nem por fragmentos como 'pedidos'", () => {
+  const terms = knowledgeSearchTerms("Astronomia dos planetas", 64);
+  expect(matchingKnowledgeTerms("preco dos itens da venda e pedidos", terms)).toEqual([]);
+  expect(terms).toEqual(["astronomia", "planetas"]);
+  expect(knowledgeSearchTerms("Preço dos itens das NF nas vendas nos pedidos por UF", 64)).toEqual([
+    "preco",
+    "itens",
+    "nf",
+    "vendas",
+    "pedidos",
+    "uf",
+  ]);
+  expect(knowledgeSearchTerms("Sem desconto, não pago", 64)).toEqual([
+    "sem",
+    "desconto",
+    "nao",
+    "pago",
+  ]);
+});
+
 it("preserves commercial acronyms and removes generic question terms before scoring", () => {
   expect(knowledgeSearchTerms("NF", 64)).toEqual(["nf"]);
   expect(knowledgeSearchTerms("Vendas por UF", 64)).toEqual(["vendas", "uf"]);

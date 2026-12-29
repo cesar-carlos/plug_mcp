@@ -427,7 +427,10 @@ não prova ausência de dados ou capacidade; leia a skill antes de consultar.
 
 A busca reconhece NF e UF como palavras inteiras, inclusive N.F. e U.F.
 Remove acentos, normaliza caixa e ignora “por”, “qual”, “quais” e as flexões
-de “quanto”. Outras palavras de até dois caracteres ficam fora da consulta.
+de “quanto”. Também descarta as contrações “dos”, “das”, “nos”, “nas”, “aos”,
+“pelo”, “pela”, “pelos” e “pelas” antes da busca e da ordenação de frases.
+Assim, “dos” não recupera “pedidos” por fragmento. Outras palavras de até
+dois caracteres ficam fora da consulta.
 A ordem considera termos inteiros distintos, sequência dos termos no mesmo
 item, ocorrências inteiras em nome, finalidade, sinônimos ou métricas revisadas
 e, por último, fragmentos. Repetir um termo não aumenta o peso. Os itens

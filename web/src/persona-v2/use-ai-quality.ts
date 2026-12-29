@@ -107,6 +107,7 @@ export function useAIQuality(props: AIQualityProps) {
   const summary = shallowRef<ReturnType<typeof present>>();
   const error = ref("");
   const pending = ref(false);
+  const casesPending = ref(false);
   let epoch = 0;
   function clear() {
     epoch++;
@@ -114,7 +115,15 @@ export function useAIQuality(props: AIQualityProps) {
     summary.value = undefined;
     error.value = "";
   }
-  watch(() => [props.personaBase, props.disabled], clear, { flush: "sync" });
+  watch(() => props.personaBase, clear, { flush: "sync" });
+  // A successful case request cannot change a recorded round. Never keep an in-flight result.
+  watch(
+    () => props.disabled,
+    (disabled) => {
+      if (disabled && (!casesPending.value || pending.value)) clear();
+    },
+    { flush: "sync" },
+  );
   onScopeDispose(clear);
   async function load() {
     if (props.disabled || pending.value || !props.personaBase) {
@@ -140,11 +149,12 @@ export function useAIQuality(props: AIQualityProps) {
           : status === 403
             ? "Acesso indisponível para esta persona."
             : "Rodada indisponível ou incompatível com o painel.");
+      if (cause instanceof ConsoleRequestError) error.value += cause.supportReference;
     } finally {
       if (ticket === epoch) {
         pending.value = false;
       }
     }
   }
-  return { summary, error, pending, clear, load };
+  return { summary, error, pending, clear, load, casesPending };
 }

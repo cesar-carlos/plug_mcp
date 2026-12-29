@@ -45,7 +45,6 @@ import QueriesWorkspace from "./QueriesWorkspace.vue";
 import SourcesWorkspace from "./SourcesWorkspace.vue";
 import TrainingWorkspace from "./TrainingWorkspace.vue";
 import AIQualityPanel from "./AIQualityPanel.vue";
-import QualityCasesEditor from "./QualityCasesEditor.vue";
 import ThemeSelect from "./ThemeSelect.vue";
 import { consoleFieldLabels } from "./console-errors";
 import type { UncertainIssuance } from "./token-permissions";
@@ -1136,6 +1135,21 @@ onBeforeUnmount(() => {
             @open-existing="openSavedSource"
             @switch-session="switchSessionKind"
           />
+          <section
+            v-if="area === 'training'"
+            :key="`quality:${persona.id}`"
+            class="training-quality"
+            aria-label="Avaliação de respostas"
+          >
+            <AIQualityPanel
+              :persona-base="path()"
+              :api="api"
+              :disabled="busy"
+              :confirm-discard="confirmDiscard"
+              @dirty="qualityDirty = $event"
+              @lock="busy = $event"
+            />
+          </section>
           <TrainingWorkspace
             v-if="area === 'training'"
             v-model:skill-search="skillSearch"
@@ -1182,21 +1196,6 @@ onBeforeUnmount(() => {
             @panel-mounted="mountedTrainingPanels.add($event)"
             @revision-saved="onTrainingRevisionSaved"
           />
-          <section
-            v-if="area === 'training'"
-            :key="`quality:${persona.id}`"
-            aria-label="Avaliação de respostas"
-          >
-            <AIQualityPanel :persona-base="path()" :api="api" :disabled="busy" />
-            <QualityCasesEditor
-              :persona-base="path()"
-              :api="api"
-              :disabled="busy"
-              :confirm-discard="confirmDiscard"
-              @dirty="qualityDirty = $event"
-              @lock="busy = $event"
-            />
-          </section>
           <AccessWorkspace
             v-if="persona"
             v-show="area === 'tokens'"
@@ -1254,8 +1253,8 @@ onBeforeUnmount(() => {
           />
           <KnowledgeWorkspace
             v-if="area === 'knowledge'"
+            v-model:bearer="bearer"
             :persona-id="personaId"
-            :bearer="bearer"
             :source-knowledge-key="sourceKnowledgeKey"
             :publications="tokenPublications"
             :sources="sources"

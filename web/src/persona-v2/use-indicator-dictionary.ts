@@ -33,7 +33,7 @@ const normalized = (name: string) =>
 export function indicatorDetails(metric: Metric) {
   return {
     Definição: metric.definition,
-    Agregação: metric.aggregation,
+    Agregação: aggregationLabels[metric.aggregation],
     Unidade: metric.unit,
     Período: metric.timePolicy,
     Filtros: metric.filters.join(" · ") || "Sem filtros declarados",
@@ -44,6 +44,17 @@ export function indicatorDetails(metric: Metric) {
     Grão: metric.grain.map(label).join(", "),
   };
 }
+
+export const aggregationLabels = {
+  sum: "Soma",
+  count: "Contagem",
+  count_distinct: "Contagem de valores distintos",
+  min: "Mínimo",
+  max: "Máximo",
+  average: "Média",
+  ratio: "Razão",
+  classification: "Classificação",
+} satisfies Record<Metric["aggregation"], string>;
 
 export function useIndicatorDictionary(props: IndicatorProps, training: Ref<Training>) {
   const publications = shallowRef<IndicatorPublication[]>();

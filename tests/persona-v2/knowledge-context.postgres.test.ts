@@ -548,6 +548,28 @@ it("revalida versão, fonte e persona na leitura dos indicadores sem herdar apro
     { id: other.publicationId },
   ]);
 });
+it("simulador e busca concedida descartam coincidências só por contrações de artigos", async () => {
+  const f = await fixture("pedidos", ["Preço dos itens da venda"]);
+  for (const [question, expected] of [
+    ["Astronomia dos planetas", []],
+    ["Preço dos itens", ["preco", "itens"]],
+  ] as const) {
+    const preview = await post(`${f.root}/comparar-descoberta`, {
+      expectedRevision: 1,
+      expectedPublicationId: f.publicationId,
+      question,
+    }).expect(200);
+    expect(preview.body.draft.matchedTerms).toEqual(expected);
+    expect(preview.body.published.matchedTerms).toEqual(expected);
+    const consumer = await call(f.token, "buscar_contexto", { pergunta: question });
+    expect(consumer.denied).toBe(false);
+    if (expected.length) {
+      expect(consumer.value.matches).toHaveLength(1);
+      expect(consumer.value.matches[0].matchedTerms).toEqual(expected);
+    } else expect(consumer.value.matches).toEqual([]);
+  }
+});
+
 it("compara somente a revisão salva com a publicação atual, sem indexar ou consultar", async () => {
   const f = await fixture();
   const path = `${f.root}/comparar-descoberta`;

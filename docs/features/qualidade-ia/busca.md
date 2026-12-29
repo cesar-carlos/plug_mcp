@@ -46,6 +46,10 @@ ambíguas preservam as alternativas, os três negativos continuam sem resultados
 e o corte de inventário permanece explícito. O [teste persistente](../../../tests/persona-v2/knowledge-context.postgres.test.ts)
 confere que um item mais relevante posicionado depois dos vinte primeiros entra
 na resposta, sem interferência de outra persona ou token.
+Também verifica o caso negativo “Astronomia dos planetas” no simulador e em
+`buscar_contexto`. A contração “dos”, isolada ou dentro de “pedidos”, não basta
+para recuperar uma consulta sobre preço dos itens. O controle positivo “Preço
+dos itens” continua recuperando a publicação pelos dois termos comerciais.
 
 Para medir o custo local, aquecer o índice com uma rodada de `measureRetrieval`,
 executar 120 buscas sequenciais alternando as quatro perguntas de ajuste e medir

@@ -69,10 +69,10 @@ it("distingue busca vazia, recorte e corte das vinte skills", () => {
     "Nenhuma correspondência lexical. Isso não prova ausência de dados ou capacidade.",
   );
   expect(knowledgeSearchStatus(1, true)).toBe(
-    "Correspondências no conhecimento publicado. Leia a skill antes de consultar.",
+    "1 correspondência no conhecimento publicado. Confira a finalidade antes de consultar.",
   );
   expect(knowledgeSearchStatus(2, false)).toBe(
-    "Primeiras vinte correspondências. Refine os termos para encontrar outros itens.",
+    "Exibindo 2 correspondências. Refine os termos para encontrar outros itens.",
   );
 });
 

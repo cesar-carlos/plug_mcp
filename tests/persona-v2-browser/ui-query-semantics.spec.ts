@@ -127,6 +127,199 @@ async function openEditor(page: Page, refuseCopy = false) {
   return { writes, checks };
 }
 
+test("simulador destaca termos que mudaram, limpa a pergunta e orienta sobre conflitos", async ({
+  page,
+}) => {
+  const { checks, writes } = await openEditor(page);
+  const draft = {
+    name: "Pedidos",
+    purpose: "Total",
+    revision: 1,
+    source: "Teste",
+    matchedTerms: ["pedidos", "uf"],
+    items: [],
+    complete: true,
+  };
+  let calls = 0;
+  await page.route("**/comparar-descoberta", (route) => {
+    calls++;
+    return calls === 1
+      ? route.fulfill({
+          json: { draft, published: null, executionAuthorized: false, semanticApproval: false },
+        })
+      : calls === 2
+        ? route.fulfill({
+            json: {
+              draft,
+              published: { ...draft, matchedTerms: ["pedidos", "cidade"] },
+              executionAuthorized: false,
+              semanticApproval: false,
+            },
+          })
+        : route.fulfill({
+            status: 409,
+            headers: { "X-Request-ID": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
+            json: { error: { code: "OPERATION_CONFLICT", message: "interno" } },
+          });
+  });
+  const summary = page.getByText("Simular descoberta da consulta", { exact: true });
+  const panel = page.locator("details").filter({ has: summary });
+  await summary.press("Enter");
+  const input = panel.getByLabel("Pergunta de exemplo");
+  await input.fill("Pedidos por UF");
+  await input.press("Enter");
+  await expect(panel.getByText("Sem versão publicada para comparar.")).toBeVisible();
+  await panel.getByRole("button", { name: "Limpar simulação" }).click();
+  await expect(input).toBeFocused({ timeout: 1500 });
+  await expect(input).toHaveValue("");
+  await input.fill("Pedidos por UF e cidade");
+  await input.press("Enter");
+  await expect(panel.getByText("Só no rascunho · uf")).toBeVisible();
+  await expect(panel.getByText("Só na publicação · cidade")).toBeVisible();
+  await panel.screenshot({ path: test.info().outputPath("simulador.png") });
+  await input.fill("Pedidos");
+  await input.press("Enter");
+  await expect(panel.getByRole("alert")).toContainText("Recarregar treinamento");
+  await expect(panel.getByRole("alert")).toContainText("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
+  await expect(panel.getByText(/Só no rascunho/)).toHaveCount(0);
+  await expect(input).toHaveValue("Pedidos");
+  await expect(panel).not.toContainText("interno");
+  await expect(panel.getByText("Sem versão publicada para comparar.")).toHaveCount(0);
+  expect(checks).toEqual([]);
+  expect(writes).toEqual([]);
+  expect(calls).toBe(3);
+});
+
+test("simulação longa mostra um resumo de cada versão e separa pacote inválido de conflito", async ({
+  page,
+}) => {
+  const { writes } = await openEditor(page);
+  const draft = {
+    name: "Pedidos",
+    purpose: "Total",
+    revision: 1,
+    source: "Teste",
+    matchedTerms: ["pedidos"],
+    complete: false,
+    items: Array.from({ length: 20 }, (_, i) => ({
+      kind: "column",
+      label: "Campo " + (i + 1),
+      origin: "privado",
+      matchedTerms: ["pedidos"],
+    })),
+  };
+  let calls = 0;
+  await page.route("**/comparar-descoberta", (route) => {
+    calls++;
+    if (calls === 3)
+      return route.fulfill({
+        status: 409,
+        json: { error: { code: "INVALID_PLAN", message: "detalhe-privado" } },
+      });
+    return route.fulfill({
+      json: { draft, published: draft, executionAuthorized: false, semanticApproval: false },
+    });
+  });
+  await page.setViewportSize({ width: 360, height: 780 });
+  const summary = page.getByText("Simular descoberta da consulta", { exact: true });
+  await summary.click();
+  const panel = page.locator("details").filter({ has: summary });
+  const input = panel.getByLabel("Pergunta de exemplo");
+  await input.fill("Pedidos");
+  await input.press("Enter");
+  await expect(panel.getByText("Comparação concluída.")).toBeVisible();
+  await expect(panel.getByRole("listitem")).toHaveCount(6, { timeout: 1500 });
+  await expect(panel.getByText(/Há mais itens nesta versão/)).toHaveCount(2);
+  const expand = panel.getByRole("button", { name: /Mostrar.*rascunho/i });
+  await expand.press("Enter");
+  await expect(panel.getByRole("listitem")).toHaveCount(23);
+  await expect(panel.getByText(/Campo 20/)).toHaveCount(1);
+  await input.fill("Pedidos de hoje");
+  await input.press("Enter");
+  await expect(panel.getByRole("listitem")).toHaveCount(6);
+  await input.fill("Total");
+  await input.press("Enter");
+  await expect(panel.getByRole("alert")).toContainText("validar o rascunho");
+  await expect(panel.getByRole("alert")).not.toContainText(
+    /Recarregar treinamento|detalhe-privado/,
+  );
+  await expect(panel.getByRole("listitem")).toHaveCount(0);
+  expect(writes).toEqual([]);
+  expect(calls).toBe(3);
+});
+
+test("dicionário sem definições filtra consultas por nome e base sem outra leitura", async ({
+  page,
+}) => {
+  const { writes } = await openEditor(page);
+  const { sourceId, dialect } = queryTraining();
+  let reads = 0;
+  await page.route("**/indicadores", (route) => {
+    reads++;
+    return route.fulfill({
+      json: {
+        sourceId,
+        dialect,
+        revision: 1,
+        publications: Array.from({ length: 39 }, (_, i) => ({
+          ...indicator("recent"),
+          id: String(i),
+          name: "Consulta " + (i + 1),
+          sourceName: "Gestão",
+          metrics: [],
+        })),
+      },
+    });
+  });
+  const directory = page.locator("details.indicator-directory");
+  await directory.getByText("Dicionário de indicadores", { exact: true }).click();
+  await directory.getByRole("button", { name: "Listar indicadores" }).click();
+  const missing = directory.getByText("Consultas sem métricas declaradas (39)");
+  await missing.click();
+  const filter = directory.getByRole("searchbox", { name: "Filtrar consultas sem métricas" });
+  await filter.fill("gestao 39", { timeout: 1800 });
+  await expect(directory.getByRole("listitem")).toHaveCount(1);
+  await expect(directory.getByRole("listitem")).toContainText("Consulta 39");
+  await missing.click();
+  await missing.click();
+  await expect(filter).toHaveValue("");
+  await expect(directory.getByRole("listitem")).toHaveCount(39);
+  expect(reads).toBe(1);
+  expect(writes).toEqual([]);
+});
+
+test("dicionário filtra sem perder o indicador ou o mapeamento e limpa ao fechar", async ({
+  page,
+}) => {
+  const { checks, writes } = await openEditor(page);
+  const dictionary = page.locator("details.indicator-directory");
+  const summary = dictionary.getByText("Dicionário de indicadores", { exact: true });
+  await summary.click();
+  await dictionary.getByRole("button", { name: "Listar indicadores" }).click();
+  const filter = dictionary.getByRole("searchbox", { name: "Filtrar indicadores" });
+  await filter.fill("liquido sul", { timeout: 2000 });
+  const choice = dictionary.getByLabel("Escolher indicador");
+  await expect(choice.locator("option")).toHaveCount(2);
+  await choice.selectOption("previous-v2/net_sales");
+  await expect(dictionary.getByText("Soma", { exact: true })).toBeVisible();
+  await dictionary.screenshot({ path: test.info().outputPath("indicadores.png") });
+  await filter.fill("inexistente");
+  await expect(dictionary.getByText(/fora do filtro/)).toBeVisible();
+  await expect(choice).toHaveValue("previous-v2/net_sales");
+  await filter.fill("");
+  await choice.selectOption("recent-v2/net_sales");
+  await dictionary.getByLabel("Destino de orders.amount").selectOption("orders.amount");
+  await filter.fill("inexistente");
+  await expect(dictionary.getByLabel("Destino de orders.amount")).toHaveValue("orders.amount");
+  await summary.click();
+  await expect(choice).toHaveCount(0);
+  await summary.click();
+  await dictionary.getByRole("button", { name: "Listar indicadores" }).click();
+  await expect(filter).toHaveValue("");
+  expect(checks).toHaveLength(2);
+  expect(writes).toEqual([]);
+});
+
 test("semântica preserva edição e envia somente rascunho por ação explícita", async ({ page }) => {
   const { writes } = await openEditor(page);
   await page.getByText("Métricas e termos comerciais", { exact: true }).click();
@@ -218,12 +411,14 @@ for (const refuseCopy of [false, true]) {
         { expectedRevision: 1 },
         { expectedRevision: 1, expectedPublication: { skillId, id, hash } },
       ]);
-      await page.getByText("Métricas e termos comerciais", { exact: true }).click();
       if (refuseCopy) {
+        await page.getByText("Métricas e termos comerciais", { exact: true }).click();
         await expect(
           page.getByRole("button", { name: "Definir semântica comercial" }),
         ).toBeVisible();
       } else {
+        await dictionary.getByRole("button", { name: "Ir às métricas" }).click();
+        await expect(page.getByLabel("Unidade e moeda")).toBeVisible({ timeout: 1500 });
         await expect(page.getByLabel("Identificador", { exact: true })).toHaveValue("net_sales");
         await expect(page.getByLabel("Unidade e moeda")).toHaveValue("BRL");
       }

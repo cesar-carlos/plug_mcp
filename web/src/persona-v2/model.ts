@@ -200,6 +200,7 @@ export class ConsoleRequestError extends Error {
     readonly code: string,
     readonly status: number,
     readonly fields: readonly string[] = [],
+    readonly supportReference = "",
   ) {
     super(message);
   }
@@ -264,11 +265,12 @@ export class ContextRequests {
     }
     let value: unknown;
     const requestId = response.headers.get("X-Request-ID");
-    const withReference = (message: string): string =>
+    const supportReference =
       requestId &&
       /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)
-        ? `${message} Código de atendimento: ${requestId}.`
-        : message;
+        ? ` Código de atendimento: ${requestId}.`
+        : "";
+    const withReference = (message: string): string => message + supportReference;
     try {
       if (response.status === 204) {
         value = undefined;
@@ -354,6 +356,7 @@ export class ContextRequests {
               )
               .slice(0, 32)
           : [],
+        supportReference,
       );
     }
     return value as T;

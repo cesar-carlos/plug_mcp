@@ -129,6 +129,15 @@ describe("próxima ação do pedido", () => {
     expect(
       actingContextLabel({
         profile: "client",
+        actorName: "Titular",
+        ownerName: "Titular",
+        actingName: "Titular",
+        actingIsOwner: true,
+      }),
+    ).toBe("Cliente · Titular");
+    expect(
+      actingContextLabel({
+        profile: "client",
         actorName: "Ana Matriz",
         ownerName: "Matriz",
         actingName: "Filial Sul",

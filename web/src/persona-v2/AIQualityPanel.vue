@@ -1,8 +1,15 @@
 <script setup lang="ts">
-import { useAIQuality, type AIQualityProps } from "./use-ai-quality";
+import QualityCasesEditor from "./QualityCasesEditor.vue";
+import type { EditorProps } from "./use-ai-quality-cases";
+import { useAIQuality } from "./use-ai-quality";
 
-const props = defineProps<AIQualityProps>();
-const { summary, error, pending, load, clear } = useAIQuality(props);
+const props = defineProps<EditorProps>();
+const emit = defineEmits<{ lock: [value: boolean]; dirty: [value: boolean] }>();
+const { summary, error, pending, load, clear, casesPending } = useAIQuality(props);
+function lockCases(value: boolean) {
+  casesPending.value = value;
+  emit("lock", value);
+}
 </script>
 
 <template>
@@ -20,7 +27,8 @@ const { summary, error, pending, load, clear } = useAIQuality(props);
     </button>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-else-if="summary === null" role="status">
-      Nenhuma rodada compatível disponível para esta persona.
+      Nenhuma rodada compatível disponível para esta persona. Salvar casos não inicia uma avaliação.
+      Os resultados aparecem aqui depois que o operador registrar uma rodada.
     </p>
     <template v-else-if="summary">
       <p role="status">
@@ -52,6 +60,15 @@ const { summary, error, pending, load, clear } = useAIQuality(props);
       <p v-else class="field-help">{{ summary.unavailable }}</p>
     </template>
   </details>
+  <QualityCasesEditor
+    :persona-base="personaBase"
+    :api="api"
+    :disabled="disabled"
+    :confirm-discard="confirmDiscard"
+    @lock="lockCases"
+    @dirty="emit('dirty', $event)"
+    @invalidate="clear"
+  />
 </template>
 
 <style scoped>
@@ -63,6 +80,10 @@ const { summary, error, pending, load, clear } = useAIQuality(props);
 .ai-quality dl div {
   min-width: 0;
   overflow-wrap: anywhere;
+  padding: 0.875rem;
+  border-radius: 10px;
+  background: var(--panel-2);
+  border: 1px solid var(--line-soft);
 }
 .ai-quality dd {
   margin: 0.25rem 0 0;

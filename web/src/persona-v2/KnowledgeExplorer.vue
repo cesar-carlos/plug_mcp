@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import TokenShortcuts from "./TokenShortcuts.vue";
-import { onBeforeUnmount, ref, watch } from "vue";
+import { RouterLink } from "vue-router";
+import { nextTick, onBeforeUnmount, ref, watch } from "vue";
 import KnowledgeFeedbackForm from "./KnowledgeFeedbackForm.vue";
 import KnowledgeGraphPanel from "./KnowledgeGraphPanel.vue";
 import KnowledgeSearchPanel from "./KnowledgeSearchPanel.vue";
@@ -11,9 +12,14 @@ import {
   type KnowledgeSearchMatch,
 } from "./knowledge-explorer";
 
+const bearer = defineModel<string>("bearer", { required: true });
+const pendingToken = ref("");
+const tokenField = ref<HTMLInputElement>();
+const searchPanel = ref<InstanceType<typeof KnowledgeSearchPanel>>();
+const sessionVersion = ref(0);
 const props = defineProps<{
   personaId: string;
-  bearer: string;
+  hasPublications: boolean;
   call: <T>(tool: string, args: unknown) => Promise<T>;
   disabled: boolean;
   confirmDiscard: () => Promise<boolean>;
@@ -33,6 +39,8 @@ const { error, errorSummary } = useErrorSummary();
 let generation = 0;
 let live = true;
 function reset(): void {
+  pendingToken.value = "";
+  sessionVersion.value++;
   feedbackItem.value = undefined;
   feedbackDirty.value = false;
   emit("dirty", false);
@@ -41,7 +49,21 @@ function reset(): void {
   error.value = "";
   message.value = "";
 }
-watch(() => [props.personaId, props.bearer], reset);
+watch([() => props.personaId, bearer], reset);
+async function useToken(): Promise<void> {
+  if (busy.value || props.disabled || bearer.value.trim() || !pendingToken.value.trim()) return;
+  bearer.value = pendingToken.value.trim();
+  pendingToken.value = "";
+  await nextTick();
+  searchPanel.value?.focusQuestion();
+}
+async function forgetToken(): Promise<void> {
+  if (busy.value || props.disabled || (feedbackDirty.value && !(await props.confirmDiscard())))
+    return;
+  bearer.value = "";
+  await nextTick();
+  tokenField.value?.focus();
+}
 onBeforeUnmount(() => {
   live = false;
   reset();
@@ -50,7 +72,7 @@ function invalidate(): void {
   generation++;
 }
 async function run(action: (current: () => boolean) => Promise<void>): Promise<void> {
-  if (busy.value || props.disabled || !props.bearer) {
+  if (busy.value || props.disabled || !bearer.value.trim()) {
     return;
   }
   const version = ++generation;
@@ -92,17 +114,56 @@ async function chooseFeedback(
   <section aria-label="Explorar conhecimento autorizado">
     <h2>Conhecimento disponível ao consumidor</h2>
     <p>
-      Use o token informado em Tokens e conexões. Busca e grafo mostram publicações concedidas; não
-      executam SQL nem ampliam permissões.
+      A busca e o grafo mostram apenas as publicações permitidas pelo token da persona. Nenhuma
+      consulta é executada na base.
     </p>
-    <p v-if="!bearer" class="notice">
-      Informe um token da persona em Tokens e conexões.<TokenShortcuts />
-    </p>
+    <template v-if="!bearer.trim()">
+      <p class="notice">
+        <template v-if="!hasPublications">
+          Para começar, publique uma consulta e conceda acesso a ela em um token da persona.
+          <RouterLink :to="{ name: 'training' }">Abrir treinamentos</RouterLink>
+        </template>
+        <template v-else
+          >Cole abaixo um token com acesso às publicações desta persona ou gerencie os acessos em
+          Tokens e conexões.</template
+        >
+        <TokenShortcuts />
+      </p>
+      <form class="token-entry" aria-label="Acesso ao conhecimento" @submit.prevent="useToken">
+        <label
+          >Token da persona
+          <input
+            ref="tokenField"
+            v-model="pendingToken"
+            type="password"
+            autocomplete="off"
+            :disabled="busy || disabled"
+            required
+          />
+        </label>
+        <button :disabled="busy || disabled || !pendingToken.trim()">Usar nesta sessão</button>
+      </form>
+      <p class="field-help">
+        O token fica só nesta aba. A primeira solicitação verifica se ele pertence à persona
+        selecionada.
+      </p>
+    </template>
+    <details v-else>
+      <summary>Token informado nesta sessão</summary>
+      <p>
+        Guarde uma cópia antes de descartar. Esta ação limpa a busca e o token da página sem revogar
+        o acesso.
+      </p>
+      <button type="button" class="secondary" :disabled="busy || disabled" @click="forgetToken">
+        Descartar token desta sessão
+      </button>
+    </details>
     <p v-if="error" ref="errorSummary" class="error" role="alert" tabindex="-1">{{ error }}</p>
     <p v-if="message" role="status">{{ message }}</p>
-    <fieldset :disabled="disabled || busy || !bearer">
+    <fieldset :disabled="disabled || busy || !bearer.trim()">
       <KnowledgeSearchPanel
-        :key="`search:${personaId}:${bearer}`"
+        ref="searchPanel"
+        :key="`search:${sessionVersion}`"
         :call="call"
         :run="run"
         :invalidate="invalidate"
@@ -111,7 +172,7 @@ async function chooseFeedback(
         @status="message = $event"
       />
       <KnowledgeGraphPanel
-        :key="`graph:${personaId}:${bearer}`"
+        :key="`graph:${sessionVersion}`"
         :call="call"
         :run="run"
         :invalidate="invalidate"
@@ -134,3 +195,19 @@ async function chooseFeedback(
     />
   </section>
 </template>
+<style scoped>
+.token-entry {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: end;
+}
+.token-entry label {
+  flex: 1 1 18rem;
+  min-width: 0;
+  margin: 0;
+}
+.token-entry button {
+  margin: 0;
+}
+</style>

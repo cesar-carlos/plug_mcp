@@ -1,8 +1,11 @@
 # Console persona-v2 — desenvolvimento e servidor de teste
 
-Em Treinamentos, o [painel Qualidade da IA](../features/qualidade-ia/painel.md)
-mostra o resumo vinculado à persona e permite versionar casos sintéticos. Só o
-operador executa avaliações. Até a expansão 0061 a leitura fica indisponível.
+No início de **Treinamentos**, abra [Qualidade da IA](../features/qualidade-ia/painel.md)
+e clique em **Consultar rodadas** para ver o resumo da persona. **Editar casos de
+avaliação** permite versionar perguntas sintéticas. Salvar casos não inicia uma
+medição. Só o operador executa avaliações. A leitura requer a expansão 0061.
+Abrir o editor de casos preserva os resultados já carregados da mesma persona.
+Se a consulta de casos falhar, o console descarta os resultados anteriores.
 
 ## Navegação e organização visual
 
@@ -569,17 +572,28 @@ fontes suspensas, tokens ou conexões revogados. [Ciclo de vida](onboarding.md#s
 
 ## Treinamento e consultas
 
-Em **Treinamentos**, abra **Simular descoberta da consulta** em um rascunho
-salvo. Uma pergunta de exemplo compara termos, itens e origens nas duas versões
-daquela consulta. Limpar ou fechar a simulação preserva o treinamento. A edição
+Em **Treinamentos**, selecione um rascunho salvo em **Editar treinamento**.
+Se ainda não houver base, use **Conectar primeira base** e salve a primeira
+consulta como rascunho. O simulador e o dicionário dependem dessa seleção.
+Logo abaixo, abra **Simular descoberta da consulta**. Uma pergunta de exemplo
+compara termos, itens e origens e destaca os termos exclusivos de cada versão.
+O simulador mostra os três primeiros itens de cada lado. Expanda uma versão
+para ler os demais itens recebidos, até vinte. Se o pacote não passar na validação,
+confira o rascunho e consulte **Casos e relatórios da consulta**. Recarregar o
+treinamento é uma ação separada para conflitos de revisão.
+Limpar ou fechar a simulação preserva o treinamento. A edição
 da pergunta descarta o resultado anterior. A descoberta real de uma conexão
 fica na busca de conhecimento concedido, que apresenta as candidatas na ordem
 do servidor e destaca empate, corte ou falta de cobertura.
 Consulte o [contrato editorial](catalog.md#descoberta-editorial-e-indicadores).
 
 Na mesma tela, use **Dicionário de indicadores** para comparar a origem, o
-grão e as regras de cada definição. A cópia para o editor exige uma nova
-conferência e mapeamento na mesma base. Revise a cópia e salve o rascunho.
+grão e as regras de cada definição. Com várias definições, filtre por nome,
+identificador, consulta ou base sem perder a seleção nem os campos mapeados.
+Mesmo sem indicadores, a lista de consultas sem métricas permite filtrar por
+nome ou base. Os filtros atuam apenas na lista carregada.
+A cópia exige uma nova conferência e mapeamento na mesma base.
+**Ir às métricas** abre a seção para revisar a cópia antes de salvar o rascunho.
 
 No painel de feedback, consulte [pedidos de treinamento](../features/qualidade-ia/ia05.md#ia05b--revisão-pelo-curador)
 pelo comprovante. A síntese expira em até 24 horas. O histórico da proposta
@@ -1011,12 +1025,26 @@ campos, resultado e respostas atrasadas; navegação protege edição em memóri
 
 ## Exploração do conhecimento concedido
 
-A área Conhecimento oferece busca lexical e grafo através das tools MCP do
-consumidor. Usa o Bearer informado em Tokens e conexões, confirma a persona e
+A área **Conhecimento** oferece **Busca inteligente** (lexical) e grafo pelas
+ferramentas MCP do consumidor. **Limpar pergunta** remove os resultados e devolve
+o foco ao campo sem enviar outra solicitação. A busca usa o token informado em **Conhecimento** ou **Tokens e conexões**, confirma a persona e
 descobre apenas skills concedidas. Sessão administrativa não substitui esse token.
+Sem publicações carregadas e sem token na sessão, **Abrir treinamentos** leva à
+preparação da consulta. Esse atalho não concede acesso nem emite credenciais.
 O Bearer permanece somente em memória ao navegar entre Tokens, Consultas e
 Conhecimento da mesma persona; sai da memória nas demais áreas, troca de persona,
 logout ou expiração. Nenhum material de conexão incorpora o segredo.
+Depois de informar o token da persona, **Abrir busca inteligente** leva a
+Conhecimento sem incluir o segredo na URL nem executar uma busca automaticamente.
+Em **Conhecimento**, o campo **Token da persona** é mascarado. **Usar nesta sessão**
+move o foco para a pergunta. A primeira ação verifica a persona antes de buscar.
+**Token informado nesta sessão** permite descartar o valor em memória e limpar a
+busca e o grafo sem revogar a credencial. A troca de persona também limpa o
+campo se o token ainda estiver sendo digitado.
+
+Cada resultado mostra até três itens ao abrir os detalhes. É possível expandir
+os itens já recebidos sem nova chamada. O aviso de itens omitidos pelo servidor
+permanece visível mesmo após expandir.
 
 Busca apresenta referências/origem e distingue correspondência lexical de
 cobertura semântica. Grafo tem lista acessível e diagrama após paginação completa;

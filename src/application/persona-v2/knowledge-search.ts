@@ -2,7 +2,25 @@ import { KNOWLEDGE_SEARCH_MAX_TERMS } from "../../domain/persona-v2/knowledge-co
 import { normalizeKnowledgeText } from "./knowledge-documents.js";
 
 const acronyms = new Set(["nf", "uf"]);
-const genericWords = new Set(["por", "qual", "quais", "quanto", "quanta", "quantos", "quantas"]);
+const genericWords = new Set([
+  "por",
+  "qual",
+  "quais",
+  "quanto",
+  "quanta",
+  "quantos",
+  "quantas",
+  // Article contractions must not match unrelated words such as "pedidos".
+  "dos",
+  "das",
+  "nos",
+  "nas",
+  "aos",
+  "pelo",
+  "pela",
+  "pelos",
+  "pelas",
+]);
 
 export function isKnowledgeAcronym(term: string): boolean {
   return acronyms.has(term);

@@ -125,6 +125,28 @@ const editors = [
           Recarregar treinamento
         </button>
       </div>
+      <p v-if="!draftId && !busy" class="field-help">
+        Selecione um treinamento salvo ou salve um rascunho para abrir o simulador de perguntas e o
+        dicionário de indicadores.
+      </p>
+      <IndicatorDictionary
+        v-if="draftId"
+        :key="`indicators:${personaId}:${draftId}:${revision}`"
+        v-model:training="training"
+        :root="`${base}/skills/${draftId}`"
+        :revision="revision"
+        :api="api"
+        :disabled="busy || dirty || queryCaseDirty || trainingKnowledgeDirty"
+      />
+      <DraftDiscoveryPanel
+        v-if="draftId"
+        :key="`${personaId}:${draftId}:${revision}`"
+        :root="`${base}/skills/${draftId}`"
+        :revision="revision"
+        :publication-id="publications[draftId]?.id ?? null"
+        :api="api"
+        :disabled="busy || dirty || queryCaseDirty || trainingKnowledgeDirty"
+      />
       <QueryTrainingForm
         v-model:training="training"
         v-model:name="name"
@@ -151,24 +173,6 @@ const editors = [
         @training="training = $event"
         @dirty="emit('trainingKnowledgeDirty', $event)"
         @lock="emit('lock', $event)"
-      />
-      <IndicatorDictionary
-        v-if="draftId"
-        :key="`indicators:${personaId}:${draftId}:${revision}`"
-        v-model:training="training"
-        :root="`${base}/skills/${draftId}`"
-        :revision="revision"
-        :api="api"
-        :disabled="busy || dirty || queryCaseDirty || trainingKnowledgeDirty"
-      />
-      <DraftDiscoveryPanel
-        v-if="draftId"
-        :key="`${personaId}:${draftId}:${revision}`"
-        :root="`${base}/skills/${draftId}`"
-        :revision="revision"
-        :publication-id="publications[draftId]?.id ?? null"
-        :api="api"
-        :disabled="busy || dirty || queryCaseDirty || trainingKnowledgeDirty"
       />
       <QueryTestsPanel
         v-if="draftId"
@@ -223,10 +227,11 @@ const editors = [
     </fieldset>
   </section>
   <p v-else-if="!busy" class="notice">
-    Para treinar consultas SQL, conecte primeiro uma base.
+    Para usar o simulador de perguntas e o dicionário de indicadores, conecte uma base e salve um
+    rascunho de consulta.
     <RouterLink :to="{ name: 'sources', query: { abrir: 'cadastro' } }"
       >Conectar primeira base</RouterLink
-    >. Skills externas usam uma integração e têm cadastro próprio abaixo.
+    >. Para treinar ações e consultas externas, use uma integração no formulário abaixo.
   </p>
   <div v-if="sources.length" id="training-federation" tabindex="-1">
     <FederationSkillEditor

@@ -7,9 +7,9 @@ const KnowledgeExplorer = lazyPanel(() => import("./KnowledgeExplorer.vue"));
 const KnowledgeFeedbackPanel = lazyPanel(() => import("./KnowledgeFeedbackPanel.vue"));
 const SourceKnowledgeWorkspace = lazyPanel(() => import("./SourceKnowledgeWorkspace.vue"));
 
+const bearer = defineModel<string>("bearer", { required: true });
 defineProps<{
   personaId: string;
-  bearer: string;
   sourceKnowledgeKey: number;
   publications: Record<string, GrantPublication>;
   sources: Source[];
@@ -30,8 +30,9 @@ const emit = defineEmits<{
   <section>
     <KnowledgeExplorer
       :key="`explore:${personaId}:${sourceKnowledgeKey}`"
+      v-model:bearer="bearer"
       :persona-id="personaId"
-      :bearer="bearer"
+      :has-publications="Object.keys(publications).length > 0"
       :call="call"
       :disabled="disabled"
       :confirm-discard="confirmDiscard"

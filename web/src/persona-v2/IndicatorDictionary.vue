@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
+import ListSearch from "./ListSearch.vue";
+import { matchesSearch } from "./list-search";
 import type { Training } from "./model";
 import {
   indicatorDetails,
@@ -29,6 +31,21 @@ const {
   request,
 } = useIndicatorDictionary(props, training);
 const missing = computed(() => publications.value?.filter((p) => !p.metrics.length) ?? []);
+const filter = ref("");
+const missingFilter = ref("");
+const filteredMissing = computed(() =>
+  missing.value.filter((p) => matchesSearch(missingFilter.value, p.name, p.sourceName)),
+);
+watch(publications, () => {
+  filter.value = "";
+  missingFilter.value = "";
+});
+const filtered = computed(() =>
+  entries.value.filter(({ metric, publication }) =>
+    matchesSearch(filter.value, metric.name, metric.id, publication.name, publication.sourceName),
+  ),
+);
+const outside = computed(() => current.value && !filtered.value.includes(current.value));
 </script>
 
 <template>
@@ -51,22 +68,54 @@ const missing = computed(() => publications.value?.filter((p) => !p.metrics.leng
     <p v-if="pending" role="status">Conferindo as publicações…</p>
     <p v-if="error" role="alert">{{ error }}</p>
     <template v-if="publications">
-      <p v-if="!entries.length" role="status">Nenhuma definição de indicador disponível.</p>
-      <details v-if="missing.length">
+      <p v-if="!entries.length" role="status">
+        Nenhuma definição de indicador disponível. Defina uma métrica em “Métricas e termos
+        comerciais” e publique a consulta para incluí-la no dicionário.
+      </p>
+      <details
+        v-if="missing.length"
+        @toggle="!($event.target as HTMLDetailsElement).open && (missingFilter = '')"
+      >
         <summary>Consultas sem métricas declaradas ({{ missing.length }})</summary>
-        <ul>
-          <li v-for="item in missing" :key="item.id">
+        <ListSearch
+          v-if="missing.length > 1"
+          v-model="missingFilter"
+          label="Filtrar consultas sem métricas"
+          placeholder="Nome da consulta ou base"
+          :matches="filteredMissing.length"
+          :total="missing.length"
+        />
+        <ul
+          v-if="filteredMissing.length"
+          class="missing-metrics"
+          aria-label="Consultas sem métricas"
+        >
+          <li v-for="item in filteredMissing" :key="item.id">
             {{ item.name }} · {{ item.sourceName }} · Revisão {{ item.revision }}
           </li>
         </ul>
       </details>
       <fieldset v-if="entries.length" :disabled="pending || disabled">
         <legend>Indicadores publicados</legend>
+        <ListSearch
+          v-if="entries.length > 1"
+          v-model="filter"
+          label="Filtrar indicadores"
+          placeholder="Nome, identificador, consulta ou base"
+          :matches="filtered.length"
+          :total="entries.length"
+        />
+        <p v-if="outside" class="field-help" role="status">
+          O indicador selecionado está fora do filtro. Sua seleção foi mantida.
+        </p>
         <label
           >Escolher indicador
           <select v-model="selected">
             <option value="">Selecione uma definição</option>
-            <option v-for="item in entries" :key="item.key" :value="item.key">
+            <option v-if="outside && current" :value="current.key">
+              {{ current.metric.name }} · Seleção atual
+            </option>
+            <option v-for="item in filtered" :key="item.key" :value="item.key">
               {{ item.metric.name }} · {{ item.publication.sourceName }} ·
               {{ item.publication.name }} · Rev. {{ item.publication.revision }} ·
               {{ item.metric.id }}
@@ -148,6 +197,15 @@ const missing = computed(() => publications.value?.filter((p) => !p.metrics.leng
 <style scoped>
 .indicator-directory {
   overflow-wrap: anywhere;
+}
+.missing-metrics {
+  max-height: min(22rem, 50vh);
+  overflow-y: auto;
+  padding-inline-start: 1.5rem;
+  line-height: 1.5;
+}
+.missing-metrics li + li {
+  margin-top: 0.5rem;
 }
 .indicator-fields,
 dl {

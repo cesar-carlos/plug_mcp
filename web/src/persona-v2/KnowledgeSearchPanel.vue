@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ref, watch } from "vue";
 import {
   knowledgeKindLabel,
   knowledgeOriginLabel,
@@ -18,6 +19,17 @@ const emit = defineEmits<{
   status: [value: string];
 }>();
 const { question, matches, search, tied, loading } = useKnowledgeSearch(props, emit);
+const input = ref<HTMLInputElement>();
+const previewSize = 3;
+const expanded = ref<boolean[]>([]);
+watch(matches, () => {
+  expanded.value = [];
+});
+defineExpose({ focusQuestion: () => input.value?.focus() });
+function clearQuestion() {
+  question.value = "";
+  input.value?.focus();
+}
 function itemLabel(item: KnowledgeSearchMatch["items"][number]): string {
   if (item.id.startsWith("rule:metric:")) {
     return "Indicador";
@@ -26,11 +38,15 @@ function itemLabel(item: KnowledgeSearchMatch["items"][number]): string {
 }
 </script>
 <template>
-  <h3>Prévia do consumidor</h3>
+  <h3>Busca inteligente</h3>
+  <p class="field-help">
+    Digite uma pergunta ou termos do negócio para encontrar consultas publicadas.
+  </p>
   <form aria-label="Buscar conhecimento publicado" :aria-busy="loading" @submit.prevent="search">
     <label
       >Termos para encontrar conhecimento
       <input
+        ref="input"
         v-model="question"
         maxlength="2000"
         autocomplete="off"
@@ -40,6 +56,9 @@ function itemLabel(item: KnowledgeSearchMatch["items"][number]): string {
     </label>
     <button :disabled="loading || !question.trim()">
       {{ loading ? "Buscando…" : "Buscar conhecimento" }}
+    </button>
+    <button v-if="question" type="button" class="secondary" @click="clearQuestion">
+      Limpar pergunta
     </button>
   </form>
   <p v-if="tied" class="notice" role="status">
@@ -62,8 +81,25 @@ function itemLabel(item: KnowledgeSearchMatch["items"][number]): string {
         <p v-if="match.sourceIds.length" class="field-help">
           {{ match.sourceIds.length === 1 ? "Fonte" : "Fontes" }} · {{ match.sourceIds.join(", ") }}
         </p>
+        <p v-if="!match.itemsComplete">
+          Há outros itens nesta skill. Refine a busca ou leia o grafo.
+        </p>
+        <button
+          v-if="match.items.length > previewSize"
+          type="button"
+          class="secondary"
+          :aria-expanded="!!expanded[index]"
+          @click="expanded[index] = !expanded[index]"
+        >
+          {{
+            expanded[index] ? "Recolher itens" : `Mostrar os ${match.items.length} itens recebidos`
+          }}
+        </button>
         <ul v-if="match.items.length">
-          <li v-for="item in match.items" :key="item.id">
+          <li
+            v-for="item in expanded[index] ? match.items : match.items.slice(0, previewSize)"
+            :key="item.id"
+          >
             <strong>{{ itemLabel(item) }}</strong>
             <span v-if="item.label !== match.name"> · {{ item.label }}</span>
             <div class="field-help">
@@ -81,9 +117,6 @@ function itemLabel(item: KnowledgeSearchMatch["items"][number]): string {
           </li>
         </ul>
         <p v-else>A correspondência está na identificação da skill ou de suas fontes.</p>
-        <p v-if="!match.itemsComplete">
-          Há outros itens nesta skill. Refine a busca ou leia o grafo.
-        </p>
       </details>
     </li>
   </ol>
@@ -105,6 +138,7 @@ form button {
 }
 .matches {
   padding-inline-start: 1.6rem;
+  overflow-wrap: anywhere;
 }
 .matches > li {
   padding: 14px;

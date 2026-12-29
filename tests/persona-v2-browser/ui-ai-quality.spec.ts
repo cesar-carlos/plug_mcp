@@ -146,23 +146,81 @@ async function open(page: Page, wait?: Promise<void>) {
   };
 }
 
+test("qualidade precede os editores e explica por que ainda não há resultados", async ({
+  page,
+}) => {
+  const { region, writes, reads } = await open(page);
+  const header = region.getByText("Qualidade da IA", { exact: true });
+  await expect(header).toBeInViewport({ timeout: 2000 });
+  await page.route("**/qualidade-ia", (route) =>
+    route.fulfill({ json: { personaId: "alfa", current: null, previous: null, comparison: null } }),
+  );
+  await header.press("Enter");
+  await region.getByRole("button", { name: "Consultar rodadas" }).click();
+  await expect(region.getByRole("status")).toContainText("Salvar casos não inicia uma avaliação");
+  await region.getByRole("button", { name: "Editar casos de avaliação" }).click();
+  await expect(region.getByRole("button", { name: "Adicionar caso" })).toBeVisible();
+  await expect(region.getByText(/Nenhuma rodada compatível/)).toBeVisible({ timeout: 1500 });
+  await region.getByRole("button", { name: "Fechar editor" }).click();
+  await checkNarrowScreen(page, region);
+  await header.press("Enter");
+  await expect(region.getByRole("status")).toHaveCount(0);
+  expect(reads).toEqual([casesUrl]);
+  expect(writes).toEqual([]);
+});
+
+test("consulta de casos preserva os totais da mesma persona e a recusa apaga o painel", async ({
+  page,
+}) => {
+  const { region, reads, writes, revoke } = await open(page);
+  await region.getByText("Qualidade da IA", { exact: true }).click();
+  await region.getByRole("button", { name: "Consultar rodadas" }).click();
+  await expect(region.getByText("Critérios não atingidos")).toBeVisible();
+  await region.getByRole("button", { name: "Editar casos de avaliação" }).click();
+  const reload = region.getByRole("button", { name: "Recarregar casos" });
+  await expect(reload).toBeEnabled();
+  await expect(region.getByText("Critérios não atingidos")).toBeVisible({ timeout: 1500 });
+  revoke();
+  await reload.click();
+  await expect(region.getByRole("alert")).toContainText("Acesso indisponível");
+  await expect(region.locator("dl")).toHaveCount(0);
+  expect(reads).toEqual([base, casesUrl, casesUrl]);
+  expect(writes).toEqual([]);
+});
+
+test("sem base o treinamento explica como acessar simulador e dicionário", async ({ page }) => {
+  const { reads, writes } = await open(page);
+  await expect(page.getByText(/simulador de perguntas e o dicionário de indicadores/i)).toBeVisible(
+    { timeout: 1500 },
+  );
+  await expect(page.getByRole("link", { name: "Conectar primeira base" })).toBeVisible();
+  expect(reads).toEqual([]);
+  expect(writes).toEqual([]);
+});
+
 test("explica a espera pela expansão sem sugerir conflito ou permitir edição", async ({ page }) => {
   const { region, writes } = await open(page);
+  const support = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
   await page.route(/\/qualidade-ia(?:\/casos)?$/, async (route) => {
     expect(route.request().method()).toBe("GET");
     await route.fulfill({
       status: 409,
+      headers: { "X-Request-ID": support },
       json: { error: { code: "CAPABILITY_UNAVAILABLE", message: "privado-erro" } },
     });
   });
   await region.getByText("Qualidade da IA", { exact: true }).click();
   await region.getByRole("button", { name: "Consultar rodadas" }).click();
   await expect(region.getByRole("alert")).toContainText("aguarda a atualização do banco");
+  await expect(region.getByRole("alert")).toContainText(support);
   await region.getByRole("button", { name: "Editar casos de avaliação" }).click();
   await expect(
     region.getByRole("region", { name: "Casos de avaliação da IA" }).getByRole("alert"),
   ).toContainText("aguarda a atualização do banco");
   await expect(region.getByRole("button", { name: "Adicionar caso" })).toHaveCount(0);
+  await expect(
+    region.getByRole("region", { name: "Casos de avaliação da IA" }).getByRole("alert"),
+  ).toContainText(support);
   await expect(region).not.toContainText("privado-");
   expect(writes).toEqual([]);
 });
@@ -182,6 +240,7 @@ test("qualidade inclui falha de sessão, compara somente totais e apaga dados ap
   await expect(region).toContainText("Anterior · 6 de 6");
   await expect(region).toContainText("250 ms");
   await expect(region).toContainText("Sem medição");
+  await region.screenshot({ path: test.info().outputPath("qualidade-ia.png") });
   await expect(region).not.toContainText("privado-");
   await checkNarrowScreen(page, region);
   revoke();

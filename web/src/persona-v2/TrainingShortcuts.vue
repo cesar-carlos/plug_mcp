@@ -5,6 +5,9 @@ defineProps<{
 }>();
 function jumpTo(id: string) {
   const target = document.getElementById("training-" + id);
+  if (target?.tagName === "SUMMARY" && target.parentElement instanceof HTMLDetailsElement) {
+    target.parentElement.open = true;
+  }
   target?.focus({ preventScroll: true });
   target?.scrollIntoView({ block: "start" });
 }

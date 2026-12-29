@@ -2,7 +2,10 @@
 import { groupNames, useAIQualityCases, type EditorProps } from "./use-ai-quality-cases";
 
 const props = defineProps<EditorProps>();
-const emit = defineEmits<{ (event: "lock" | "dirty", value: boolean): void }>();
+const emit = defineEmits<{
+  (event: "lock" | "dirty", value: boolean): void;
+  (event: "invalidate"): void;
+}>();
 const {
   revision,
   items,
@@ -20,7 +23,7 @@ const {
   close,
   add,
   remove,
-} = useAIQualityCases(props, emit);
+} = useAIQualityCases(props, emit, () => emit("invalidate"));
 </script>
 
 <template>
