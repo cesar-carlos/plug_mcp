@@ -14,6 +14,7 @@ Para uma correção, escolha a linha pelo sintoma ou pela área alterada. Cada f
 
 ## Conhecimento e respostas da IA
 
+- [Plano paralelo IA01 a IA08](../features/qualidade-ia/README.md) · [Avaliação](../features/qualidade-ia/ia01.md) · [Busca inteligente](../features/qualidade-ia/ia02.md)
 - [Inspeção, ERP, perfis físicos e relações](estrutura.md) · `schema-inspection.ts`
 - [Propostas, busca, grafo e histórico compartilhado](curadoria.md) · `knowledge-curation.ts`
 - [Biblioteca, templates, datasets e DDL](biblioteca.md) · `knowledge-library.ts`

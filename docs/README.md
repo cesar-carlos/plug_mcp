@@ -12,6 +12,10 @@ para decisões de produto e [AGENTS.md](../AGENTS.md) para precedência e regras
 
 ## Funcionalidades planejadas
 
+Para melhorar a qualidade das respostas e a busca inteligente, consulte as
+[frentes IA01 a IA08](features/qualidade-ia/README.md) e escolha uma subtarefa
+pelas dependências e pelos arquivos que ela altera.
+
 O [plano de gestão](features/gestao-plug-server.md) define o escopo completo.
 A [consolidação local](features/gestao-plug-server/progresso.md#consolidação-local-de-24-de-dezembro-de-2026)
 separa entregas de lacunas de validação. As [interfaces P00](features/gestao-plug-server/interfaces.md)

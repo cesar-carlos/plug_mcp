@@ -20,13 +20,20 @@ efeitos continuam obrigatórias em todas as frentes.
 
 ### Próximos trabalhos em ordem de prioridade
 
-| Prioridade | Trabalho                                                                                                                                                     | Evidência para decidir o próximo passo                                                                                                                                                                 |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| P0         | Verificar o caminho atual com persona, conexão e dados sintéticos isolados. Usar uma publicação de leitura com resultado conhecido e uma concessão restrita. | Descoberta e leitura do contrato correto, resultado esperado, recusa da consulta sem permissão e ausência de tentativa de contorno. Se faltar a fixture, registrar a dependência.                      |
-| P0         | Estabelecer uma referência de qualidade com o [avaliador existente](consumer-evaluation.md).                                                                 | Conjunto revisado, transporte de fixture, adaptador de modelo e julgador identificados. Relatório por grupo e motivo de falha vinculado às revisões exatas.                                            |
-| P1         | Revisar as skills de consulta e suas sobreposições. Começar por uma usada recentemente, uma usada apenas em versão anterior e uma sem registro de uso.       | Para cada intenção, identificar a publicação adequada, a visibilidade para o consumidor e o resultado esperado. Distinguir demanda ausente, falta de acesso, falha de descoberta e lacuna de conteúdo. |
-| P1         | Corrigir a causa demonstrada e repetir os casos afetados e os de segurança.                                                                                  | Comparação antes/depois com as mesmas referências e tentativas, registrando revisões e regressões. Se o comportamento já estiver correto, encerrar a investigação sem nova funcionalidade.             |
-| P2         | Retomar ampliações quando uma tarefa de negócio ou um requisito de aceite concreto as exigir.                                                                | Cenário reproduzível, limite da solução atual, mudança mínima proposta e critério verificável de conclusão.                                                                                            |
+Comece pelo [quadro de subtarefas para agentes](../features/qualidade-ia/README.md).
+As oito frentes abaixo são trabalho planejado. IA01 e IA02 começam juntas.
+As demais usam os resultados dessas medições para decidir quais mudanças valem a pena.
+
+| Prioridade     | Frente                                                                | Resultado esperado                                                                                                  |
+| -------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| P0             | [IA01 · Qualidade das respostas](../features/qualidade-ia/ia01.md)    | Medir a resposta final com modelo real, dados sintéticos e referências independentes. Exibir a evolução no console. |
+| P0             | [IA02 · Busca inteligente](../features/qualidade-ia/ia02.md)          | Corrigir a recuperação de siglas e termos comerciais e medir se a IA escolhe melhor a skill e a fonte.              |
+| P1             | [IA03 · Simulador de perguntas](../features/qualidade-ia/ia03.md)     | Explicar a descoberta antes de publicar, sem executar consultas de negócio.                                         |
+| P1             | [IA04 · Dicionário de indicadores](../features/qualidade-ia/ia04.md)  | Revisar sobreposições e reutilizar definições comerciais com versão e origem.                                       |
+| P1             | [IA05 · Aprendizado supervisionado](../features/qualidade-ia/ia05.md) | Transformar lacunas confirmadas em casos, propostas revisadas e reavaliação.                                        |
+| P1 condicional | [IA06 · Experimento de RAG híbrido](../features/qualidade-ia/ia06.md) | Comparar a busca lexical melhorada com a combinação de texto, grafo e vetores em laboratório isolado.               |
+| P2             | [IA07 · Resolução de entidades](../features/qualidade-ia/ia07.md)     | Desambiguar clientes, produtos e recortes usando apenas consultas concedidas.                                       |
+| A cada entrega | [IA08 · Integração e decisão](../features/qualidade-ia/ia08.md)       | Repetir a avaliação e corrigir a primeira divergência. Abrir ampliações P2 somente com benefício demonstrável.      |
 
 ### Como medir
 
@@ -69,6 +76,8 @@ Preservar recursos existentes. Adiar extensões de PDF, cache, gramática SQL,
 integrações, cruzamentos, escrita e console sem necessidade demonstrada.
 A falta de uso isolada não justifica excluir uma skill ou ampliar permissões.
 Hospedar modelo ou embeddings no MCP continua fora do [objetivo](../product/objective.md).
+IA06 exige decisão arquitetural própria antes de experimentar vetores. O plano
+não habilita serviço externo, nova persistência ou envio de conteúdo.
 
 ## Dependências e aceite para clientes
 
