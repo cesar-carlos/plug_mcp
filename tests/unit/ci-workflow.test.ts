@@ -85,6 +85,11 @@ it("audits the isolated Hub install before checking the unchanged contract", () 
     "--- a/package-lock.json",
     "+++ b/package-lock.json",
   ]);
+  const minimatch = /^\+\s+"minimatch": "(11\.(\d+)\.(\d+))",$/m.exec(patch);
+  expect(Number(minimatch?.[2]) > 0 || Number(minimatch?.[3]) >= 25, "GHSA-p9q2-3w37-w9wr").toBe(
+    true,
+  );
+  expect(patch).toContain(`/minimatch/-/minimatch-${minimatch?.[1]}.tgz`);
   const isolated = steps.filter(
     (s) => s["working-directory"] === "${{ runner.temp }}/hub-contract",
   );

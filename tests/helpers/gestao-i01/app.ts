@@ -177,23 +177,32 @@ export function restCycleIgnoringAttemptId(ownerToken: string): HubGestaoAccessC
     hubOrigin: "https://hub.gestao-i01.test",
     accessToken: () => ownerToken,
     fetchImpl: async (url, init) => {
-      const path = String(url).replace("https://hub.gestao-i01.test", "");
+      const { pathname, searchParams } = new URL(String(url));
+      const inbox = "/api/v1/me/client-access-requests";
       const method = (init?.method ?? "GET").toUpperCase();
-      if (method === "POST" && (path.includes("/approve") || path.includes("/reject"))) {
-        const body = init?.body ? JSON.parse(String(init.body)) : {};
-        void body.attemptId;
-        return new Response(JSON.stringify({ ok: true }), {
-          status: 200,
-          headers: { "content-type": "application/json" },
+      if (method === "GET" && pathname === inbox) {
+        const requestId = searchParams.get("requestId");
+        if (!requestId || searchParams.get("pageSize") !== "1") {
+          return new Response(null, { status: 400 });
+        }
+        const requests = requestId === pending.id ? [pending] : [];
+        return Response.json({
+          requests,
+          count: requests.length,
+          total: requests.length,
+          page: 1,
+          pageSize: 1,
         });
       }
-      return new Response(
-        JSON.stringify({ requests: [pending], total: 1, page: 1, pageSize: 30 }),
-        {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        },
-      );
+      if (
+        method === "POST" &&
+        (pathname === `${inbox}/${pending.id}/approve` ||
+          pathname === `${inbox}/${pending.id}/reject`)
+      ) {
+        // O REST legado aceita a decisão sem persistir attemptId.
+        return Response.json({ ok: true });
+      }
+      return new Response(null, { status: 404 });
     },
   });
 }

@@ -52,6 +52,10 @@ montada neste isolado: T01 devolve URL.
 | `GESTAO_OUTCOME_UNKNOWN` (503) | `readAttempt` nulo. Não afirma sucesso nem ausência.                           |
 | `GESTAO_FORBIDDEN` (403)       | Perfil/conta/pedido fora do titular.                                           |
 
+A simulação do H015 exige `requestId` e `pageSize=1` antes da decisão. Um ID
+fora da caixa devolve uma página vazia e o MCP recusa a decisão com 403.
+O pedido do titular devolve uma linha e o REST confirma a primeira decisão. O vínculo vigente é verificado separadamente.
+
 O adaptador REST legado pode enviar `attemptId` no corpo; o pin do hub pode
 ignorar. O Map local do adaptador **não** é V05 contra o REST do hub. Não
 afirmar V05 de resposta perdida nesse caminho até o retrabalho M03 fechar.

@@ -269,6 +269,13 @@ describe("I01 HTTP isolado (auth, pedido, decisão, prévia, gravação)", () =>
       .set("x-csrf-token", restLogin.csrf);
     expect(missing.status).toBe(503);
     expect(missing.body.error.code).toBe("GESTAO_OUTCOME_UNKNOWN");
+    const unavailable = await restOwner
+      .post(GESTAO_PEDIDOS_PATHS.decisao(randomUUID()))
+      .set(origin)
+      .set("x-csrf-token", restLogin.csrf)
+      .send({ attemptId: randomUUID(), expectedRevision: 1, decision: "approve" });
+    expect(unavailable.status).toBe(403);
+    expect(unavailable.body.error.code).toBe("GESTAO_FORBIDDEN");
     const restAttempt = randomUUID();
     const first = await restOwner
       .post(GESTAO_PEDIDOS_PATHS.decisao(GESTAO_I01_REST_REQUEST_ID))
@@ -279,6 +286,7 @@ describe("I01 HTTP isolado (auth, pedido, decisão, prévia, gravação)", () =>
         expectedRevision: 1,
         decision: "approve",
       });
+    expect(first.status).toBe(200);
     expect(first.body.status).toBe("confirmed");
     const restReplay = await restOwner
       .post(GESTAO_PEDIDOS_PATHS.decisao(GESTAO_I01_REST_REQUEST_ID))

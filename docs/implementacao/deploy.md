@@ -50,6 +50,13 @@ não reconstruir assets durante a suíte nem paralelizar a fixture compartilhada
 Cache Docker é segregado por alvo/arquitetura, gravado apenas por push/main;
 cache não substitui smoke tests, SHA, origem ou comprovante da imagem.
 
+O job `persistence` valida a revisão fixada do Hub antes de aplicar
+[`hub-test-dependencies.patch`](../../contracts/hub-test-dependencies.patch)
+apenas ao pacote e ao lockfile de uma cópia descartável. A cópia usa
+`mysql2` 3.25.0 e `minimatch` 11.0.25 ([aviso de segurança](https://github.com/advisories/GHSA-p9q2-3w37-w9wr)).
+Confirme nessa ordem `npm ci`, `npm audit --include=dev --audit-level=moderate`
+e `npm run contract:check`. O checkout de referência permanece intacto.
+
 No deploy, `historyReads` conta chamadas ao histórico. Percorrer todas as páginas.
 Só dispensar os detalhes de primeiras tentativas comprovadamente anteriores
 ao último envio. Conferir arquivo e contrato antes de carregar a imagem, depois
