@@ -53,11 +53,22 @@ const actionLabel: Record<ClientPermittedAction | OwnerPermittedAction, string> 
       </p>
       <CopyableId :value="request.requestId" label="Identificador do pedido" />
     </header>
+    <p
+      v-if="
+        !owner &&
+        request.status === 'pending' &&
+        request.resendAfter &&
+        action === 'follow' &&
+        Number.isFinite(Date.parse(request.resendAfter))
+      "
+    >
+      Reenvio disponível a partir de {{ new Date(request.resendAfter).toLocaleString("pt-BR") }}.
+    </p>
     <p v-if="request.outcome === 'debounced'" class="notice">
       O aviso permanece em espera. A pendência atual foi conservada sem novo envio.
     </p>
-    <p v-if="request.outcome === 'already_approved' && !request.currentAccess" class="notice">
-      Há histórico aprovado sem vínculo atual. Isso não libera o cadastro da base.
+    <p v-if="!owner && request.status === 'approved' && !request.currentAccess" class="notice">
+      O pedido foi aprovado. É preciso confirmar o vínculo atual para cadastrar a base.
     </p>
     <p v-if="request.outcome === 'forbidden_isolated'" class="error">
       A leitura deste item foi recusada. Não deduza revogação nem reabra o pedido.

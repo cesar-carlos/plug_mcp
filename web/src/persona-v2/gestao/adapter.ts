@@ -40,6 +40,24 @@ function mapTransportError(cause: unknown): never {
         403,
       );
     }
+    if (cause.code === "GESTAO_OUTCOME_UNKNOWN" || cause.code === "RESPONSE_UNCONFIRMED")
+      throw new ConsoleRequestError(
+        "Resultado incerto. Consulte o pedido antes de continuar.",
+        "RESPONSE_UNCONFIRMED",
+        cause.status,
+      );
+    if (cause.code === "GESTAO_VERSION_CONFLICT")
+      throw new ConsoleRequestError(
+        "O pedido foi alterado ou atingiu o limite de tentativas. Atualize a lista.",
+        cause.code,
+        cause.status,
+      );
+    if (cause.code === "GESTAO_VALIDATION")
+      throw new ConsoleRequestError(
+        "Confira o identificador e os dados da solicitação.",
+        cause.code,
+        cause.status,
+      );
     if (UNAVAILABLE_STATUSES.has(cause.status) || cause.code === "UI_FIXTURE_API_NOT_MOCKED") {
       throw new ConsoleRequestError(
         "Este serviço de gestão ainda não está disponível neste servidor. A função foi oculta ou recusada sem ampliar concessões.",
@@ -184,6 +202,7 @@ function readRequest(value: unknown): AccessRequest | undefined {
     deadlineAt: asString(record?.deadlineAt) ?? null,
     resendAfter: asString(record?.resendAfter) ?? null,
     currentAccess: record?.currentAccess === true,
+    canReopen: record?.currentAccess === false && record.canReopen === true,
     outcome:
       record?.outcome === "debounced" ||
       record?.outcome === "reopened" ||
@@ -206,10 +225,39 @@ export function readPage(value: unknown, filters: RequestFilters): RequestPage {
         return request ? [request] : [];
       })
     : [];
+  const valid =
+    Array.isArray(record?.items) &&
+    items.length === record.items.length &&
+    new Set(items.map((item) => item.requestId)).size === items.length &&
+    items.every(
+      (item) =>
+        Number.isSafeInteger(item.revision) &&
+        item.revision > 0 &&
+        (!filters.accountRef || item.accountRef === filters.accountRef) &&
+        (!filters.requestId || filters.requestId === item.requestId) &&
+        (!filters.status || filters.status === item.status) &&
+        (!filters.agentId || item.agentId === filters.agentId),
+    );
+  const nextCursor = asString(record?.nextCursor) ?? null;
   return {
     items,
-    complete: record?.complete === true,
-    nextCursor: asString(record?.nextCursor) ?? null,
+    complete: valid && record?.complete === true && !nextCursor,
+    total:
+      valid &&
+      typeof record?.total === "number" &&
+      Number.isSafeInteger(record.total) &&
+      record.total >= items.length
+        ? record.total
+        : undefined,
+    pageVerified:
+      valid &&
+      record?.pageVerified === true &&
+      (record.complete === true
+        ? !nextCursor
+        : record.complete === false &&
+          items.length > 0 &&
+          nextCursor === String(Number(filters.cursor ?? 1) + 1)),
+    nextCursor,
     filters,
   };
 }
@@ -239,6 +287,7 @@ function readAttempt(value: unknown, fallback: Partial<AccessAttempt>): AccessAt
         ? record.status
         : "pending",
     nextAction:
+      record?.nextAction === "debounced" ||
       record?.nextAction === "follow" ||
       record?.nextAction === "check_attempt" ||
       record?.nextAction === "stop" ||
@@ -252,6 +301,8 @@ function readAttempt(value: unknown, fallback: Partial<AccessAttempt>): AccessAt
 
 function query(filters: RequestFilters): string {
   const params = new URLSearchParams();
+  if (filters.cursor) params.set("cursor", filters.cursor);
+  if (filters.requestId) params.set("requestId", filters.requestId);
   if (filters.status) {
     params.set("status", filters.status);
   }

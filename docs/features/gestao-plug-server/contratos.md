@@ -64,15 +64,17 @@ P00 congelou tipos, exemplos e o inventário gerado em [interfaces.md](interface
 
 ## Pedido, decisão e conciliação
 
-### Portas propostas
+### Portas do console e propostas
 
-| Ação                          | Serviço do MCP                                                                                    | Recurso do hub                                                                                                                                                               |
-| ----------------------------- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Agentes e consulta de pedidos | `GET /api/admin/contas/{conta}/agentes` e `GET /api/admin/contas/{conta}/pedidos`                 | Listas Client e detalhe atuais. Propor leitura autorizada do par com acesso atual, pedido, rodada, ações elegíveis e prazo de reenvio. Página incompleta não prova ausência. |
-| Solicitar ou reenviar         | `POST /api/admin/contas/{conta}/pedidos` e `POST /api/admin/contas/{conta}/pedidos/{id}/reenviar` | Propor `POST /management/access-requests` e `POST /management/access-requests/{id}/retry` com intenção, versão e idempotência.                                               |
-| Caixa do proprietário         | `GET /api/gestao/pedidos`                                                                         | `GET /me/client-access-requests` e leitura versionada do pedido próprio.                                                                                                     |
-| Aprovar ou recusar            | `POST /api/gestao/pedidos/{id}/decisao`                                                           | Propor `POST /management/access-requests/{id}/decision` com sessão User atual. Reaproveitar a transação das rotas de e-mail e da caixa existente.                            |
-| Recuperar o resultado         | `GET /api/admin/contas/{conta}/tentativas/{id}` ou `GET /api/gestao/tentativas/{id}`              | Propor `GET /management/attempts/{id}` autorizado pelo mesmo titular, ação e escopo. Disponível desde o fluxo web.                                                           |
+O [fluxo integrado](f02.md#pedidos-de-acesso-no-console) usa o REST do Hub. A interface envia `cursor` como página positiva, a partir de 1. O MCP confere página, tamanho, quantidade, IDs e escopo. `complete` indica o fim da lista. `pageVerified` permite atuar nas linhas válidas de uma página intermediária. Ao alterar filtros, reinicie a paginação. As propostas de persistência de tentativas continuam separadas.
+
+| Ação                          | Serviço do MCP                                                                                    | Recurso do hub                                                                                                                 |
+| ----------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Agentes e consulta de pedidos | `GET /api/admin/contas/{conta}/agentes` e `GET /api/admin/contas/{conta}/pedidos`                 | H004 por `agentId`, com `hasAccess`, `canReopen` e `retryAfter`. A lista de autorizados confirma o agente ativo.               |
+| Solicitar ou reenviar         | `POST /api/admin/contas/{conta}/pedidos` e `POST /api/admin/contas/{conta}/pedidos/{id}/reenviar` | H003 com `firstOnly` no primeiro pedido. H005 com `agentId`, `action`, `expectedRevision` e `expectedStatus` nas demais ações. |
+| Caixa do proprietário         | `GET /api/gestao/pedidos`                                                                         | H015 com filtro exato `requestId` na caixa do proprietário.                                                                    |
+| Aprovar ou recusar            | `POST /api/gestao/pedidos/{id}/decisao`                                                           | H016 e H017 com sessão User, tentativa e revisão atual do pedido.                                                              |
+| Recuperar o resultado         | `GET /api/admin/contas/{conta}/tentativas/{id}` ou `GET /api/gestao/tentativas/{id}`              | Propor `GET /management/attempts/{id}` autorizado pelo mesmo titular, ação e escopo. Disponível desde o fluxo web.             |
 
 As novas escritas usam a sessão humana apropriada desde a etapa 2. A partir da etapa 3, a prova delegada de Client autoriza as leituras e os pedidos contratados neste fluxo. A IA no perfil de gestão apenas prepara a revisão. Preservar as rotas anteriores e aplicar as invariantes no domínio do hub. A referência da tentativa identifica a intenção. A revisão identifica o estado que a pessoa viu. O `supportId` serve apenas para diagnóstico.
 

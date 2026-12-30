@@ -28,6 +28,7 @@ export interface GestaoRequestIntent {
   readonly agentId: string;
   readonly agentIds?: readonly string[];
   readonly action: "request" | "resend" | "reopen";
+  readonly expectedStatus?: string;
   readonly requestId: string | null;
   readonly expectedRevision: number | null;
   readonly publicRoundRef?: string;
@@ -65,12 +66,15 @@ export interface GestaoConsoleRequest {
   readonly deadlineAt: string | null;
   readonly resendAfter: string | null;
   readonly currentAccess: boolean;
+  readonly canReopen: boolean;
   readonly outcome: string | null;
 }
 
 export interface GestaoConsolePage {
   readonly items: readonly GestaoConsoleRequest[];
   readonly complete: boolean;
+  readonly pageVerified: boolean;
+  readonly total?: number;
   readonly nextCursor: string | null;
   readonly filters: GestaoAccessListFilters & { readonly accountRef?: string };
 }
@@ -187,18 +191,40 @@ export class GestaoPedidos implements GestaoAccessPort {
     if (!existing || !intent.requestId) {
       throw this.fail("GESTAO_VALIDATION", 400, "Pedido existente exige requestId e revisão.");
     }
+    if (!intent.expectedRevision)
+      throw this.fail(
+        "GESTAO_VERSION_CONFLICT",
+        409,
+        "Confira a revisão do pedido antes de continuar.",
+      );
     this.assertRound(intent.requestId, existing, intent.publicRoundRef, intent.expectedRevision);
+    if (
+      (intent.action === "reopen" || intent.expectedStatus) &&
+      intent.expectedStatus !== existing.estado
+    )
+      throw this.fail(
+        "GESTAO_VERSION_CONFLICT",
+        409,
+        "A situação do pedido mudou. Atualize a lista.",
+      );
     if (intent.action === "resend" && existing.estado !== "pending") {
       throw this.fail("GESTAO_VERSION_CONFLICT", 409, "Recarregue a revisão antes de reenviar.");
     }
     if (
       intent.action === "reopen" &&
       existing.estado !== "rejected" &&
-      existing.estado !== "expired"
+      existing.estado !== "expired" &&
+      existing.estado !== "revoked" &&
+      existing.estado !== "approved"
     ) {
       throw this.fail("GESTAO_VERSION_CONFLICT", 409, "Recarregue a revisão antes de reabrir.");
     }
-    const sets = await this.scoped(account).requestAccess(account.clientId, [intent.agentId]);
+    const sets = await this.scoped(account).requestAccess(account.clientId, [intent.agentId], {
+      action: intent.action,
+      requestId: intent.requestId,
+      expectedRevision: intent.expectedRevision,
+      expectedStatus: existing.estado,
+    });
     return this.attemptFromSets(intent, sets);
   }
 
@@ -434,10 +460,10 @@ export class GestaoPedidos implements GestaoAccessPort {
   private async pairForRequest(requestId: string, actor: GestaoPedidoActor): Promise<GestaoPedido> {
     const page = await this.scoped(actor).listOwnerRequests({
       ownerUserId: actor.userId ?? "",
-      filters: { pageSize: 100 },
+      filters: { requestId, pageSize: 1 },
     });
     const found = page.items.find((item) => item.pedido.requestId === requestId);
-    if (found) {
+    if (found && page.complete && page.items.length === 1) {
       return { ...found.pedido, publicRef: found.publicRef };
     }
     if (!page.complete) {
@@ -469,12 +495,15 @@ export class GestaoPedidos implements GestaoAccessPort {
         deadlineAt: item.deadlineAt,
         resendAfter: item.pedido.retryAfter,
         currentAccess: item.currentAccess,
+        canReopen: item.canReopen === true && !item.currentAccess,
         outcome:
           item.pedido.eligibleActions.includes("acompanhar") && item.pedido.retryAfter
             ? "debounced"
             : null,
       })),
       complete: page.complete === true,
+      pageVerified: page.pageVerified === true,
+      total: page.total,
       nextCursor: page.nextCursor,
       filters,
     };
@@ -522,7 +551,7 @@ export class GestaoPedidos implements GestaoAccessPort {
       requestId: intent.requestId,
       expectedRevision: intent.expectedRevision,
       status: "confirmed",
-      nextAction: nextFromAcao(next),
+      nextAction: sets.debounced.includes(id) ? "debounced" : nextFromAcao(next),
       supportId: intent.attemptId,
     };
   }

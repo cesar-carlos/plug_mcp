@@ -25,6 +25,7 @@ const requestIntentSchema = z.strictObject({
   action: z.enum(["request", "resend", "reopen"]),
   requestId: uuid.nullable(),
   expectedRevision: z.number().int().positive().nullable(),
+  expectedStatus: z.enum(["pending", "approved", "rejected", "expired", "revoked"]).optional(),
   publicRoundRef: z.string().min(1).max(128).optional(),
 });
 
@@ -62,15 +63,24 @@ const boundBody = (value: unknown, expected: Record<string, string>) => {
   return { ...incoming, ...expected };
 };
 
-const filtersOf = (
-  req: Request,
-): { status?: string; agentId?: string; query?: string; cursor?: string } => ({
-  ...(typeof req.query.status === "string" && req.query.status ? { status: req.query.status } : {}),
-  ...(typeof req.query.agentId === "string" && req.query.agentId
-    ? { agentId: req.query.agentId }
+const filtersOf = (req: Request) => ({
+  ...(req.query.status
+    ? {
+        status: z
+          .enum(["pending", "approved", "rejected", "expired", "revoked"])
+          .parse(req.query.status),
+      }
     : {}),
-  ...(typeof req.query.q === "string" && req.query.q ? { query: req.query.q } : {}),
-  ...(typeof req.query.cursor === "string" && req.query.cursor ? { cursor: req.query.cursor } : {}),
+  ...(req.query.agentId ? { agentId: uuid.parse(req.query.agentId) } : {}),
+  ...(req.query.q ? { query: z.string().trim().max(120).parse(req.query.q) } : {}),
+  ...(req.query.cursor !== undefined
+    ? {
+        cursor: z
+          .string()
+          .regex(/^[1-9][0-9]{0,6}$/)
+          .parse(req.query.cursor),
+      }
+    : {}),
 });
 
 /** Ponto de registro M03. Não monta compose-persona-v2. */
@@ -128,7 +138,10 @@ export function registerGestaoPedidosRoutes(app: Express, input: GestaoPedidosHt
   });
   app.get("/api/gestao/pedidos", async (req, res) => {
     res.json(
-      await input.pedidos.listInbox(input.session(req.get("cookie"), "gestao"), filtersOf(req)),
+      await input.pedidos.listInbox(input.session(req.get("cookie"), "gestao"), {
+        ...filtersOf(req),
+        ...(req.query.requestId ? { requestId: uuid.parse(req.query.requestId) } : {}),
+      }),
     );
   });
   app.post("/api/gestao/pedidos/:requestId/decisao", async (req, res) => {

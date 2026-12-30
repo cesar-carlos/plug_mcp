@@ -27,7 +27,7 @@ import {
   httpGestaoOwnerTokenClient,
   httpGestaoPersonaEntriesClient,
 } from "./http-gestao-permissions";
-import { useGestaoConsole } from "./gestao/use-gestao-console";
+import { gestaoEmptyFilters, useGestaoConsole } from "./gestao/use-gestao-console";
 import GuidedSetupBanner from "./GuidedSetupBanner.vue";
 import { usePersonaProgress } from "./use-persona-progress";
 import UiIcon from "./UiIcon.vue";
@@ -209,6 +209,10 @@ watch(
   () => route.fullPath,
   () => {
     if (route.name !== "inbox") {
+      if (gestao.inboxFilters.value.requestId) {
+        gestao.inboxFilters.value = gestaoEmptyFilters();
+        if (logged.value && profile.value === "management") void gestao.loadInbox(true);
+      }
       ownerReview.value = null;
       return;
     }
@@ -216,6 +220,11 @@ watch(
     if (!parsed) return;
     if (!logged.value) profile.value = "management";
     ownerReview.value = parsed;
+    gestao.inboxFilters.value = {
+      ...gestaoEmptyFilters(),
+      ...(parsed.kind === "ready" ? { requestId: parsed.requestId } : {}),
+    };
+    if (logged.value && profile.value === "management") void gestao.loadInbox(true);
     void router.replace({ name: "inbox" });
   },
   { immediate: true },
@@ -273,6 +282,11 @@ watch([logged, profile], ([isLogged, currentProfile]) => {
     return;
   }
   if (surface === "inbox") {
+    if (ownerReview.value?.kind === "ready")
+      gestao.inboxFilters.value = {
+        ...gestaoEmptyFilters(),
+        requestId: ownerReview.value.requestId,
+      };
     void gestao.loadInbox(true);
     if (gestao.state.publicReview) {
       void router.push({ name: "public-review" });
@@ -972,7 +986,11 @@ onBeforeUnmount(() => {
           :persona-id="personaId"
           :busy="busy"
           :unavailable="gestao.state.unavailable"
-          @apply="gestao.loadClientSurface"
+          :notice="gestao.state.clientNotice"
+          @apply="
+            gestao.state.clientNotice = '';
+            gestao.loadClientSurface();
+          "
           @request="gestao.submitClientAction(undefined, $event, 'request')"
           @resend="gestao.submitClientAction($event, $event.agentId, 'resend')"
           @reopen="gestao.submitClientAction($event, $event.agentId, 'reopen')"
@@ -1006,6 +1024,7 @@ onBeforeUnmount(() => {
           :prepare-decision="management.ownerPrepareDecision"
           @close-review="
             ownerReview = null;
+            gestao.inboxFilters.value = gestaoEmptyFilters();
             gestao.loadInbox();
           "
           @apply="gestao.loadInbox"

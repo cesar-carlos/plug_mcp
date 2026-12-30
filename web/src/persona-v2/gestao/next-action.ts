@@ -24,6 +24,10 @@ export function pageIsComplete(page: RequestPage | null | undefined): boolean {
   return page?.complete === true;
 }
 
+export function pageCanAct(page: RequestPage | null | undefined): boolean {
+  return pageIsComplete(page) || (page?.pageVerified === true && !!page.nextCursor);
+}
+
 export function clientPermittedAction(state: ObservedPairState): ClientPermittedAction {
   if (state.responseLost) {
     return "check_attempt";
@@ -86,7 +90,7 @@ export function ownerPermittedAction(state: ObservedPairState): OwnerPermittedAc
 export function requestListKind(
   page: RequestPage,
 ): "waiting" | "incomplete" | "empty" | "filtered" | "ready" {
-  if (!page.complete) {
+  if (!pageCanAct(page)) {
     return "incomplete";
   }
   if (page.items.length > 0) {

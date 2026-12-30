@@ -543,6 +543,20 @@ bloquear ou reativar Clientes e revogar um vínculo de agente. O catálogo
 pessoal continua limitado ao proprietário mesmo se ele for administrador.
 Os diagnósticos separam a prontidão do Hub do estado dos módulos Redis.
 
+Em **Agentes e solicitações**, confira a conta ativa e informe o UUID em
+**Solicitar acesso por ID**. O proprietário recebe os dados do solicitante.
+É possível pedir acesso antes de o agente aparecer na lista de autorizados.
+Um pedido já existente é exibido para acompanhamento, sem envio automático.
+
+- **Acompanhar** atualiza a situação. **Reenviar aviso** depende do prazo informado pelo Hub.
+- **Reabrir pedido** exige autorização do Hub e inicia uma nova rodada de aprovação.
+- **Abrir cadastro da base** exige aprovação, vínculo vigente e agente ativo na mesma conta. Selecione uma persona ativa para prosseguir.
+- Use **Página anterior** e **Próxima página** nas duas caixas. **Aplicar filtros** volta à primeira página. Para remover o filtro automático após um pedido, limpe o ID do agente e aplique novamente.
+
+Em **Gestão do servidor → Solicitações recebidas**, o proprietário confere a
+conta e a revisão antes de aprovar ou recusar. Se o pedido mudou, atualize
+a lista antes de decidir. Veja as [regras de acesso](../features/gestao-plug-server/f02.md#pedidos-de-acesso-no-console).
+
 Em **Agentes**, selecione a conta Cliente e um agente autorizado para consultar
 os diagnósticos anunciados pela instalação ou gerenciar o token do vínculo.
 Consultar, gravar e limpar esse token exige autenticar novamente o mesmo Cliente.

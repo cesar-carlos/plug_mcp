@@ -98,6 +98,10 @@ describe("adaptador H02 sobre REST existente do hub", () => {
               { id: requestId, agentId, clientId: otherClientId, status: "pending", revision: 1 },
               { id: randomUUID(), agentId, clientId, status: "pending", revision: 2 },
             ],
+            total: 2,
+            count: 2,
+            page: 1,
+            pageSize: 20,
           }),
           { status: 200, headers: { "Content-Type": "application/json" } },
         ),
@@ -277,10 +281,12 @@ describe("adaptador H02 sobre REST existente do hub", () => {
           { status: 200, headers: { "Content-Type": "application/json" } },
         ),
     });
-    const pair = await adapter.readPair({ clientId, agentId, viewer: "client" });
-    expect(pair).toBeNull();
+    await expect(adapter.readPair({ clientId, agentId, viewer: "client" })).rejects.toMatchObject({
+      code: "GESTAO_UNAVAILABLE",
+    });
     const page = await adapter.listClientRequests({ clientId, filters: { pageSize: 20 } });
     expect(page.items).toHaveLength(0);
+    expect(page.pageVerified).toBe(false);
   });
 
   it("recorte I02: pageSize do pin é no máximo 100 (T02 pede 1000 em memória)", async () => {
@@ -425,4 +431,129 @@ it("recusa listagem truncada e resposta excessiva antes de supor ausência de pe
   await expect(adapter.readPair({ agentId, clientId, viewer: "client" })).rejects.toMatchObject({
     code: "GESTAO_UNAVAILABLE",
   });
+});
+
+it("revalida o pedido do proprietário por ID e recusa páginas truncadas", async () => {
+  const urls: URL[] = [];
+  const adapter = new HubGestaoAccessCycleAdapter({
+    hubOrigin: "https://hub.fixture.test",
+    accessToken: () => "fixture",
+    fetchImpl: async (input) => {
+      urls.push(new URL(String(input)));
+      return Response.json({
+        requests: [],
+        count: 0,
+        total: urls.length === 1 ? 0 : 3,
+        page: 1,
+        pageSize: 1,
+      });
+    },
+  });
+  const filters = { requestId, pageSize: 1 };
+  await adapter.listOwnerRequests({ ownerUserId: otherClientId, filters });
+  expect(urls[0]?.searchParams.get("requestId")).toBe(requestId);
+  await expect(
+    adapter.listOwnerRequests({ ownerUserId: otherClientId, filters: { pageSize: 1 } }),
+  ).rejects.toMatchObject({ code: "GESTAO_UNAVAILABLE" });
+});
+it("separa aprovação, vínculo e reabertura autorizada pelo Hub", async () => {
+  const adapter = new HubGestaoAccessCycleAdapter({
+    hubOrigin: "https://hub.fixture.test",
+    accessToken: () => "fixture",
+    fetchImpl: async () =>
+      Response.json({
+        requests: [
+          {
+            id: requestId,
+            revision: 4,
+            clientId,
+            agentId,
+            status: "approved",
+            hasAccess: false,
+            canReopen: true,
+          },
+        ],
+        page: 1,
+        total: 1,
+        count: 1,
+        pageSize: 30,
+      }),
+  });
+  const page = await adapter.listClientRequests({ clientId, filters: {} });
+  expect(page.items[0]).toMatchObject({ currentAccess: false, canReopen: true });
+});
+
+it("distingue o primeiro pedido e o reenvio da revisão vista pelo cliente", async () => {
+  const calls: { path: string; body: unknown }[] = [];
+  const adapter = new HubGestaoAccessCycleAdapter({
+    hubOrigin: "https://hub.fixture.test",
+    accessToken: () => "fixture",
+    fetchImpl: async (input, init) => {
+      calls.push({ path: new URL(String(input)).pathname, body: JSON.parse(String(init?.body)) });
+      return Response.json({
+        requested: [agentId],
+        newRequests: [],
+        alreadyApproved: [],
+        debounced: [],
+        reopened: [],
+      });
+    },
+  });
+  await adapter.requestAccess(clientId, [agentId]);
+  await adapter.requestAccess(clientId, [agentId], {
+    requestId,
+    action: "resend",
+    expectedRevision: 4,
+    expectedStatus: "pending",
+  });
+  expect(calls).toEqual([
+    { path: "/api/v1/client/me/agents", body: { agentIds: [agentId], firstOnly: true } },
+    {
+      path: "/api/v1/client/me/agent-access-requests/" + requestId + "/retry",
+      body: { agentId, expectedRevision: 4, expectedStatus: "pending", action: "resend" },
+    },
+  ]);
+});
+
+it.each([
+  [400, "GESTAO_VALIDATION"],
+  [404, "GESTAO_VALIDATION"],
+  [403, "GESTAO_FORBIDDEN"],
+  [409, "GESTAO_VERSION_CONFLICT"],
+  [429, "GESTAO_LIMIT_EXCEEDED"],
+] as const)("recusa HTTP %s sem reenviar nem copiar a resposta", async (status, code) => {
+  let calls = 0;
+  const adapter = new HubGestaoAccessCycleAdapter({
+    hubOrigin: "https://hub.fixture.test",
+    accessToken: () => "fixture",
+    fetchImpl: async () => {
+      calls++;
+      return Response.json({ message: "interno" }, { status });
+    },
+  });
+  await expect(adapter.requestAccess(clientId, [agentId])).rejects.toMatchObject({
+    code,
+    retry: false,
+    message: expect.not.stringContaining("interno"),
+  });
+  expect(calls).toBe(1);
+});
+
+it("não presume ausência nem escolhe uma revisão de retorno ambíguo antes de escrever", async () => {
+  const row = { id: requestId, agentId, clientId, status: "pending", revision: 2 };
+  for (const envelope of [
+    { requests: [{ ...row, agentId: randomUUID() }], total: 1 },
+    { requests: [row], total: 2 },
+    { requests: [row, { ...row, revision: 3 }], total: 2 },
+    { requests: [row], total: 1, count: 0 },
+  ]) {
+    const adapter = new HubGestaoAccessCycleAdapter({
+      hubOrigin: "https://hub.fixture.test",
+      accessToken: () => "fixture",
+      fetchImpl: async () => Response.json({ page: 1, pageSize: 20, ...envelope }),
+    });
+    await expect(adapter.readPair({ clientId, agentId, viewer: "client" })).rejects.toMatchObject({
+      code: "GESTAO_UNAVAILABLE",
+    });
+  }
 });

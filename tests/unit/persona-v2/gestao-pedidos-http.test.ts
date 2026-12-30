@@ -502,3 +502,71 @@ describe("M03 HTTP de pedidos para W01/T01", () => {
     expect(cycle.stored(clientId, agentId)?.estado).toBe("approved");
   });
 });
+
+it("decide após a centésima linha e exige o estado visto antes da reabertura", async () => {
+  const { server, cycle } = app({ pageSize: 100 });
+  const ids = Array.from({ length: 101 }, () => randomUUID());
+  for (const id of ids)
+    cycle.seedAgent({ clientId, agentId: id, ownerUserId, agentName: "Agente " + id });
+  await cycle.requestAccess(clientId, ids);
+  const owner = "/api/gestao/pedidos";
+  const client = "/api/admin/contas/" + accountRef + "/pedidos";
+  const first = await request(server).get(owner).set("Cookie", "gestao=owner").expect(200);
+  expect(first.body).toMatchObject({ nextCursor: "2", pageVerified: true, complete: false });
+  const second = await request(server)
+    .get(owner + "?cursor=2")
+    .set("Cookie", "gestao=owner")
+    .expect(200);
+  expect(second.body.items).toHaveLength(1);
+  const row = second.body.items[0];
+  expect(first.body.items).not.toContainEqual(row);
+  const single = await request(server)
+    .get(owner)
+    .query({ requestId: row.requestId })
+    .set("Cookie", "gestao=owner")
+    .expect(200);
+  expect(single.body.items).toEqual([row]);
+  await request(server)
+    .get(client + "?cursor=0")
+    .set("Cookie", "client=client")
+    .expect(400);
+  await request(server)
+    .post(owner + "/" + row.requestId + "/decisao")
+    .set("Cookie", "gestao=owner")
+    .send({
+      attemptId: randomUUID(),
+      requestId: row.requestId,
+      expectedRevision: row.revision,
+      decision: "reject",
+    })
+    .expect(200);
+  const rejected = await request(server)
+    .get(client)
+    .query({ agentId: row.agentId })
+    .set("Cookie", "client=client")
+    .expect(200);
+  expect(rejected.body.items[0]).toMatchObject({
+    canReopen: true,
+    status: "rejected",
+    currentAccess: false,
+  });
+  const proof = {
+    accountRef,
+    agentId: row.agentId,
+    requestId: row.requestId,
+    action: "reopen",
+    expectedRevision: rejected.body.items[0].revision,
+  };
+  const retry = client + "/" + row.requestId + "/reenviar";
+  await request(server)
+    .post(retry)
+    .set("Cookie", "client=client")
+    .send({ ...proof, attemptId: randomUUID(), expectedStatus: "revoked" })
+    .expect(409);
+  await request(server)
+    .post(retry)
+    .set("Cookie", "client=client")
+    .send({ ...proof, attemptId: randomUUID(), expectedStatus: "rejected" })
+    .expect(200);
+  expect(cycle.stored(clientId, row.agentId)?.estado).toBe("pending");
+});

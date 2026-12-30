@@ -301,7 +301,8 @@ export class MemoryGestaoAccessCycle implements GestaoAccessCyclePort {
       if (
         stored.estado === "rejected" ||
         stored.estado === "expired" ||
-        stored.estado === "revoked"
+        stored.estado === "revoked" ||
+        (stored.estado === "approved" && !stored.hasAccess)
       ) {
         const roundId = randomUUID();
         const reopenedRow: StoredPedido = {
@@ -393,6 +394,7 @@ export class MemoryGestaoAccessCycle implements GestaoAccessCyclePort {
     viewer: "client" | "owner",
   ): GestaoAccessListPage {
     const filtered = rows.filter((row) => {
+      if (filters.requestId && row.requestId !== filters.requestId) return false;
       if (filters.status && row.estado !== filters.status) {
         return false;
       }
@@ -409,8 +411,8 @@ export class MemoryGestaoAccessCycle implements GestaoAccessCyclePort {
       return true;
     });
     const size = filters.pageSize ?? this.defaultPageSize;
-    const offset = filters.cursor ? Number.parseInt(filters.cursor, 10) : 0;
-    const start = Number.isFinite(offset) && offset > 0 ? offset : 0;
+    const page = Number(filters.cursor ?? 1);
+    const start = (page - 1) * size;
     const slice = filtered.slice(start, start + size);
     const complete = start + slice.length >= filtered.length;
     return {
@@ -420,10 +422,14 @@ export class MemoryGestaoAccessCycle implements GestaoAccessCyclePort {
         accountName: row.accountName,
         agentName: row.agentName,
         currentAccess: row.hasAccess,
+        canReopen:
+          !row.hasAccess && ["rejected", "expired", "revoked", "approved"].includes(row.estado),
         deadlineAt: row.deadlineAt,
       })),
       complete,
-      nextCursor: complete ? null : String(start + slice.length),
+      pageVerified: true,
+      total: filtered.length,
+      nextCursor: complete ? null : String(page + 1),
     };
   }
 

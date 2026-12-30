@@ -50,7 +50,7 @@
       "caso": "V04",
       "canalIa": "Solicitar",
       "restContract": true,
-      "resultado": "De 1 a 100 IDs no console. IA envia um por intenção. Distinguir `newRequests`, `reopened` e `debounced`."
+      "resultado": "API de 1 a 100 IDs. O console envia um UUID com `firstOnly: true` e confere o resultado."
     },
     {
       "kind": "http",
@@ -62,7 +62,7 @@
       "caso": "V04",
       "canalIa": "Consultar",
       "restContract": true,
-      "resultado": "Filtros por situação e busca. Histórico aprovado sem acesso atual não libera cadastro."
+      "resultado": "`agentId` exato, situação e busca. Conferir `hasAccess`, `canReopen` e `retryAfter`."
     },
     {
       "kind": "http",
@@ -74,7 +74,7 @@
       "caso": "V04",
       "canalIa": "Solicitar",
       "restContract": false,
-      "resultado": "Separar novo aviso de reabertura. Não reenviar após 403 isolado ou sem escopo e revisão."
+      "resultado": "`resend` ou `reopen` explícito com agente, revisão e situação esperadas. Parar em 403 ou conflito."
     },
     {
       "kind": "http",
@@ -194,7 +194,7 @@
       "caso": "V05",
       "canalIa": "Consultar",
       "restContract": false,
-      "resultado": "Filtrar por agente e Client. O gestor do Client não herda a caixa do proprietário do agente."
+      "resultado": "`requestId` exato, agente e Client. Decisão restrita à caixa do proprietário atual."
     },
     {
       "kind": "http",

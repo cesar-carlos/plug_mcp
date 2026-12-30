@@ -477,7 +477,7 @@ async function mockOwner(page: Page) {
       },
     }),
   );
-  await page.route("**/api/gestao/pedidos", (route) =>
+  await page.route(/\/api\/gestao\/pedidos(?:\?.*)?$/, (route) =>
     route.fulfill({
       json: {
         complete: true,
@@ -1034,3 +1034,162 @@ test("F09 só envia alteração global após a revisão do administrador", async
   await expect.poll(() => sent).toEqual([{ ticket, confirmed: true }]);
   await expect(submit).toHaveCount(0);
 });
+
+test("cliente pede um UUID fora da lista e acompanha reenvio, vínculo e reabertura", async ({
+  page,
+}) => {
+  await mockApis(page);
+  let state = "empty";
+  const actions: Record<string, unknown>[] = [];
+  await page.route("**/api/admin/contas/*/agentes", (route) =>
+    route.fulfill({
+      json: {
+        agentes:
+          state === "active"
+            ? [{ agentId, accessStatus: "approved", catalogActive: true, displayName: "Norte" }]
+            : [],
+      },
+    }),
+  );
+  await page.route(
+    /\/api\/admin\/contas\/acct-matriz\/pedidos(?:\/[^/]+\/reenviar)?(?:\?.*)?$/,
+    async (route) => {
+      if (route.request().method() === "POST") {
+        const body = route.request().postDataJSON();
+        actions.push(body);
+        state = body.action === "request" ? "waiting" : "pending";
+        await route.fulfill({ json: { ...body, status: "confirmed", nextAction: "follow" } });
+        return;
+      }
+      await route.fulfill({
+        json: {
+          complete: true,
+          pageVerified: true,
+          nextCursor: null,
+          items:
+            state === "empty"
+              ? []
+              : [
+                  {
+                    requestId,
+                    agentId,
+                    accountRef: "acct-matriz",
+                    agentName: "Norte",
+                    accountName: "Matriz",
+                    revision: 4,
+                    status: state === "active" || state === "removed" ? "approved" : "pending",
+                    currentAccess: state === "active",
+                    canReopen: state === "removed",
+                    resendAfter:
+                      state === "waiting"
+                        ? expiresAt()
+                        : state === "pending"
+                          ? "2020-01-01T00:00:00Z"
+                          : null,
+                  },
+                ],
+        },
+      });
+    },
+  );
+  await login(page, "Cliente");
+  await page.getByRole("link", { name: "Agentes e solicitações", exact: true }).click();
+  const send = page.getByRole("button", { name: "Solicitar acesso", exact: true });
+  const id = page.getByLabel("UUID do novo agente");
+  await id.fill("invalido");
+  await expect(send).toBeDisabled();
+  await id.fill(agentId.toUpperCase());
+  await send.click();
+  await expect(page.getByRole("button", { name: "Acompanhar" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reenviar aviso" })).toHaveCount(0);
+  expect(actions).toEqual([
+    expect.objectContaining({
+      agentId,
+      accountRef: "acct-matriz",
+      action: "request",
+      expectedRevision: null,
+      requestId: null,
+    }),
+  ]);
+  state = "pending";
+  await page.getByRole("button", { name: "Acompanhar" }).click();
+  await page.getByRole("button", { name: "Reenviar aviso" }).click();
+  await expect.poll(() => actions.length).toBe(2);
+  expect(actions[1]).toMatchObject({
+    agentId,
+    action: "resend",
+    requestId,
+    expectedRevision: 4,
+    expectedStatus: "pending",
+  });
+  state = "active";
+  const refresh = page.getByRole("button", { name: "Aplicar filtros" });
+  await refresh.click();
+  await expect(page.getByRole("button", { name: "Abrir cadastro da base" })).toBeVisible();
+  state = "removed";
+  await refresh.click();
+  await expect(page.getByRole("button", { name: "Reabrir pedido" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Abrir cadastro da base" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Reabrir pedido" }).click();
+  await expect.poll(() => actions.length).toBe(3);
+  expect(actions[2]).toMatchObject({
+    agentId,
+    action: "reopen",
+    requestId,
+    expectedRevision: 4,
+    expectedStatus: "approved",
+  });
+});
+for (const client of [true, false]) {
+  test("paginação e filtros de pedidos de " + (client ? "Cliente" : "Gestão"), async ({ page }) => {
+    await mockApis(page);
+    const pages: string[] = [];
+    await page.route(
+      client
+        ? /\/api\/admin\/contas\/acct-matriz\/pedidos(?:\?.*)?$/
+        : /\/api\/gestao\/pedidos(?:\?.*)?$/,
+      async (route) => {
+        const query = new URL(route.request().url()).searchParams;
+        const cursor = query.get("cursor") ?? "1";
+        pages.push(cursor + "-" + (query.get("q") ?? ""));
+        await route.fulfill({
+          json: {
+            complete: cursor === "2",
+            pageVerified: true,
+            nextCursor: cursor === "2" ? null : "2",
+            items: [
+              {
+                requestId,
+                agentId,
+                accountRef: "acct-matriz",
+                agentName: "Agente página " + cursor,
+                accountName: "Matriz",
+                revision: 3,
+                status: "pending",
+                currentAccess: false,
+              },
+            ],
+          },
+        });
+      },
+    );
+    await login(page, client ? "Cliente" : "Gestão do servidor");
+    if (client)
+      await page.getByRole("link", { name: "Agentes e solicitações", exact: true }).click();
+    const next = page.getByRole("button", { name: "Próxima página", exact: true });
+    await expect(next).toBeEnabled();
+    await expect(
+      page.getByRole("button", { name: client ? "Acompanhar" : "Aprovar", exact: true }),
+    ).toBeVisible();
+    const search = page.getByRole("searchbox", { name: "Buscar pedidos" });
+    await search.fill("Norte");
+    await page.getByRole("button", { name: "Aplicar filtros" }).click();
+    await expect.poll(() => pages.at(-1)).toBe("1-Norte");
+    await next.click();
+    await expect(page.getByRole("heading", { name: "Agente página 2" })).toBeVisible();
+    await expect(next).toBeDisabled();
+    await page.getByRole("button", { name: "Página anterior", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Agente página 1" })).toBeVisible();
+    expect(pages.slice(-3)).toEqual(["1-Norte", "2-Norte", "1-Norte"]);
+  });
+}

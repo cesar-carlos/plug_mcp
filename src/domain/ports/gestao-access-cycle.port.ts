@@ -12,7 +12,14 @@ export interface GestaoPublicDecisionProof {
   readonly expectedRevision?: number;
 }
 
+export interface AccessRetry {
+  readonly requestId: string;
+  readonly action: "resend" | "reopen";
+  readonly expectedStatus: string;
+  readonly expectedRevision: number;
+}
 export interface GestaoAccessListFilters {
+  readonly requestId?: string;
   readonly status?: string;
   readonly agentId?: string;
   readonly query?: string;
@@ -26,12 +33,15 @@ export interface GestaoAccessListItem {
   readonly accountName: string;
   readonly agentName: string;
   readonly currentAccess: boolean;
+  readonly canReopen?: boolean;
   readonly deadlineAt: string | null;
 }
 
 export interface GestaoAccessListPage {
   readonly items: readonly GestaoAccessListItem[];
   readonly complete: boolean;
+  readonly pageVerified?: boolean;
+  readonly total?: number;
   readonly nextCursor: string | null;
 }
 
@@ -69,7 +79,11 @@ export interface GestaoAccessCyclePort {
     attemptId: string,
     proof?: GestaoPublicDecisionProof,
   ): Promise<GestaoComprovante>;
-  requestAccess(clientId: string, agentIds: readonly string[]): Promise<GestaoRequestSets>;
+  requestAccess(
+    clientId: string,
+    agentIds: readonly string[],
+    retry?: AccessRetry,
+  ): Promise<GestaoRequestSets>;
   listClientRequests(input: {
     readonly clientId: string;
     readonly filters: GestaoAccessListFilters;

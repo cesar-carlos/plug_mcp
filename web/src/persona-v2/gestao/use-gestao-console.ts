@@ -23,6 +23,7 @@ export interface GestaoWorkspaceState {
   accounts: SessionAccount[];
   actingAccountRef: string;
   agents: AgentSummary[];
+  clientNotice: string;
   clientPage: RequestPage | null;
   inboxPage: RequestPage | null;
   attempts: Record<string, AccessAttempt>;
@@ -40,6 +41,7 @@ export function emptyGestaoState(): GestaoWorkspaceState {
     accounts: [],
     actingAccountRef: "",
     agents: [],
+    clientNotice: "",
     clientPage: null,
     inboxPage: null,
     attempts: {},
@@ -91,6 +93,8 @@ export function useGestaoConsole(
   const state = reactive(emptyGestaoState());
   const dirty = ref(false);
   let generation = 0;
+  let clientLoad = 0;
+  let inboxLoad = 0;
   const clientFilters = ref<RequestFilters>({ ...emptyFilters() });
   const inboxFilters = ref<RequestFilters>({ ...emptyFilters() });
 
@@ -153,12 +157,15 @@ export function useGestaoConsole(
 
   async function loadClientSurface(silent = false): Promise<void> {
     const expected = generation;
+    const load = ++clientLoad;
+    const outdated = () => stale(expected) || load !== clientLoad;
     const action = async (): Promise<void> => {
+      state.clientPage = null;
+      state.unavailable = "";
+      const filters = { ...clientFilters.value };
       try {
         const accounts = await port.listAccounts();
-        if (stale(expected)) {
-          return;
-        }
+        if (outdated()) return;
         state.accounts = [...accounts];
         if (!state.actingAccountRef) {
           state.actingAccountRef =
@@ -166,33 +173,27 @@ export function useGestaoConsole(
             accounts[0]?.accountRef ??
             "";
         }
-      } catch (cause) {
-        if (cause instanceof ConsoleRequestError && cause.code === "GESTAO_UNAVAILABLE") {
-          state.unavailable = cause.message;
+        if (!state.actingAccountRef) {
           return;
         }
-        throw cause;
-      }
-      if (!state.actingAccountRef) {
-        return;
-      }
-      clientFilters.value = { ...clientFilters.value, accountRef: state.actingAccountRef };
-      try {
+        clientFilters.value = { ...filters, accountRef: state.actingAccountRef };
         const [agents, page] = await Promise.all([
           port.listAgents(state.actingAccountRef),
           port.listClientRequests(state.actingAccountRef, { ...clientFilters.value }),
         ]);
-        if (stale(expected)) {
-          return;
-        }
+        if (outdated()) return;
         state.agents = [...agents];
         state.clientPage = page;
       } catch (cause) {
+        if (outdated()) return;
+        state.agents = [];
         if (cause instanceof ConsoleRequestError && cause.code === "GESTAO_UNAVAILABLE") {
           state.unavailable = cause.message;
           return;
         }
         if (silent) {
+          state.unavailable =
+            "Não foi possível confirmar os pedidos desta conta. Atualize a lista.";
           return;
         }
         throw cause;
@@ -207,16 +208,22 @@ export function useGestaoConsole(
 
   async function loadInbox(silent = false): Promise<void> {
     const expected = generation;
+    const load = ++inboxLoad;
     const action = async (): Promise<void> => {
+      state.inboxPage = null;
+      state.unavailable = "";
       try {
         const page = await port.listInbox({ ...inboxFilters.value });
-        if (stale(expected)) {
-          return;
-        }
+        if (stale(expected) || load !== inboxLoad) return;
         state.inboxPage = page;
       } catch (cause) {
+        if (stale(expected) || load !== inboxLoad) return;
         if (cause instanceof ConsoleRequestError && cause.code === "GESTAO_UNAVAILABLE") {
           state.unavailable = cause.message;
+          return;
+        }
+        if (silent) {
+          state.unavailable = "Não foi possível confirmar os pedidos recebidos. Atualize a lista.";
           return;
         }
         throw cause;
@@ -236,6 +243,8 @@ export function useGestaoConsole(
     discardInFlight();
     state.attempts = {};
     state.actingAccountRef = accountRef;
+    state.clientNotice = "";
+    clientFilters.value = emptyFilters(accountRef);
     state.clientPage = null;
     state.agents = [];
     await loadClientSurface(withinAction);
@@ -271,25 +280,66 @@ export function useGestaoConsole(
     action: "request" | "resend" | "reopen",
   ): Promise<void> {
     const accountRef = state.actingAccountRef;
-    if (!accountRef) {
+    if (
+      !accountRef ||
+      (request && (request.accountRef !== accountRef || request.agentId !== agentId))
+    ) {
       return;
     }
     const attemptId = createAttemptId();
     const expected = generation;
     await run(async () => {
-      const attempt = await port.submitRequest({
-        attemptId,
-        accountRef,
-        agentId,
-        action,
-        requestId: request?.requestId ?? null,
-        expectedRevision: request?.revision ?? null,
-      });
+      state.clientNotice = "";
+      const attempt = await port
+        .submitRequest({
+          attemptId,
+          accountRef,
+          agentId,
+          action,
+          requestId: request?.requestId ?? null,
+          expectedRevision: request?.revision ?? null,
+          ...(request ? { expectedStatus: request.status } : {}),
+        })
+        .catch((cause: unknown) => {
+          if (stale(expected)) return null;
+          if (
+            cause instanceof ConsoleRequestError &&
+            (cause.code === "RESPONSE_UNCONFIRMED" || cause.status === 409)
+          ) {
+            state.clientPage = null;
+            clientFilters.value = { ...emptyFilters(accountRef), agentId };
+            state.clientNotice =
+              "Use Aplicar filtros para conferir o pedido deste agente antes de continuar.";
+          }
+          throw cause;
+        });
+      if (!attempt) return;
       if (stale(expected)) {
         return;
       }
+      for (const previous of Object.values(state.attempts)) {
+        if (previous.agentId === agentId) delete state.attempts[previous.attemptId];
+      }
       state.attempts[attempt.attemptId] = attempt;
+      if (attempt.status !== "confirmed") {
+        state.clientPage = null;
+        clientFilters.value = { ...emptyFilters(accountRef), agentId };
+        state.clientNotice =
+          "Resultado ainda incerto. Use Aplicar filtros para conferir a solicitação.";
+        return;
+      }
+      clientFilters.value = { ...emptyFilters(accountRef), agentId };
       await loadClientSurface(true);
+      if (stale(expected) || state.unavailable || state.clientPage?.filters.agentId !== agentId)
+        return;
+      state.clientNotice =
+        attempt.nextAction === "debounced"
+          ? "O prazo de reenvio ainda está em curso. Nenhum novo aviso foi enviado."
+          : action === "request" && attempt.requestId
+            ? "Já existe um pedido para este agente. Nenhum novo aviso foi enviado."
+            : state.agents.some((a) => a.agentId === agentId && a.accessStatus === "approved")
+              ? "Esta conta já tem acesso ao agente."
+              : "Pedido atualizado. A lista está filtrada pelo ID do agente.";
     });
   }
 
@@ -346,6 +396,7 @@ export function useGestaoConsole(
       state.pendingDecision = null;
       dirty.value = false;
       if (!review) {
+        inboxFilters.value = { ...inboxFilters.value, cursor: undefined };
         await loadInbox(true);
       }
     });

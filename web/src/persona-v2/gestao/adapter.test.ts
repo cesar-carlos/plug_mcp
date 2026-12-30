@@ -153,3 +153,45 @@ describe("adaptador estreito M02/M03", () => {
     ).toHaveLength(1);
   });
 });
+
+it("leva o cursor e o ID da revisão até a caixa do proprietário", async () => {
+  let url = "";
+  const port = createHttpGestaoPort(async <T>(path: string) => {
+    url = path;
+    return { items: [], complete: true } as T;
+  });
+  const filters = {
+    status: "pending" as const,
+    agentId: "",
+    query: "teste",
+    accountRef: "",
+    cursor: "2",
+    requestId: "revisao",
+  };
+  await port.listInbox(filters);
+  const params = new URL(url, "https://fixture.test").searchParams;
+  expect(params.get("cursor")).toBe("2");
+  expect(params.get("requestId")).toBe("revisao");
+});
+
+it("só habilita páginas intermediárias consistentes e da conta selecionada", () => {
+  const request = GESTAO_CONTRACT_EXAMPLES.pendingRequest;
+  const filters = { status: "" as const, query: "", agentId: "", accountRef: request.accountRef };
+  const body = {
+    complete: false,
+    pageVerified: true,
+    nextCursor: "2",
+    total: 35,
+    items: [request],
+  };
+  expect(readPage(body, filters)).toMatchObject({
+    pageVerified: true,
+    complete: false,
+    nextCursor: "2",
+    total: 35,
+  });
+  expect(readPage({ ...body, nextCursor: "1" }, filters).pageVerified).toBe(false);
+  expect(readPage({ ...body, items: [request, request] }, filters).pageVerified).toBe(false);
+  expect(readPage({ ...body, items: [{}] }, filters).pageVerified).toBe(false);
+  expect(readPage(body, { ...filters, accountRef: "outra-conta" }).pageVerified).toBe(false);
+});

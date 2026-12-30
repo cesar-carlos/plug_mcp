@@ -7,6 +7,7 @@ import {
   ownerPermittedAction,
   observedFromRequest,
   pageIsComplete,
+  pageCanAct,
   requestListMessage,
 } from "./next-action";
 import type {
@@ -46,7 +47,7 @@ function actionFor(request: AccessRequest) {
   return ownerPermittedAction(
     observedFromRequest(request, {
       accountStatus: "active",
-      pageComplete: pageIsComplete(props.page),
+      pageComplete: pageCanAct(props.page),
       resendAllowed: false,
       reopenAllowed: false,
       ownerCurrent: true,
@@ -89,8 +90,9 @@ function actionFor(request: AccessRequest) {
       v-if="!review"
       v-model="filters"
       :agents="inboxAgents"
+      :page="page"
       :matches="page?.items.length ?? 0"
-      :total="page?.items.length ?? 0"
+      :total="page?.total ?? page?.items.length ?? 0"
       :disabled="busy"
       @apply="emit('apply')"
     />

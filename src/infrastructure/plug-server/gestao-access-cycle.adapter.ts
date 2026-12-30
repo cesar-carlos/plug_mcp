@@ -9,6 +9,7 @@ import type {
 import { accessAttemptHadEffect } from "../../domain/persona-v2/gestao/access-round.js";
 import { GestaoFailure } from "../../domain/persona-v2/gestao/erros.js";
 import type {
+  AccessRetry,
   GestaoAccessCyclePort,
   GestaoAccessListFilters,
   GestaoAccessListPage,
@@ -89,7 +90,7 @@ const hashDecision = (input: {
  * Does not invent `/management/*` HTTP.
  * Sending attemptId + publicRef/expectedRevision is required; the pin hub
  * may still ignore the body. That is not V05 CAS on legacy REST.
- * Resend/reopen still POST `{ agentIds }` to H003 — not HTTP CAS, not V05.
+ * H003 uses firstOnly, H005 carries the agent, action, status and revision.
  * Local attempt records are process-memory only — not hub persistence and
  * not attemptId on the public link.
  */
@@ -122,14 +123,30 @@ export class HubGestaoAccessCycleAdapter implements GestaoAccessCyclePort {
     readonly viewer: "client" | "owner";
   }): Promise<GestaoPedido | null> {
     const json = await this.get(
-      `/api/v1/client/me/agent-access-requests?search=${encodeURIComponent(input.agentId)}&pageSize=20`,
+      `/api/v1/client/me/agent-access-requests?agentId=${encodeURIComponent(input.agentId)}&search=${encodeURIComponent(input.agentId)}&pageSize=20`,
       "client",
     );
     const rec = asRecord(json) ?? {};
     if (!Array.isArray(rec.requests)) throw incomplete();
     const requests: unknown[] = rec.requests;
-    const match = requests.find((item) => this.matchesPair(item, input.clientId, input.agentId));
-    return match ? this.toPedido(match, input.viewer) : null;
+    if (
+      rec.total !== requests.length ||
+      requests.length > 20 ||
+      rec.page !== 1 ||
+      rec.pageSize !== 20 ||
+      (rec.count !== undefined && rec.count !== requests.length)
+    )
+      throw incomplete();
+    if (requests.length === 0) return null;
+    // Only a verified empty page proves absence. Never start a request on a
+    // different pair or pick one revision from multiple matching rows.
+    const matches = requests.filter((item) =>
+      this.matchesPair(item, input.clientId, input.agentId),
+    );
+    if (matches.length !== 1) throw incomplete();
+    const pair = this.toPedido(matches[0], input.viewer);
+    if (!pair || pair.revision < 1 || pair.estado === "unknown") throw incomplete();
+    return pair;
   }
 
   async decide(decision: GestaoDecisao): Promise<GestaoComprovante> {
@@ -214,11 +231,53 @@ export class HubGestaoAccessCycleAdapter implements GestaoAccessCyclePort {
     return this.publicDecision("/api/v1/client-access/reject", token, attemptId, "rejected", proof);
   }
 
-  /** H003 body remains `{ agentIds }`. Resend/reopen reuse this POST; not HTTP CAS. */
-  async requestAccess(_clientId: string, agentIds: readonly string[]): Promise<GestaoRequestSets> {
-    const result = await this.post("/api/v1/client/me/agents", { agentIds }, "client").catch(() => {
+  async requestAccess(
+    _clientId: string,
+    agentIds: readonly string[],
+    retry?: AccessRetry,
+  ): Promise<GestaoRequestSets> {
+    const path = retry
+      ? "/api/v1/client/me/agent-access-requests/" + encodeURIComponent(retry.requestId) + "/retry"
+      : "/api/v1/client/me/agents";
+    const body = retry
+      ? {
+          action: retry.action,
+          expectedRevision: retry.expectedRevision,
+          expectedStatus: retry.expectedStatus,
+          agentId: agentIds[0],
+        }
+      : { agentIds, firstOnly: true };
+    const result = await this.post(path, body, "client").catch(() => {
       throw unconfirmed();
     });
+    if (result.status === 400 || result.status === 404)
+      throw new GestaoFailure(
+        "GESTAO_VALIDATION",
+        400,
+        attemptSupport(),
+        "Confira o agente e o pedido selecionados.",
+      );
+    if (result.status === 403)
+      throw new GestaoFailure(
+        "GESTAO_FORBIDDEN",
+        403,
+        attemptSupport(),
+        "A conta não está autorizada.",
+      );
+    if (result.status === 429)
+      throw new GestaoFailure(
+        "GESTAO_LIMIT_EXCEEDED",
+        429,
+        attemptSupport(),
+        "Limite de solicitações atingido.",
+      );
+    if (result.status === 409)
+      throw new GestaoFailure(
+        "GESTAO_VERSION_CONFLICT",
+        409,
+        attemptSupport(),
+        "Pedido alterado ou limite atingido. Confira o estado atual.",
+      );
     if (!result.ok) throw unconfirmed();
     const rec = asRecord(result.body) ?? {};
     const data = asRecord(rec.data) ?? rec;
@@ -310,11 +369,11 @@ export class HubGestaoAccessCycleAdapter implements GestaoAccessCyclePort {
     expectedClientId?: string,
   ): Promise<GestaoAccessListPage> {
     const params = new URLSearchParams();
+    if (viewer === "owner" && filters.requestId) params.set("requestId", filters.requestId);
     if (filters.status) params.set("status", filters.status);
     if (filters.agentId) params.set("agentId", filters.agentId);
     if (filters.query) params.set("search", filters.query);
-    // Pin REST H016/H003 list validators cap pageSize at 100. T02 fetches 1000
-    // in memory; sending that to the pin is 400, not a /management page.
+    // H004 and H015 accept up to 100 items per REST page.
     const requestedPageSize = Math.min(Math.max(filters.pageSize ?? 30, 1), 100);
     params.set("pageSize", String(requestedPageSize));
     if (filters.cursor) params.set("page", filters.cursor);
@@ -323,33 +382,60 @@ export class HubGestaoAccessCycleAdapter implements GestaoAccessCyclePort {
       viewer === "owner" ? "owner" : "client",
     );
     const rec = asRecord(json) ?? {};
-    const rows = Array.isArray(rec.requests) ? rec.requests : [];
-    const total = typeof rec.total === "number" ? rec.total : rows.length;
-    const page = typeof rec.page === "number" ? rec.page : 1;
-    const pageSize = typeof rec.pageSize === "number" ? rec.pageSize : rows.length;
-    const complete = page * pageSize >= total;
+    const { requests: rows, total, page, pageSize } = rec;
+    if (
+      !Array.isArray(rows) ||
+      typeof total !== "number" ||
+      !Number.isSafeInteger(total) ||
+      total < 0 ||
+      typeof page !== "number" ||
+      page !== Number(filters.cursor ?? 1) ||
+      pageSize !== requestedPageSize ||
+      (rec.count !== undefined && rec.count !== rows.length) ||
+      rows.length !==
+        Math.min(requestedPageSize, Math.max(0, total - (page - 1) * requestedPageSize))
+    )
+      throw incomplete();
+    const complete = page * requestedPageSize >= total;
+    const items = rows.flatMap((item) => {
+      if (expectedClientId && !this.matchesPair(item, expectedClientId, undefined)) {
+        return [];
+      }
+      const pedido = this.toPedido(item, viewer);
+      if (!pedido) {
+        return [];
+      }
+      const row = asRecord(item) ?? {};
+      return [
+        {
+          pedido,
+          publicRef: typeof row.publicRef === "string" ? row.publicRef : pedido.roundId,
+          accountName: typeof row.clientName === "string" ? row.clientName : "",
+          agentName: typeof row.agentName === "string" ? row.agentName : pedido.agentId,
+          currentAccess: row.hasAccess === true,
+          canReopen: viewer === "client" && row.hasAccess === false && row.canReopen === true,
+          deadlineAt: typeof row.expiresAt === "string" ? row.expiresAt : null,
+        },
+      ];
+    });
+    const verified =
+      items.length === rows.length &&
+      items.every(
+        ({ pedido }) =>
+          pedido.revision > 0 &&
+          pedido.clientId &&
+          pedido.estado !== "unknown" &&
+          (!filters.status || filters.status === pedido.estado) &&
+          (!filters.requestId || filters.requestId === pedido.requestId) &&
+          (!filters.agentId || filters.agentId === pedido.agentId),
+      ) &&
+      new Set(items.map((item) => item.pedido.requestId)).size === items.length;
+    if (!verified) return { items: [], pageVerified: false, complete: false, nextCursor: null };
     return {
-      items: rows.flatMap((item) => {
-        if (expectedClientId && !this.matchesPair(item, expectedClientId, undefined)) {
-          return [];
-        }
-        const pedido = this.toPedido(item, viewer);
-        if (!pedido) {
-          return [];
-        }
-        const row = asRecord(item) ?? {};
-        return [
-          {
-            pedido,
-            publicRef: typeof row.publicRef === "string" ? row.publicRef : pedido.roundId,
-            accountName: typeof row.clientName === "string" ? row.clientName : "",
-            agentName: typeof row.agentName === "string" ? row.agentName : pedido.agentId,
-            currentAccess: row.hasAccess === true,
-            deadlineAt: typeof row.expiresAt === "string" ? row.expiresAt : null,
-          },
-        ];
-      }),
+      items,
+      total,
       complete,
+      pageVerified: true,
       nextCursor: complete ? null : String(page + 1),
     };
   }
@@ -388,7 +474,8 @@ export class HubGestaoAccessCycleAdapter implements GestaoAccessCyclePort {
       requestId,
       roundId,
       publicRef: typeof row.publicRef === "string" ? row.publicRef : roundId,
-      revision: typeof row.revision === "number" ? row.revision : 1,
+      revision:
+        typeof row.revision === "number" && Number.isSafeInteger(row.revision) ? row.revision : 0,
       clientId,
       agentId,
       estado,

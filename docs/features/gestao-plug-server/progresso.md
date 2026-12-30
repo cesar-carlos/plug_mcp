@@ -2,6 +2,10 @@
 
 [Índice por tarefa](README.md) · [Plano](../gestao-plug-server.md) · [Tarefas](tarefas.md) · [Mapa](api.md) · [Contratos](contratos.md) · [Validação](validacao.md)
 
+## Ajustes locais posteriores ao inventário
+
+- **M03 e F02** · [Quatro correções P0 de acesso](f02.md#pedidos-de-acesso-no-console) implementadas localmente. Abrangem primeiro pedido por UUID, vínculo vigente, paginação com decisão por ID e reenvio ou reabertura explícitos. A homologação depende de Hub e MCP atualizados no mesmo ambiente. Testes de negócio pausados.
+
 ## Inventário administrativo de 25 de dezembro de 2026
 
 - **F09** · [Diretório e atividade](f09.md#diretório-e-atividade) integra H078 a H084 no console e nas ferramentas de IA. O catálogo global passa de cinco para doze ferramentas. As sete novas exigem autorização temporária do mesmo Admin por token. A confirmação permanece no navegador. A integração é local e o aceite de clientes permanece separado.

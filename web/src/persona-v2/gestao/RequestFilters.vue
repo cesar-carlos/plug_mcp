@@ -1,14 +1,32 @@
 <script setup lang="ts">
+import { useId } from "vue";
+import { validId } from "./services";
+import { pageCanAct } from "./next-action";
 import ListSearch from "../ListSearch.vue";
-import type { AgentSummary, RequestFilters, RequestStatus } from "./types";
+import type { AgentSummary, RequestFilters, RequestPage, RequestStatus } from "./types";
 const filters = defineModel<RequestFilters>({ required: true });
-defineProps<{
+const props = defineProps<{
+  page: RequestPage | null;
   agents: readonly AgentSummary[];
   matches: number;
   total: number;
   disabled: boolean;
 }>();
 const emit = defineEmits<{ apply: [] }>();
+const optionId = useId();
+function apply() {
+  filters.value = { ...filters.value, cursor: undefined };
+  emit("apply");
+}
+function move(direction: 1 | -1) {
+  const page = props.page;
+  if (!page || !pageCanAct(page) || props.disabled) return;
+  const previous = Number(page.filters.cursor ?? 1) - 1;
+  const cursor = direction === 1 ? page.nextCursor : previous > 0 ? String(previous) : null;
+  if (!cursor) return;
+  filters.value = { ...page.filters, cursor };
+  emit("apply");
+}
 const statuses: { value: RequestStatus | ""; label: string }[] = [
   { value: "", label: "Todas as situações" },
   { value: "pending", label: "Pendente" },
@@ -38,17 +56,28 @@ const statuses: { value: RequestStatus | ""; label: string }[] = [
       </select>
     </label>
     <label
-      >Agente
-      <select
+      >ID do agente
+      <input
         :value="filters.agentId"
-        @change="filters = { ...filters, agentId: ($event.target as HTMLSelectElement).value }"
-      >
-        <option value="">Todos os agentes</option>
+        :list="optionId"
+        placeholder="Todos os agentes"
+        autocomplete="off"
+        @input="
+          filters = {
+            ...filters,
+            agentId: ($event.target as HTMLInputElement).value.trim().toLowerCase(),
+          }
+        "
+      />
+      <datalist :id="optionId">
         <option v-for="agent in agents" :key="agent.agentId" :value="agent.agentId">
           {{ agent.displayName }}
         </option>
-      </select>
+      </datalist>
     </label>
+    <small v-if="filters.agentId && !validId(filters.agentId)"
+      >Informe um UUID válido para filtrar pelo agente.</small
+    >
     <ListSearch
       :model-value="filters.query"
       label="Buscar pedidos"
@@ -58,6 +87,36 @@ const statuses: { value: RequestStatus | ""; label: string }[] = [
       empty-hint="Nenhum resultado. Limpe a busca ou use outro nome."
       @update:model-value="filters = { ...filters, query: $event }"
     />
-    <button type="button" class="secondary" @click="emit('apply')">Aplicar filtros</button>
+    <button
+      type="button"
+      class="secondary"
+      :disabled="!!filters.agentId && !validId(filters.agentId)"
+      @click="apply"
+    >
+      Aplicar filtros
+    </button>
   </fieldset>
+  <nav
+    v-if="page && pageCanAct(page) && (page.nextCursor || Number(page.filters.cursor) > 1)"
+    class="request-actions"
+    aria-label="Páginas de solicitações"
+  >
+    <button
+      type="button"
+      class="secondary"
+      :disabled="disabled || !(Number(page.filters.cursor) > 1)"
+      @click="move(-1)"
+    >
+      Página anterior
+    </button>
+    <span aria-live="polite">Página {{ page.filters.cursor ?? 1 }}</span>
+    <button
+      type="button"
+      class="secondary"
+      :disabled="disabled || !page.nextCursor"
+      @click="move(1)"
+    >
+      Próxima página
+    </button>
+  </nav>
 </template>

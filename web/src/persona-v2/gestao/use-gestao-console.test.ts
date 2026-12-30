@@ -1,3 +1,4 @@
+import { ConsoleRequestError } from "../model";
 import { effectScope, ref } from "vue";
 import { describe, expect, it } from "vitest";
 import { createFixtureGestaoPort } from "./adapter";
@@ -74,4 +75,45 @@ describe("caixa autenticada e revisão pública", () => {
     expect("confirmPublicDecision" in gestao).toBe(false);
     scope.stop();
   });
+});
+
+it("retira ações antigas após resposta perdida e não repete o envio", async () => {
+  const port = createFixtureGestaoPort();
+  let submissions = 0;
+  port.submitRequest = () => {
+    submissions++;
+    return Promise.reject(new ConsoleRequestError("Incerto", "RESPONSE_UNCONFIRMED", 0));
+  };
+  const { gestao, scope } = setup(port);
+  await gestao.loadClientSurface();
+  expect(gestao.state.clientPage).not.toBeNull();
+  const agentId = crypto.randomUUID();
+  await expect(gestao.submitClientAction(undefined, agentId, "request")).rejects.toMatchObject({
+    code: "RESPONSE_UNCONFIRMED",
+  });
+  expect(gestao.state.clientPage).toBeNull();
+  expect(gestao.clientFilters.value.agentId).toBe(agentId);
+  expect(gestao.state.clientNotice).toContain("Aplicar filtros");
+  await gestao.loadClientSurface();
+  expect(submissions).toBe(1);
+  scope.stop();
+});
+it("descarta a resposta antiga da caixa depois de trocar de página", async () => {
+  const port = createFixtureGestaoPort();
+  let release!: () => void;
+  const first = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  port.listInbox = async (filters) => {
+    if (!filters.cursor) await first;
+    return { filters, items: [], complete: true, nextCursor: null };
+  };
+  const { gestao, scope } = setup(port);
+  const pending = gestao.loadInbox();
+  gestao.inboxFilters.value = { ...gestao.inboxFilters.value, cursor: "2" };
+  await gestao.loadInbox();
+  release();
+  await pending;
+  expect(gestao.state.inboxPage?.filters.cursor).toBe("2");
+  scope.stop();
 });

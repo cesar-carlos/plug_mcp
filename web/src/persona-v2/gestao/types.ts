@@ -124,11 +124,14 @@ export interface AccessRequest {
   readonly status: RequestStatus;
   readonly deadlineAt: string | null;
   readonly resendAfter: string | null;
+  readonly canReopen?: boolean;
   readonly currentAccess: boolean;
   readonly outcome: RequestOutcome | null;
 }
 
 export interface RequestFilters {
+  readonly cursor?: string;
+  readonly requestId?: string;
   readonly status: RequestStatus | "";
   readonly agentId: string;
   readonly accountRef: string;
@@ -136,6 +139,8 @@ export interface RequestFilters {
 }
 
 export interface RequestPage {
+  readonly pageVerified?: boolean;
+  readonly total?: number;
   readonly items: readonly AccessRequest[];
   readonly complete: boolean;
   readonly nextCursor: string | null;
@@ -150,11 +155,12 @@ export interface AccessAttempt {
   readonly requestId: string | null;
   readonly expectedRevision: number | null;
   readonly status: "pending" | "confirmed" | "conflict" | "unknown";
-  readonly nextAction: ClientPermittedAction | OwnerPermittedAction;
+  readonly nextAction: ClientPermittedAction | OwnerPermittedAction | "debounced";
   readonly supportId: string | null;
 }
 
 export interface RequestIntent {
+  readonly expectedStatus?: RequestStatus;
   readonly attemptId: string;
   readonly accountRef: string;
   readonly agentId: string;

@@ -8,6 +8,8 @@ A [especificação pública](https://plug-server.se7esistemassinop.com.br/docs.j
 
 A [projeção de gestão](../../../contracts/gestao/hub-management-projection.json) inclui sete operações administrativas novas, H078 a H084. O SHA-256 do documento público é `e2e7bcc3ad36d4f9106be189cf6a4f2e29b77e30d86efecd8e33138110b2b575`. A [conferência V01](interfaces.md#hub) distingue a projeção gerada dos bytes servidos pelo Hub. O recorte de execução e a numeração de H001 a H077 e R001 a R023 permanecem estáveis.
 
+As notas de H003, H004, H005 e H015 em [pedidos de acesso](f02.md#pedidos-de-acesso-no-console) descrevem extensões locais do Hub com REST 2.7.0. A projeção de 25/12 permanece como referência histórica. A disponibilidade dessas extensões na instalação requer verificação separada.
+
 ### Análise histórica de 22/12/2026
 
 | Referência de análise                                                                                                                                     | O que foi conferido                                                                                                                                                                           |
@@ -49,9 +51,9 @@ A coluna **REST** indica presença da operação nos dois recortes REST. Em **RP
 | ---- | --------------------------------------------------------- | ---------------------------- | --------- | ---- | ------ | ---- | ----------------------------------------------------------------------------------------------------------------- |
 | H001 | `GET /client/me/agents`                                   | Agentes                      | Consultar | Sim  | M03    | V03  | Filtrar só aprovados da conta. Paginação não vaza outras contas.                                                  |
 | H002 | `GET /client/me/agents/{agentId}`                         | Detalhe do agente            | Consultar | Sim  | M03    | V03  | Conferir vínculo, estado do catálogo e conexão observada nesta instância separadamente.                           |
-| H003 | `POST /client/me/agents`                                  | Solicitar acesso             | Solicitar | Sim  | M03    | V04  | De 1 a 100 IDs no console. IA envia um por intenção. Distinguir `newRequests`, `reopened` e `debounced`.          |
-| H004 | `GET /client/me/agent-access-requests`                    | Meus pedidos                 | Consultar | Sim  | M03    | V04  | Filtros por situação e busca. Histórico aprovado sem acesso atual não libera cadastro.                            |
-| H005 | `POST /client/me/agent-access-requests/{requestId}/retry` | Reenviar                     | Solicitar | Não  | M03    | V04  | Separar novo aviso de reabertura. Não reenviar após 403 isolado ou sem escopo e revisão.                          |
+| H003 | `POST /client/me/agents`                                  | Solicitar acesso             | Solicitar | Sim  | M03    | V04  | API de 1 a 100 IDs. O console envia um UUID com `firstOnly: true` e confere o resultado.                          |
+| H004 | `GET /client/me/agent-access-requests`                    | Meus pedidos                 | Consultar | Sim  | M03    | V04  | `agentId` exato, situação e busca. Conferir `hasAccess`, `canReopen` e `retryAfter`.                              |
+| H005 | `POST /client/me/agent-access-requests/{requestId}/retry` | Reenviar                     | Solicitar | Não  | M03    | V04  | `resend` ou `reopen` explícito com agente, revisão e situação esperadas. Parar em 403 ou conflito.                |
 | H006 | `DELETE /client/me/agents/{agentId}`                      | Sair do agente               | Confirmar | Sim  | F02    | V10  | Exibir impacto. Perder acesso só ao vínculo escolhido.                                                            |
 | H007 | `DELETE /client/me/agents`                                | Sair de vários               | Confirmar | Sim  | F02    | V10  | Conferir antes e depois por ID. A mensagem geral do hub não prova o resultado de cada item.                       |
 | H008 | `GET /client/me/agents/{agentId}/client-token`            | Token do vínculo → Consultar | Protegido | Sim  | F02    | V10  | Leitura protegida do valor ou ausência pelo próprio Client reautenticado. Nunca preencher a fonte com esse valor. |
@@ -59,18 +61,18 @@ A coluna **REST** indica presença da operação nos dois recortes REST. Em **RP
 
 ## Proprietário · Clientes e solicitações recebidas
 
-| ID   | Operação                                              | Tela ou ação no MCP    | IA        | REST | Tarefa | Caso | Resultado a provar                                                                           |
-| ---- | ----------------------------------------------------- | ---------------------- | --------- | ---- | ------ | ---- | -------------------------------------------------------------------------------------------- |
-| H010 | `GET /me/clients`                                     | Clientes               | Consultar | Não  | F01    | V14  | Buscar, paginar e filtrar apenas clientes próprios.                                          |
-| H011 | `GET /me/clients/{clientId}`                          | Detalhe do cliente     | Consultar | Não  | F01    | V14  | Negar ID de outro proprietário, inclusive na IA.                                             |
-| H012 | `POST /me/clients/{clientId}/registration/approve`    | Aprovar cadastro       | Confirmar | Não  | F01    | V14  | Ativar só cadastro pendente. Não aprovar agente.                                             |
-| H013 | `POST /me/clients/{clientId}/registration/reject`     | Recusar cadastro       | Confirmar | Não  | F01    | V14  | Registrar a recusa certa. Recusar decisão repetida ou vencida.                               |
-| H014 | `PATCH /me/clients/{clientId}/status`                 | Bloquear ou reativar   | Confirmar | Não  | F01    | V22  | Exigir cadastro analisado. Provar que a reativação não restaura autorizações invalidadas.    |
-| H015 | `GET /me/client-access-requests`                      | Solicitações recebidas | Consultar | Não  | M03    | V05  | Filtrar por agente e Client. O gestor do Client não herda a caixa do proprietário do agente. |
-| H016 | `POST /me/client-access-requests/{requestId}/approve` | Aprovar acesso         | Confirmar | Não  | M03    | V05  | Somente proprietário atual e rodada vigente. Um único vínculo.                               |
-| H017 | `POST /me/client-access-requests/{requestId}/reject`  | Recusar acesso         | Confirmar | Não  | M03    | V05  | Recusar a rodada certa e impedir aprovação concorrente.                                      |
-| H018 | `GET /me/agents/{agentId}/clients`                    | Agente → Clientes      | Consultar | Não  | F02    | V10  | Mostrar apenas os vínculos aprovados do agente próprio.                                      |
-| H019 | `DELETE /me/agents/{agentId}/clients/{clientId}`      | Revogar acesso         | Confirmar | Não  | F02    | V10  | Revogar apenas o par. Bloquear o uso nas outras réplicas sem apagar o treinamento.           |
+| ID   | Operação                                              | Tela ou ação no MCP    | IA        | REST | Tarefa | Caso | Resultado a provar                                                                        |
+| ---- | ----------------------------------------------------- | ---------------------- | --------- | ---- | ------ | ---- | ----------------------------------------------------------------------------------------- |
+| H010 | `GET /me/clients`                                     | Clientes               | Consultar | Não  | F01    | V14  | Buscar, paginar e filtrar apenas clientes próprios.                                       |
+| H011 | `GET /me/clients/{clientId}`                          | Detalhe do cliente     | Consultar | Não  | F01    | V14  | Negar ID de outro proprietário, inclusive na IA.                                          |
+| H012 | `POST /me/clients/{clientId}/registration/approve`    | Aprovar cadastro       | Confirmar | Não  | F01    | V14  | Ativar só cadastro pendente. Não aprovar agente.                                          |
+| H013 | `POST /me/clients/{clientId}/registration/reject`     | Recusar cadastro       | Confirmar | Não  | F01    | V14  | Registrar a recusa certa. Recusar decisão repetida ou vencida.                            |
+| H014 | `PATCH /me/clients/{clientId}/status`                 | Bloquear ou reativar   | Confirmar | Não  | F01    | V22  | Exigir cadastro analisado. Provar que a reativação não restaura autorizações invalidadas. |
+| H015 | `GET /me/client-access-requests`                      | Solicitações recebidas | Consultar | Não  | M03    | V05  | `requestId` exato, agente e Client. Decisão restrita à caixa do proprietário atual.       |
+| H016 | `POST /me/client-access-requests/{requestId}/approve` | Aprovar acesso         | Confirmar | Não  | M03    | V05  | Somente proprietário atual e rodada vigente. Um único vínculo.                            |
+| H017 | `POST /me/client-access-requests/{requestId}/reject`  | Recusar acesso         | Confirmar | Não  | M03    | V05  | Recusar a rodada certa e impedir aprovação concorrente.                                   |
+| H018 | `GET /me/agents/{agentId}/clients`                    | Agente → Clientes      | Consultar | Não  | F02    | V10  | Mostrar apenas os vínculos aprovados do agente próprio.                                   |
+| H019 | `DELETE /me/agents/{agentId}/clients/{clientId}`      | Revogar acesso         | Confirmar | Não  | F02    | V10  | Revogar apenas o par. Bloquear o uso nas outras réplicas sem apagar o treinamento.        |
 
 ## Proprietário · Agentes e catálogo
 
