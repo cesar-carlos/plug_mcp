@@ -4,7 +4,7 @@ import { sessionExpirationDelayMs, sessionWarningDelayMs } from "./console-sessi
 import { createHttpGestaoPort } from "./gestao/adapter";
 import { sessionFromLoginResponse } from "./gestao/login-session";
 import type { GestaoSession, LoginProfile } from "./gestao/types";
-import { ConsoleRequestError, type ContextRequests, type Persona } from "./model";
+import { ConsoleRequestError, ContextRequests, type Persona } from "./model";
 import type { UncertainIssuance } from "./token-permissions";
 
 const sessionEndedMessage =
@@ -38,6 +38,7 @@ export function useConsoleSession(
   expiresSoon: Ref<boolean>;
   api: <T>(url: string, body?: unknown) => Promise<T>;
   knowledgeApi: <T>(url: string, body?: unknown) => Promise<T>;
+  gestaoApi: <T>(url: string, body?: unknown) => Promise<T>;
   login: () => Promise<void>;
   logout: () => Promise<void>;
   switchProfile: (next: LoginProfile) => Promise<void>;
@@ -45,6 +46,8 @@ export function useConsoleSession(
   profile: Ref<LoginProfile>;
   gestaoSession: Ref<GestaoSession | null>;
 } {
+  // As leituras de gestão pertencem à sessão e sobrevivem à seleção de outra persona.
+  const managementReads = new ContextRequests();
   const logged = ref(false);
   const csrf = ref("");
   const email = ref("");
@@ -83,12 +86,15 @@ export function useConsoleSession(
   const api = <T>(url: string, body?: unknown): Promise<T> => adminJson(requests, url, body);
   const knowledgeApi = <T>(url: string, body?: unknown): Promise<T> =>
     adminJson(knowledgeRequests, url, body);
+  const gestaoApi = <T>(url: string, body?: unknown): Promise<T> =>
+    adminJson(body === undefined ? managementReads : requests, url, body);
 
   function clearSession(): void {
     workspace.personaSearch.value = "";
     workspace.uncertainIssuance.value = {};
     requests.reset();
     knowledgeRequests.reset();
+    managementReads.reset();
     workspace.answerDiscard(false);
     workspace.knowledgeDirty.value = false;
     window.clearTimeout(expiration);
@@ -190,6 +196,7 @@ export function useConsoleSession(
   }
 
   onBeforeUnmount(() => {
+    managementReads.reset();
     window.clearTimeout(expiration);
     window.clearTimeout(warningTimer);
   });
@@ -202,6 +209,7 @@ export function useConsoleSession(
     expiresSoon,
     api,
     knowledgeApi,
+    gestaoApi,
     login,
     logout,
     switchProfile,

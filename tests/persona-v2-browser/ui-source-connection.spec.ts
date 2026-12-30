@@ -339,13 +339,37 @@ test("pedido aprovado abre cadastro com a identidade da conta adicional sem copi
   page,
 }) => {
   await mockConsole(page, { viaAgents: true });
+  // A troca de persona pode ocorrer antes da primeira resposta de contas da sessão.
+  let releaseAccounts!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    releaseAccounts = resolve;
+  });
+  const loadingAccounts = page.waitForRequest("**/api/admin/contas");
+  await page.route(
+    "**/api/admin/contas",
+    async (route) => {
+      await pending;
+      await route.fallback();
+    },
+    { times: 1 },
+  );
   await page.goto("/app");
   await page.getByLabel("E-mail", { exact: true }).fill("fixture@example.test");
   await page.getByLabel("Senha", { exact: true }).fill("fixture");
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
-  await page.getByRole("combobox", { name: /^Persona/ }).selectOption(personaId);
+  await loadingAccounts;
+  try {
+    await page.getByRole("combobox", { name: /^Persona/ }).selectOption(personaId);
+  } finally {
+    releaseAccounts();
+  }
   await page.getByRole("link", { name: "Minhas contas", exact: true }).click();
-  await page.getByRole("button", { name: "Usar " + handoff.expectedClientId, exact: true }).click();
+  const useAccount = page.getByRole("button", {
+    name: "Usar " + handoff.expectedClientId,
+    exact: true,
+  });
+  await expect(useAccount).toBeEnabled();
+  await useAccount.click();
   await page.getByRole("link", { name: "Agentes e solicitações", exact: true }).click();
   await page.getByRole("button", { name: "Abrir cadastro da base", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Confirmar a conta da fonte" })).toBeVisible();

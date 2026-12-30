@@ -158,6 +158,7 @@ const {
   csrf,
   api,
   knowledgeApi,
+  gestaoApi,
   login,
   logout,
   switchProfile,
@@ -174,7 +175,7 @@ const {
   sessionWorkspace,
 );
 clearSession = endSession;
-const gestaoPort = createHttpGestaoPort(api);
+const gestaoPort = createHttpGestaoPort(gestaoApi);
 const management = ref<Awaited<ReturnType<typeof readManagementAvailability>>>({
   available: false,
   ownerTokens: false,

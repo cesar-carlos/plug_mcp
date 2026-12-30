@@ -528,6 +528,11 @@ O padrão é desligado. O destino clients recusa a opção. O console consulta
 `GET /api/gestao/disponibilidade` e exige capacidade explícita para exibir
 tokens de gestão. Uma sessão de gestão não acessa personas, SQL ou dados de negócio.
 
+Ao selecionar uma persona, o console preserva as leituras de contas, agentes e
+pedidos da sessão. A troca de conta descarta respostas da conta anterior.
+Sair, trocar o perfil autenticado ou fechar o console cancela as leituras
+pendentes. A seleção de persona mantém a proteção das operações de escrita.
+
 Com a gestão web ativa, **Criar conta ou recuperar acesso** permite cadastrar
 Clientes e proprietários, reenviar pedidos e solicitar recuperação de senha de Cliente.
 Uma resposta 202 não comprova envio. Após o cadastro de Cliente com resposta 201,

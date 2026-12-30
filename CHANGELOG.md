@@ -46,6 +46,8 @@ Itens novos entram em **Unreleased**. Só promove para uma versão quando houver
 
 ### Gestão do plug_server
 
+- Selecionar uma persona enquanto o console carrega as contas mantém a conta adicional disponível em **Minhas contas**. O encerramento da sessão continua cancelando leituras pendentes.
+
 - [Acesso aos agentes](docs/features/gestao-plug-server/f02.md#pedidos-de-acesso-no-console) permite solicitar um UUID novo e consultar pedidos em todas as páginas. A decisão confere o ID e a revisão do pedido. O cadastro da base exige vínculo vigente. O reenvio e a reabertura exigem ação explícita e um Hub compatível com REST 2.7.0.
 
 - O console só pede permissão para notificações quando o navegador ainda não tem uma decisão. Quem bloqueou os avisos pode continuar removendo inscrições anteriores.
